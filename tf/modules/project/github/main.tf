@@ -29,6 +29,14 @@ resource "github_repository" "self" {
 }
 
 locals {
+  # The provider compares data with the full policy returned by GitHub.
+  private_fork_policy = {
+    run_workflows_from_fork_pull_requests  = false
+    send_write_tokens_to_workflows         = false
+    send_secrets_and_variables             = false
+    require_approval_for_fork_pr_workflows = false
+  }
+
   labels = merge(
     {
       dependabot = {
@@ -103,7 +111,7 @@ resource "restapi_object" "private_fork_workflows" {
   create_path    = "/repos/${github_repository.self.full_name}/actions/permissions/{id}"
   create_method  = "PUT"
   destroy_method = "GET"
-  data           = jsonencode({ run_workflows_from_fork_pull_requests = false })
+  data           = jsonencode(local.private_fork_policy)
 }
 
 resource "github_repository_vulnerability_alerts" "self" {

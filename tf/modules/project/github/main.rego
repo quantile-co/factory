@@ -71,7 +71,13 @@ valid_private_fork_policy if {
 	policy := input.resource.restapi_object.private_fork_workflows[0]
 	policy.count == "${var.internal_ci ? 1 : 0}"
 	policy.object_id == "fork-pr-workflows-private-repos"
-	policy.data == "${jsonencode({ run_workflows_from_fork_pull_requests = false })}"
+	policy.data == "${jsonencode(local.private_fork_policy)}"
+	input.locals[_].private_fork_policy == {
+		"run_workflows_from_fork_pull_requests": false,
+		"send_write_tokens_to_workflows": false,
+		"send_secrets_and_variables": false,
+		"require_approval_for_fork_pr_workflows": false,
+	}
 }
 
 deny contains "Internal CI must disable private fork PR workflows" if not valid_private_fork_policy
