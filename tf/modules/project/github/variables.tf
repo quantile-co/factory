@@ -23,7 +23,7 @@ variable "description" {
 variable "environments" {
   description = "Main-only environments, except nonprod when the private internal CI policy is selected."
   type        = set(string)
-  default     = ["non-prod", "prod"]
+  default     = ["prod"]
   nullable    = false
 }
 
