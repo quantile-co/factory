@@ -53,11 +53,11 @@ Run from this repository with Pi.
 - **Day Zero deployment**
 
   ```sh
-  pi "/skill:day-zero-deploy"
+  pi "/skill:day-zero-apply"
   ```
 
 - **Steady-state deployment**
 
   ```sh
-  pi "/skill:deploy"
+  pi "/skill:apply"
   ```
