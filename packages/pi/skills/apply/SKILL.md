@@ -1,9 +1,9 @@
 ---
-name: deploy
+name: apply
 description: Plan, privately review, apply or troubleshoot existing Factory-module infrastructure through protected reusable workflows and an exact saved-plan GCS generation. Not a new-installation bootstrap.
 ---
 
-# Deploy
+# Apply
 
 Read [the configuration contract](references/configuration.md) and
 [the full Plan and Apply procedure](references/plan-apply.md). Work from
@@ -29,7 +29,7 @@ backend locks, shared production concurrency and deletion protection.
 
 For an explicitly authorized recovery operation, use [break-glass](../break-glass/SKILL.md).
 Never reseed existing infrastructure or use local Apply to bypass CI. For a
-confirmed new installation use [Day Zero](../day-zero-deploy/SKILL.md). Keep
+confirmed new installation use [Day Zero](../day-zero-apply/SKILL.md). Keep
 credentials, state, plans and provider payloads out of Git and public logs.
 
 On failure inspect the exact run and affected state before recovery. A failed

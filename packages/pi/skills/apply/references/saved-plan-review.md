@@ -30,14 +30,14 @@ not a CI job, traced shell or agent tool that captures plan output.
 
 ## Resolve and inspect one generation
 
-Set `DEPLOY_SKILL` to the absolute directory containing this installed Factory
-`deploy` skill. Use Bash; keep `/tmp` on trusted local storage outside any
+Set `APPLY_SKILL` to the absolute directory containing this installed Factory
+`apply` skill. Use Bash; keep `/tmp` on trusted local storage outside any
 checkout, backup, shared snapshot or Nix build. Use a fresh directory per review.
 
 ```bash
 set -euo pipefail; set +x; umask 077
 : "${GH_REPO:?}" "${SHA:?}" "${RUN_ID:?}" "${ATTEMPT:?}" "${TF_LAYER:?}"
-: "${GCP_TF_STATE_BUCKET:?}" "${TF_DIR:?reviewed root}" "${DEPLOY_SKILL:?}"
+: "${GCP_TF_STATE_BUCKET:?}" "${TF_DIR:?reviewed root}" "${APPLY_SKILL:?}"
 test "$GH_REPO" = "$(env -u GH_REPO gh repo view --json nameWithOwner --jq .nameWithOwner)"
 test "$SHA" = "$(git rev-parse HEAD)"
 test -z "$(git status --porcelain)"
@@ -46,7 +46,7 @@ test -d "$TF_DIR"
 REVIEW_DIR=$(mktemp -d /tmp/factory-review.XXXXXXXX)
 trap 'rm -rf -- "$REVIEW_DIR"' EXIT
 summary=(); if [[ -v SUMMARY_REF ]]; then summary+=("$SUMMARY_REF"); fi
-GH_PLAN_REF=$(pnpm exec tsx "$DEPLOY_SKILL/fetch-plan.ts" "$GH_REPO" "$SHA" "$TF_LAYER" \
+GH_PLAN_REF=$(pnpm exec tsx "$APPLY_SKILL/fetch-plan.ts" "$GH_REPO" "$SHA" "$TF_LAYER" \
   "$RUN_ID" "$ATTEMPT" "$GCP_TF_STATE_BUCKET" "$REVIEW_DIR" "${summary[@]}")
 export TF_DATA_DIR="$REVIEW_DIR/schemas"
 tofu -chdir="$TF_DIR" init -backend=false -input=false -lockfile=readonly \

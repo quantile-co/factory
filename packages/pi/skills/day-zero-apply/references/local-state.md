@@ -25,7 +25,7 @@ Terraform root, pairing `gcp_email` with `gh_username`; use `[]` for no members.
 Confirm each pair with its owner. Project emails into GCP and usernames into
 GitHub. There are no runtime roster overrides or Actions owner lists. Members
 receive repository write access only, with no added GCP or WIF grants. Names
-describe project roles, not direct GCP Owner grants. See the [configuration contract](../../deploy/references/configuration.md).
+describe project roles, not direct GCP Owner grants. See the [configuration contract](../../apply/references/configuration.md).
 
 ```sh
 set -euo pipefail
@@ -162,7 +162,7 @@ unset REST_API_BEARER
 
 Verify main/prod restrictions, existing WIF/IAM rules and the Namespace runner.
 Verify only the credentials for the configured cache provider (see the
-[configuration contract](../../deploy/references/configuration.md)). Do not print or recreate secrets. Approve variable and secret changes before
+[configuration contract](../../apply/references/configuration.md)). Do not print or recreate secrets. Approve variable and secret changes before
 running the following commands.
 
 ```sh
@@ -180,7 +180,7 @@ printf '%s' "$GH_REPO_TOKEN" | gh secret set GH_REPO_TOKEN --repo "$GH_REPO" --e
 
 ## 5. CI handoff
 
-Read [Plan and Apply](../../deploy/references/plan-apply.md). The helper below
+Read [Plan and Apply](../../apply/references/plan-apply.md). The helper below
 watches a single dispatch; an ambiguous result is not permission to dispatch
 again. It forwards workflow inputs so Apply can select its saved-plan reference.
 
@@ -203,7 +203,7 @@ run_and_verify() {
 run_and_verify plan.yaml -f tf_layer=infrastructure
 ```
 
-Follow [private CLI review](../../deploy/references/saved-plan-review.md) to
+Follow [private CLI review](../../apply/references/saved-plan-review.md) to
 verify the producing SHA, layer and exact run/attempt, resolve `GH_PLAN_REF`
 and inspect its saved generation. Obtain separate approval for Apply. Preserve the
 same reference after review. A successful Plan is not Apply authorization.

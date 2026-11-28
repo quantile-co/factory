@@ -258,7 +258,7 @@ function state(
     throw new Error("Invalid cache scratch record");
   return { directory, record };
 }
-async function ciStart(port: number, context: Context): Promise<void> {
+async function startCacheProxy(port: number, context: Context): Promise<void> {
   const scratch = required(context.env, "RUNNER_TEMP");
   const publicKey = required(context.env, "NIX_CACHE_PUBLIC_KEY").trim();
   if (!/^[\w.-]+:[A-Za-z0-9+/=]+$/.test(publicKey))
@@ -292,7 +292,7 @@ async function ciStart(port: number, context: Context): Promise<void> {
     throw error;
   }
 }
-async function ciFinish(context: Context): Promise<void> {
+async function publishCache(context: Context): Promise<void> {
   const current = state(context.env);
   if (
     !current ||
@@ -332,7 +332,7 @@ async function ciFinish(context: Context): Promise<void> {
     if (created) rmSync(key, { force: true });
   }
 }
-async function ciCleanup(context: Context): Promise<void> {
+async function cleanUpCache(context: Context): Promise<void> {
   return withSpan("cache.cleanup", async () => {
     const current = state(context.env);
     if (!current) return;
@@ -367,15 +367,15 @@ export async function namespaceCli(
     throw new Error("Invalid loopback port");
   const context = { env: environment, signal };
   if (action === "cleanup") {
-    await ciCleanup(context);
+    await cleanUpCache(context);
     return;
   }
   if (environment.GITHUB_REF !== "refs/heads/main")
-    throw new Error("CI cache writes require main");
+    throw new Error("Workflow cache writes require main");
   if (action === "proxy")
-    await withSpan("cache.setup", () => ciStart(port, context));
+    await withSpan("cache.setup", () => startCacheProxy(port, context));
   else if (action === "publish")
-    await withSpan("cache.publish", () => ciFinish(context));
+    await withSpan("cache.publish", () => publishCache(context));
   else throw new Error("Expected proxy, publish or cleanup");
 }
 
@@ -393,7 +393,7 @@ export async function withNixCache<T>(
     await namespaceCli(["nixcache", "publish"], env, signal);
     return result;
   } finally {
-    await ciCleanup({ env });
+    await cleanUpCache({ env });
   }
 }
 

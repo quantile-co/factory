@@ -1,5 +1,5 @@
 ---
-name: day-zero-deploy
+name: day-zero-apply
 description: Plan a clean rebuild in Terraform-root dependency order. Bootstrap genuinely new installations, migrate local state to GCS, hand off to protected saved-plan workflows, and remove the bootstrap operator's direct Owner grant. Never reseed an existing installation.
 ---
 
@@ -16,7 +16,7 @@ or assume a local checkout without state is a fresh installation.
 For missing operator privileges, follow [break-glass](../break-glass/SKILL.md) before the seed.
 
 Confirm the target and inventory existing resources and local/remote state
-first. For an existing installation use [deploy](../deploy/SKILL.md). Execute
+first. For an existing installation use [apply](../apply/SKILL.md). Execute
 only an explicitly approved phase. Each credential operation, import, Apply,
 state migration, IAM change, workflow dispatch or retry needs separate approval.
 The code examples are a phase-by-phase procedure, not permission to run all of

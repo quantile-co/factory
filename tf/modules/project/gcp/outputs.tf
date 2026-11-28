@@ -1,5 +1,5 @@
-output "project_owner_ci_principals" {
-  description = "Protected CI principal for each project owner's GitHub login."
+output "plan_apply_principals" {
+  description = "Protected Plan and Apply principal for each project owner's GitHub login."
   value       = { for login, grant in google_project_iam_member.pipeline_owner : login => grant.member }
 }
 

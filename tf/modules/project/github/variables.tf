@@ -27,14 +27,14 @@ variable "environments" {
   nullable    = false
 }
 
-variable "internal_ci" {
-  description = "Opt a private repository into branch-wide nonprod CI, protected prod and no fork PR workflows. Pair with the internal workflow context."
+variable "internal_workflows" {
+  description = "Opt a private repository into branch-wide nonprod workflows, protected prod and no fork PR workflows. Pair with the internal workflow context."
   type        = bool
   default     = false
   nullable    = false
 
   validation {
-    condition = !var.internal_ci || (
+    condition = !var.internal_workflows || (
       var.visibility == "private" && var.main_branch == "main" &&
       var.environments == toset(["nonprod", "prod"])
     )

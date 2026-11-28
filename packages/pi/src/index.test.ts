@@ -69,9 +69,9 @@ it("packs only Factory skills and loads extensions independently of skill sync",
   const catalog = loadSkillsFromDir({ dir: skillRoot, source: "package" });
   expect(catalog.diagnostics).toEqual([]);
   expect(catalog.skills.map((skill) => skill.name).sort()).toEqual([
+    "apply",
     "break-glass",
-    "day-zero-deploy",
-    "deploy",
+    "day-zero-apply",
     "hindsight",
   ]);
   for (const skill of catalog.skills) {
@@ -369,11 +369,11 @@ it("lets downstreams synchronize and exclude packaged skills without activating 
           env: { ...process.env, DISABLE_TELEMETRY: "1" },
         },
       );
-    sync("--include", "@quantile-co/factory-pi#deploy");
-    expect(readdirSync(canonical).sort()).toEqual(["consumer-owned", "deploy"]);
+    sync("--include", "@quantile-co/factory-pi#apply");
+    expect(readdirSync(canonical).sort()).toEqual(["apply", "consumer-owned"]);
     expect(
       JSON.parse(readFileSync(join(work, "skills-lock.json"), "utf8")).skills
-        .deploy.source,
+        .apply.source,
     ).toBe("@quantile-co/factory-pi");
     const loader = new DefaultResourceLoader({
       cwd: work,
@@ -392,12 +392,12 @@ it("lets downstreams synchronize and exclude packaged skills without activating 
         .skills.filter((skill) => skill.baseDir.startsWith(`${canonical}/`))
         .map((skill) => skill.name)
         .sort(),
-    ).toEqual(["consumer-owned", "deploy"]);
-    sync("--exclude", "@quantile-co/factory-pi#deploy");
+    ).toEqual(["apply", "consumer-owned"]);
+    sync("--exclude", "@quantile-co/factory-pi#apply");
     expect(readdirSync(canonical).sort()).toEqual([
       "break-glass",
       "consumer-owned",
-      "day-zero-deploy",
+      "day-zero-apply",
       "hindsight",
     ]);
     expect(

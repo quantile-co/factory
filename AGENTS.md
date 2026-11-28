@@ -29,14 +29,14 @@ repository guides and Hindsight workflow rather than copying their contents.
 - [etc/](etc/): reusable native-format configuration assets.
 - [etc/flake/](etc/flake/): native downstream flake starter.
 - [etc/pnpm/](etc/pnpm/) and [etc/turbo/](etc/turbo/): repository-owned workspace seeds.
-- [tf/infrastructure/](tf/infrastructure/): this repository's deployment root.
+- [tf/infrastructure/](tf/infrastructure/): this repository's Terraform root.
 - [tf/modules/project/](tf/modules/project/): independent GitHub and GCP modules.
-- [.github/workflows/](.github/workflows/): checked-in CI and protected deployment workflows.
+- [.github/workflows/](.github/workflows/): Check, Test, Build, Plan and Apply workflows.
 - [etc/github/workflows/](etc/github/workflows/): native workflow templates.
 - [nix/github/workflows/](nix/github/workflows/): workflow template options and guard tests.
 - [package.json](package.json): TypeScript checks and colocated Vitest tests.
 
-## Deployment instructions
+## Plan and Apply instructions
 
-- Existing installation: [deploy](packages/pi/skills/deploy/SKILL.md).
-- Confirmed new installation: [day-zero-deploy](packages/pi/skills/day-zero-deploy/SKILL.md).
+- Existing installation: [apply](packages/pi/skills/apply/SKILL.md).
+- Confirmed new installation: [day-zero-apply](packages/pi/skills/day-zero-apply/SKILL.md).

@@ -103,7 +103,7 @@ resource "restapi_object" "fork_workflow_approval" {
 # This setting applies before any fork-controlled workflow can select a runner
 # or an environment. A job-level same-repository check alone cannot enforce it.
 resource "restapi_object" "private_fork_workflows" {
-  count      = var.internal_ci ? 1 : 0
+  count      = var.internal_workflows ? 1 : 0
   depends_on = [github_actions_repository_permissions.self]
 
   path           = "/repos/${github_repository.self.full_name}/actions/permissions"
@@ -154,7 +154,7 @@ resource "github_repository_environment" "main" {
   environment = each.value
 
   dynamic "deployment_branch_policy" {
-    for_each = var.internal_ci && each.key == "nonprod" ? [] : [true]
+    for_each = var.internal_workflows && each.key == "nonprod" ? [] : [true]
     content {
       protected_branches     = false
       custom_branch_policies = true
@@ -163,7 +163,7 @@ resource "github_repository_environment" "main" {
 }
 
 resource "github_repository_environment_deployment_policy" "main" {
-  for_each = var.internal_ci ? setsubtract(var.environments, ["nonprod"]) : var.environments
+  for_each = var.internal_workflows ? setsubtract(var.environments, ["nonprod"]) : var.environments
 
   repository     = github_repository.self.name
   environment    = github_repository_environment.main[each.key].environment

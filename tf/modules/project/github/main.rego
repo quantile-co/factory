@@ -42,12 +42,12 @@ valid_repository if {
 valid_environments if {
 	environment := input.resource.github_repository_environment.main[0]
 	branch := environment.dynamic.deployment_branch_policy[0]
-	branch.for_each == "${var.internal_ci && each.key == \"nonprod\" ? [] : [true]}"
+	branch.for_each == "${var.internal_workflows && each.key == \"nonprod\" ? [] : [true]}"
 	branch.content[0].protected_branches == false
 	branch.content[0].custom_branch_policies == true
 	policy := input.resource.github_repository_environment_deployment_policy.main[0]
 	policy.branch_pattern == "${var.main_branch}"
-	policy.for_each == "${var.internal_ci ? setsubtract(var.environments, [\"nonprod\"]) : var.environments}"
+	policy.for_each == "${var.internal_workflows ? setsubtract(var.environments, [\"nonprod\"]) : var.environments}"
 }
 
 valid_fork_approval if {
@@ -69,7 +69,7 @@ deny contains "Repository must retain deletion guards, security updates and pinn
 
 valid_private_fork_policy if {
 	policy := input.resource.restapi_object.private_fork_workflows[0]
-	policy.count == "${var.internal_ci ? 1 : 0}"
+	policy.count == "${var.internal_workflows ? 1 : 0}"
 	policy.object_id == "fork-pr-workflows-private-repos"
 	policy.data == "${jsonencode(local.private_fork_policy)}"
 	input.locals[_].private_fork_policy == {
