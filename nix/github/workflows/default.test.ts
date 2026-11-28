@@ -22,7 +22,9 @@ function workflow(path: string) {
   );
 }
 
-function namespaceWorkflows(): Record<string, string> {
+function namespaceWorkflows(
+  context: "public" | "internal",
+): Record<string, string> {
   return JSON.parse(
     execFileSync(
       "nix",
@@ -42,13 +44,14 @@ function namespaceWorkflows(): Record<string, string> {
         modules = [
           ${root}/nix/github/workflows
           { quantile-co.factory.github.workflows = {
+              context = "${context}";
               nixCache = "namespace";
               goCaches = true;
           }; }
         ];
       }).config.quantile-co.factory.github.workflows;
     in builtins.mapAttrs (name: _: builtins.readFile workflows.\${name}.configFile) {
-      check = null; test = null; build = null; plan = null; apply = null;
+      check = null; test = null; build = null; plan = null; apply = null; codeQuality = null;
     }`,
       ],
       { encoding: "utf8" },
@@ -95,16 +98,59 @@ it("renders selected workflows as readable data without building for the target 
   expect(files.apply).toContain("--gh-plan-ref");
 });
 
-it("isolates Namespace cache credentials from Check", () => {
+it("keeps public Check and Test isolated even when cache options are selected", () => {
+  const files = namespaceWorkflows("public");
+  for (const name of ["check", "test"]) {
+    const path = join(root, `.github/workflows/${name}.yaml`);
+    expect(files[name]).toBe(readFileSync(path, "utf8"));
+    const data = workflow(path);
+    expect(data.permissions).toEqual({ contents: "read" });
+    expect(data.jobs.all.environment).toBeUndefined();
+    expect(data.jobs.all.steps[0].with["persist-credentials"]).toBe(false);
+    expect(files[name]).not.toMatch(
+      /secrets\.|nscloud-cache-action|cachix\/cachix-action|NIX_CACHE_|remote:|id-token|pull_request_target/,
+    );
+    expect(files[name]).toContain("TURBO_CACHE: local:rw");
+    if (name === "check") {
+      expect(data.name).toBe("Check");
+      expect(data.jobs.all.name).toBe("All");
+      expect(data.jobs.all.if).toBeUndefined();
+      expect(Object.keys(data.on).sort()).toEqual([
+        "pull_request",
+        "push",
+        "workflow_dispatch",
+      ]);
+      expect(data.on.push["branches-ignore"]).not.toContain("main");
+    }
+  }
+});
+
+it("renders explicit internal contexts and reserves signing for protected tasks", () => {
   const temporary = mkdtempSync(join(tmpdir(), "factory-namespace-workflow-"));
   try {
-    const files = namespaceWorkflows();
+    const files = namespaceWorkflows("internal");
     for (const [name, source] of Object.entries(files)) {
       const path = join(temporary, `${name}.yaml`);
       expect(source).not.toMatch(/[ \t]+\n/);
       writeFileSync(path, source as string);
       const data = workflow(path);
-      expect(source).toContain("            /home/runner/.cache/pnpm-store\n");
+      const ordinary = name === "check" || name === "test";
+      if (!ordinary) {
+        const rejection = data.jobs["reject-ref"];
+        expect(rejection.environment).toBe("prod");
+        expect(rejection.if).toBe(
+          "github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'",
+        );
+        expect(rejection.permissions).toEqual({});
+        expect(rejection.steps).toEqual([
+          { name: "Refuse non-main dispatch", run: "exit 1" },
+        ]);
+        delete data.jobs["reject-ref"];
+      }
+      if (name !== "codeQuality")
+        expect(source).toContain(
+          "            /home/runner/.cache/pnpm-store\n",
+        );
       for (const dir of [
         "/home/runner/go/pkg/mod",
         "/home/runner/.cache/go-build",
@@ -112,6 +158,7 @@ it("isolates Namespace cache credentials from Check", () => {
         expect(source.includes(dir)).toBe(name === "check" || name === "test");
       }
       for (const job of Object.values(data.jobs) as Array<{
+        environment: string;
         "runs-on": string;
         if: string;
         steps: Array<{
@@ -127,12 +174,21 @@ it("isolates Namespace cache credentials from Check", () => {
         const tasks = job.steps.filter(
           (step) => step.env?.NIX_CACHE_PROVIDER === "namespace",
         );
-        if (name === "check") {
+        expect(job.environment).toBe(ordinary ? "nonprod" : "prod");
+        if (ordinary) {
+          expect(data.permissions).toEqual({ contents: "read" });
+          expect(job.if).toBe(
+            name === "check"
+              ? "github.event_name != 'pull_request' || github.event.pull_request.head.repo.id == github.event.repository.id"
+              : "github.event_name == 'workflow_dispatch' && github.ref_type == 'branch'",
+          );
+          expect(source).toContain("secrets.TURBO_TOKEN");
           expect(tasks).toHaveLength(0);
           expect(source).not.toContain("NIX_CACHE_PRIVATE_KEY");
           continue;
         }
         expect(job.if).toContain("github.ref == 'refs/heads/main'");
+        if (name === "codeQuality") continue;
         expect(source).not.toContain("cachix/cachix-action@");
         expect(tasks).toHaveLength(1);
         expect(tasks[0].env?.NIX_CACHE_PUBLIC_KEY).toBe(
@@ -172,7 +228,7 @@ it("isolates Namespace cache credentials from Check", () => {
 it("isolates protected Hindsight credentials during setup", () => {
   const temporary = mkdtempSync(join(tmpdir(), "factory-hindsight-workflow-"));
   try {
-    const files = namespaceWorkflows();
+    const files = namespaceWorkflows("public");
     for (const [name, source] of Object.entries(files)) {
       if (!["plan", "apply"].includes(name)) {
         expect(source).not.toContain("HINDSIGHT_API_TOKEN");
@@ -180,7 +236,9 @@ it("isolates protected Hindsight credentials during setup", () => {
       }
       const path = join(temporary, `${name}.yaml`);
       writeFileSync(path, source);
-      for (const job of Object.values(workflow(path).jobs) as Array<{
+      const { "reject-ref": rejection, ...tasksByLayer } = workflow(path).jobs;
+      expect(rejection.environment).toBe("prod");
+      for (const job of Object.values(tasksByLayer) as Array<{
         if: string;
         environment: string;
         steps: Array<{ env?: Record<string, string>; run?: string }>;
@@ -350,6 +408,11 @@ it("keeps protected deployment gates and signed Nix substitutions", () => {
       const data = workflow(join(root, directory, `${name}.yaml`));
       for (const layer of Object.keys(data.jobs)) {
         const job = data.jobs[layer];
+        if (layer === "reject-ref") {
+          expect(job.environment).toBe("prod");
+          expect(job.steps[0].run).toBe("exit 1");
+          continue;
+        }
         const installer = job.steps.find((step: { uses?: string }) =>
           step.uses?.startsWith("cachix/install-nix-action@"),
         );

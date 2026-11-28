@@ -88,3 +88,12 @@ jobs:
           "$direnv" allow .
           "$direnv" exec . pnpm install --frozen-lockfile
           "$direnv" exec . pnpm run github:build --tf-layer application
+
+  reject-ref:
+    if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+    environment: prod
+    permissions: {}
+    runs-on: namespace-profile-factory-4x8;tailscale.spec=quantile
+    steps:
+      - name: Refuse non-main dispatch
+        run: exit 1

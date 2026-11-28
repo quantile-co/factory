@@ -21,6 +21,57 @@ let
         source
     else
       source;
+  # Native ordinary workflows are public-safe. Only the internal opt-in adds
+  # an environment, a workspace volume and access to a nonprod cache token.
+  ordinaryWorkflow =
+    phase:
+    let
+      source = builtins.readFile (../../../etc/github/workflows + "/${phase}.yaml");
+      check = phase == "check";
+      admission =
+        if check then
+          "github.event_name != 'pull_request' || github.event.pull_request.head.repo.id == github.event.repository.id"
+        else
+          "github.event_name == 'workflow_dispatch' && github.ref_type == 'branch'";
+      gate =
+        if check then
+          "    name: All\n"
+        else
+          "    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'\n";
+      install = "      - name: Install Nix\n";
+      volume = indent 6 ''
+        - name: Mount workflow caches
+          uses: namespacelabs/nscloud-cache-action@1124a6f3ce44e5cf84cc22111530961f4d2a15f9 # v1
+          with:
+            path: |
+              /nix
+              /home/runner/.cache/pnpm-store
+              .turbo/cache
+            spacectl-version: 0.12.3
+            spacectl-system-binary: ignore
+      '';
+      localCache = "          TURBO_CACHE: local:rw\n";
+      mode = if check then "r" else "rw";
+    in
+    if cfg.context == "public" then
+      source
+    else
+      assert lib.all (marker: lib.length (lib.splitString marker source) == 2) [
+        gate
+        install
+        localCache
+      ];
+      builtins.replaceStrings
+        [ gate install localCache ]
+        [
+          ((lib.optionalString check gate) + "    if: ${admission}\n    environment: nonprod\n")
+          ((goCachePaths volume) + "\n" + install)
+          (
+            "          TURBO_TOKEN: \${{ secrets.TURBO_TOKEN }}\n"
+            + "          TURBO_CACHE: \${{ secrets.TURBO_TOKEN && 'local:rw,remote:${mode}' || 'local:rw' }}\n"
+          )
+        ]
+        source;
   cachixSetup = indent 6 ''
     - name: Set up Cachix
       uses: cachix/cachix-action@38b082610b782e7e93e209c35fd730d399dee866 # v17
@@ -46,7 +97,6 @@ let
           "Build"
           "Plan"
           "Apply"
-          "Run checks, then tests"
         ]
       );
     in
@@ -96,6 +146,21 @@ let
           "          export HINDSIGHT_API_TOKEN\n          pnpm run github:"
         ]
         (loadTaskShell source);
+  # A skipped main-only task is not a failed dispatch. Request the same prod
+  # boundary (never nonprod); even a misconfigured environment fails before
+  # checkout, credentials or any repository-controlled command.
+  rejectProdRef =
+    "\n"
+    + indent 2 ''
+      reject-ref:
+        if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+        environment: prod
+        permissions: {}
+        runs-on: namespace-profile-factory-4x8;tailscale.spec=quantile
+        steps:
+          - name: Refuse non-main dispatch
+            run: exit 1
+    '';
   render =
     name: source: layers:
     let
@@ -138,13 +203,24 @@ let
           hindsightJob phase (cacheJob jobs.${layer})
         ) layers
       )
+      + rejectProdRef
     );
 in
 {
   options.quantile-co.factory.github.workflows = {
+    context = lib.mkOption {
+      type = lib.types.enum [
+        "public"
+        "internal"
+      ];
+      default = "public";
+      description = "Ordinary CI trust context. Internal repositories explicitly opt into the nonprod environment; platform admission and runner isolation are separate requirements.";
+    };
     codeQuality.configFile = lib.mkOption {
       type = lib.types.path;
-      default = ../../../etc/github/workflows/github-code-quality.yaml;
+      default = builtins.toFile "github-code-quality.yaml" (
+        builtins.readFile ../../../etc/github/workflows/github-code-quality.yaml + rejectProdRef
+      );
       description = "Scheduled workflow for synchronizing open Standard findings to one issue.";
     };
     nixCache = lib.mkOption {
@@ -153,7 +229,7 @@ in
         "namespace"
       ];
       default = "cachix";
-      description = "Remote cache for trusted main jobs; GitHub TypeScript commands orchestrate Namespace after dependency installation. Check keeps volume/public reads.";
+      description = "Remote cache for protected Build/Plan/Apply jobs only.";
     };
     layers = lib.mkOption {
       type = lib.types.listOf (
@@ -171,20 +247,16 @@ in
     goCaches = lib.mkOption {
       type = lib.types.bool;
       default = false;
-      description = "Mount the Go compiler and module caches in Check and Test jobs that run Go outside Nix builds.";
+      description = "Mount Go caches in internal Check and Test jobs that run Go outside Nix builds.";
     };
     check.configFile = lib.mkOption {
       type = lib.types.path;
-      default = builtins.toFile "check.yaml" (
-        goCachePaths (builtins.readFile ../../../etc/github/workflows/check.yaml)
-      );
+      default = builtins.toFile "check.yaml" (ordinaryWorkflow "check");
       description = "Check workflow.";
     };
     test.configFile = lib.mkOption {
       type = lib.types.path;
-      default = builtins.toFile "test.yaml" (
-        goCachePaths (cacheJob (builtins.readFile ../../../etc/github/workflows/test.yaml))
-      );
+      default = builtins.toFile "test.yaml" (ordinaryWorkflow "test");
       description = "Test workflow.";
     };
     build.layers = lib.mkOption {

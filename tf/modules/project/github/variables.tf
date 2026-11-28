@@ -21,10 +21,25 @@ variable "description" {
 }
 
 variable "environments" {
-  description = "Environments restricted to the existing main branch."
+  description = "Main-only environments, except nonprod when the private internal CI policy is selected."
   type        = set(string)
   default     = ["non-prod", "prod"]
   nullable    = false
+}
+
+variable "internal_ci" {
+  description = "Opt a private repository into branch-wide nonprod CI, protected prod and no fork PR workflows. Pair with the internal workflow context."
+  type        = bool
+  default     = false
+  nullable    = false
+
+  validation {
+    condition = !var.internal_ci || (
+      var.visibility == "private" && var.main_branch == "main" &&
+      var.environments == toset(["nonprod", "prod"])
+    )
+    error_message = "Internal CI requires a private repository, protected main, and exactly nonprod and prod environments."
+  }
 }
 
 variable "factory_automatic_label" {

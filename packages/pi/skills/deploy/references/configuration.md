@@ -69,16 +69,80 @@ resupplied for every Plan and saved Apply and is never saved in plans or state.
 Do not replace it with an ordinary sensitive input. The separate GitHub credential
 mapping is unchanged; storage subprocesses receive neither credential.
 
+### CI admission and environment selection
+
+Factory selects `github.workflows.context = "public"` (the default). Check / All
+runs on ordinary PRs and pushes including main. Test is a manual main check.
+Neither requests an environment, reusable secrets, OIDC or a persistent volume.
+They use runner-local caches and signed public Nix substitutions. Approval is
+permission to run the reviewed revision, not permission to release credentials.
+
+Before enabling runners, enforce the following **outside workflow YAML**:
+
+- GitHub: require approval for **all outside contributors** on public fork PRs
+  (the repository module declares `all_external_contributors`). A maintainer
+  reviews the revision, including workflow changes, before runner allocation.
+  Keep ordinary PR triggers; never check out PR code in a privileged base event.
+  GitHub permits users with write access to approve: limit write access to
+  trusted contributors and approvers. Same-repo pushes are not fork PRs and
+  do not get fork approval.
+- The public runner workspace, including protected jobs, may enroll only as
+  `tag:untrusted`, regardless of runner profile or integration label. Restrict
+  reachable services to approved HTTPS operations and enforce application auth.
+  No general private network, admin interfaces or cloud deployment identity for
+  ordinary jobs. Restrict runner groups, instance credentials and persistent
+  cache access server-side; do not share writable storage between public checks
+  and protected jobs. Omitting a mount or setting a client flag is not isolation.
+- Internal private repositories opt into `context = "internal"`. Pair it with
+  `internal_ci = true` and `environments = ["nonprod", "prod"]` in the GitHub
+  module. Disable fork PR workflows at the enforcing org/repo scope. Nonprod
+  permits internal branches and same-repo PRs without reviewers; prod permits
+  only the protected main **branch**, not a matching tag. Review effective
+  environment rules (including unmanaged patterns), runner access and secret
+  visibility before adopting a pin. A workflow cannot enforce these by itself.
+- Move reusable credentials to the environments of their actual readers; remove
+  or exclude overlapping repository and organization copies. Otherwise a changed
+  branch workflow can request them. Qualify GitHub admission, cache isolation,
+  network grants and protected deployment federation separately. A rendered
+  workflow is not evidence that a platform policy has taken effect.
+
+Factory workflow credential inventory (source readers and **target** scope,
+not a live secret listing):
+
+| Job | Token or secrets | Nonsecret Actions variables | Target scope |
+| --- | --- | --- | --- |
+| Check / All, Test | Ephemeral read-only checkout token; no Actions secrets | None | No environment |
+| Code Quality | Ephemeral GitHub token: read findings, write the tracking issue | None | Main-only `prod` |
+| Build | `NPM_TOKEN` (release), `TURBO_TOKEN` and `CACHIX_AUTH_TOKEN` (cache clients) | None | Main-only `prod` |
+| Plan, Apply | GitHub OIDC for cloud auth, `GH_REPO_TOKEN` and `HINDSIGHT_API_TOKEN` (providers), `CACHIX_AUTH_TOKEN` (cache client) | `GCP_PROJECT_ID`, `GCP_WIF_PROVIDER`, `GCP_TF_STATE_BUCKET`, `GCP_WIF_POOL` | Main-only `prod` |
+
+At migration, check **effective** organization visibility, repository duplicates
+and environment bindings by name. Restrict upstream cache grants as well as
+GitHub secret visibility. Do not trust a public-check cache in a privileged job
+(including Actions caches, which use runtime tokens, not `contents: write`).
+The alternate Namespace signer is not a Factory Check/Test dependency; review
+signing authority separately from storage writers. Do not introduce runner
+secrets for inference, telemetry or memory in public checks.
+
+After separate platform review, qualify with a harmless, reviewed revision:
+verify the outside run waits with no runner allocated, then runs as untrusted
+and a new revision needs admission again. Verify internal forks cannot start,
+branch and main Check / All succeed in the intended context, and a non-main
+privileged dispatch fails. Verify approved service operations and signed cache
+reads, denial of unrelated destinations, deployment and shared cache writes,
+and that protected jobs cannot restore public-check outputs. Do not infer any
+of these platform outcomes from a local render or a green trusted-main check.
+
 ### Namespace Nix cache
 
 Select `github.workflows.nixCache = "namespace"` to replace Cachix in trusted
-main Test/Build/Plan/Apply jobs. Export `nixcache` from the consumer flake and select
+main Build/Plan/Apply jobs. Export `nixcache` from the consumer flake and select
 `factory.nixcache.package` and Nixpkgs `namespace-cli` in its development shell.
-Check retains its existing volume and public-cache reads without a writer proxy.
+Check and Test never receive the Nix signing key.
 Public Factory continues to use Cachix by default.
 The consumer GitHub TypeScript app pins the published Namespace npm package.
-Its `github:test`, `github:build`, `github:plan` and `github:apply` commands wrap
-their existing tasks with `withNixCache`: start the proxy after frozen dependency
+In `github:build`, `github:plan` and `github:apply`, `withNixCache` wraps
+the existing tasks: start the proxy after frozen dependency
 installation, publish on success and always clean up within the same job step.
 The inline local shell hook is independent of npm and retains local authentication,
 workspace and trust checks. No extra npm-artifact pin in Nix is required.
@@ -144,28 +208,12 @@ See [Namespace's Nix integration](https://namespace.so/docs/integrations/nix).
 
 ### Turbo cache access
 
-Turbo uses local caching by default. CI persists `.turbo/cache` on the existing
-Namespace volume and uses remote team `main` in the caller's workspace.
-Keep Restricted runners and main-only volume publication.
-
-Use one expiring, cache-only read/write `TURBO_TOKEN` organization secret
-per Namespace workspace, with GitHub visibility `all` for every current and
-future repository in its matching organization. Never share a token across
-workspaces or shadow it with repository or environment copies. As with Cachix,
-authorized repository workflow writers are trusted across the shared remote cache:
-an organization secret is not branch-restricted, and modified workflows can obtain
-it before main review. Main-only publication is workflow policy, not a
-protected-environment secret-release boundary.
-
-Internal Check keeps client `remote:r`; trusted main Test/Build may use
-`remote:rw`. Client flags express workflow policy, not server authorization.
-Test, Build, Plan and Apply retain existing `prod` environments and branch
-restrictions wherever they exist; provider/WIF protections are unchanged.
-Keep expiring token payloads CLI-managed, outside Terraform, Git and Nix.
-Credential changes need separate approval and live verification.
-Replacing GitHub bindings does not revoke old Namespace tokens; retire those
-separately after checking remaining uses. Missing tokens fall back to local caching.
-Fork PRs and PR authors outside OWNER/MEMBER/COLLABORATOR receive no remote token.
+Public Check and Test use local caching only. In internal nonprod, Check may
+request remote reads and Test remote writes with a scoped `TURBO_TOKEN`.
+Build can use a separately scoped prod token. Client cache modes do not restrict
+the token's server-side authority. Do not provision a broad organization token
+for ordinary jobs. Keep payloads outside Terraform, Git and Nix; token rotation
+and retiring old grants require separate approval.
 
 Local developers use a reader-scoped credential, not a general login token:
 

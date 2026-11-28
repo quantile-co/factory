@@ -43,7 +43,7 @@
           planFile =
             let
               source = builtins.readFile factory.github.workflows.plan.configFile;
-              runner = "    runs-on: namespace-profile-factory-4x8;tailscale.spec=quantile\n";
+              runner = "    runs-on: namespace-profile-factory-4x8;tailscale.spec=quantile\n    environment: prod\n";
             in
             assert lib.assertMsg (
               lib.length (lib.splitString runner source) == 2
@@ -51,7 +51,7 @@
             pkgs.writeText "plan.yaml" (
               builtins.replaceStrings
                 [ runner ]
-                [ "    runs-on: namespace-profile-factory-8x16;tailscale.spec=quantile\n" ]
+                [ "    runs-on: namespace-profile-factory-8x16;tailscale.spec=quantile\n    environment: prod\n" ]
                 source
             );
           buildFile =
@@ -89,6 +89,7 @@
             hindsight.bankId = "quantile-co--factory";
 
             github.workflows = {
+              context = "public";
               layers = [ "infrastructure" ];
               build.layers = [ "application" ];
             };

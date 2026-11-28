@@ -92,6 +92,20 @@ resource "restapi_object" "fork_workflow_approval" {
   data           = jsonencode({ approval_policy = "all_external_contributors" })
 }
 
+# This setting applies before any fork-controlled workflow can select a runner
+# or an environment. A job-level same-repository check alone cannot enforce it.
+resource "restapi_object" "private_fork_workflows" {
+  count      = var.internal_ci ? 1 : 0
+  depends_on = [github_actions_repository_permissions.self]
+
+  path           = "/repos/${github_repository.self.full_name}/actions/permissions"
+  object_id      = "fork-pr-workflows-private-repos"
+  create_path    = "/repos/${github_repository.self.full_name}/actions/permissions/{id}"
+  create_method  = "PUT"
+  destroy_method = "GET"
+  data           = jsonencode({ run_workflows_from_fork_pull_requests = false })
+}
+
 resource "github_repository_vulnerability_alerts" "self" {
   repository = github_repository.self.name
   enabled    = true
@@ -125,19 +139,23 @@ resource "github_branch_protection" "main" {
 }
 
 resource "github_repository_environment" "main" {
-  for_each = var.environments
+  for_each   = var.environments
+  depends_on = [restapi_object.private_fork_workflows]
 
   repository  = github_repository.self.name
   environment = each.value
 
-  deployment_branch_policy {
-    protected_branches     = false
-    custom_branch_policies = true
+  dynamic "deployment_branch_policy" {
+    for_each = var.internal_ci && each.key == "nonprod" ? [] : [true]
+    content {
+      protected_branches     = false
+      custom_branch_policies = true
+    }
   }
 }
 
 resource "github_repository_environment_deployment_policy" "main" {
-  for_each = var.environments
+  for_each = var.internal_ci ? setsubtract(var.environments, ["nonprod"]) : var.environments
 
   repository     = github_repository.self.name
   environment    = github_repository_environment.main[each.key].environment
