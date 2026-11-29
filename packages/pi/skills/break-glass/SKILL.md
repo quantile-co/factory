@@ -11,10 +11,14 @@ bootstrapping their own project uses existing creation and billing access, not
 organization administration. Route shared infrastructure changes to its owner.
 
 1. Identify the installation's recovery account and quota project from trusted
-    configuration. Verify the operator can impersonate that account. Check the
-    effective permission on the **target resource** as that account, without a
-    write. Being able to use a role does not mean being able to delegate it.
-    If the path is unavailable, stop; do not expand your own access to fix it.
+    configuration. Verify the operator can impersonate that account. Distinguish
+    **where recovery grants access** from **where the operator uses it**.
+    A denial on a bucket, topic or subscription rules out only a direct binding.
+    For a project-inherited binding, test `resourcemanager.projects.getIamPolicy`
+    and `resourcemanager.projects.setIamPolicy` as recovery on the owning project,
+    without writing. Check that the role and condition cover only the intended
+    access. Report the identity, scope, permissions and result: an untested path
+    is **unverified**, not denied. Do not widen recovery or switch recipients.
 2. Record the operator, target, missing role, purpose and UTC expiry. Obtain
     approval for that exact grant. Inspect the current policy: leave pre-existing
     bindings alone. Use the narrowest resource and an expiring IAM condition;
@@ -22,7 +26,8 @@ organization administration. Route shared infrastructure changes to its owner.
 3. Impersonate only for the grant operation, not as a CLI default, in ADC, or via
     a service-account key. Verify the exact new binding. End impersonation before
     running Terraform. Use the operator's own credentials for the local seed and
-    the repository's protected workflow identity after handoff.
+    the repository's protected workflow identity after handoff. Before proceeding,
+    verify the operator's required permissions on the actual workload resources.
 4. Once CI and recovery are verified, use per-command impersonation to remove
     the recorded binding, including its exact condition. Verify it is absent and
     unrelated grants, especially CI and recovery, are intact. Expiry limits
