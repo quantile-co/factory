@@ -208,14 +208,15 @@ export async function buildImage(
   );
   if (!/^\/nix\/store\/[^\s]+$/.test(image))
     throw new Error("Expected one Nix image output");
+  const token = await execute(
+    "gcloud",
+    ["auth", "print-access-token", `--project=${project}`, "--quiet"],
+    { signal },
+  );
   const digest = await withSpan("image.publish", async () => {
     const authfile = join(directory, "auth.json");
     const digestfile = join(directory, "digest");
-    const token = await execute(
-      "gcloud",
-      ["auth", "print-access-token", `--project=${project}`, "--quiet"],
-      { signal },
-    );
+
     await execute(
       "skopeo",
       [
@@ -250,7 +251,7 @@ export async function buildImage(
   });
   const imageReference = `${repository}@${digest}`;
   const reference = await withSpan("image.receipt", () =>
-    publishBuild({ ...options, image: imageReference }, execute),
+    publishBuild({ ...options, image: imageReference }, token),
   );
   return { reference, image: imageReference };
 }
@@ -259,7 +260,7 @@ async function publishBuild(
   options: Omit<ImageBuildOptions, "repository" | "installable"> & {
     image: string;
   },
-  execute: Execute,
+  token: string,
 ): Promise<string> {
   if (
     !/^[a-z0-9][a-z0-9._-]*$/.test(options.bucket) ||
@@ -268,11 +269,24 @@ async function publishBuild(
     )
   )
     throw new Error("Invalid build storage identity");
-  const destination = `gs://${options.bucket}/builds/${options.repositoryId}/${options.runId}/${options.attempt}/build.json`;
-  const file = join(options.directory, "build.json");
-  writeFileSync(
-    file,
-    JSON.stringify({
+  const url = new URL(
+    `https://storage.googleapis.com/upload/storage/v1/b/${options.bucket}/o`,
+  );
+  url.search = new URLSearchParams({
+    uploadType: "media",
+    name: `builds/${options.repositoryId}/${options.runId}/${options.attempt}/build.json`,
+    ifGenerationMatch: "0",
+    fields: "generation",
+  }).toString();
+  const response = await fetch(url, {
+    method: "POST",
+    redirect: "error",
+    signal: options.signal,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
       ...(options.layer === undefined ? {} : { layer: options.layer }),
       repositoryId: options.repositoryId,
       runId: options.runId,
@@ -280,36 +294,11 @@ async function publishBuild(
       source: options.source,
       image: options.image,
     }),
-    { mode: 0o600, flag: "wx" },
-  );
-  await execute(
-    "gcloud",
-    [
-      "storage",
-      "cp",
-      file,
-      destination,
-      "--if-generation-match=0",
-      `--project=${options.project}`,
-      "--quiet",
-    ],
-    { signal: options.signal },
-  );
-  const generation = await execute(
-    "gcloud",
-    [
-      "storage",
-      "objects",
-      "describe",
-      destination,
-      "--raw",
-      "--format=value(generation)",
-      `--project=${options.project}`,
-      "--quiet",
-    ],
-    { signal: options.signal },
-  );
-  if (!/^[1-9][0-9]*$/.test(generation))
+  });
+  if (!response.ok)
+    throw new Error(`Build receipt upload failed (HTTP ${response.status})`);
+  const { generation } = await response.json();
+  if (typeof generation !== "string" || !/^[1-9][0-9]*$/.test(generation))
     throw new Error("Invalid build generation");
   return `${options.runId}/${options.attempt}/${generation}`;
 }

@@ -15,7 +15,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import {
   type Action,
   apply,
@@ -47,6 +47,35 @@ it.each([undefined, "application"])(
       signal,
     };
     const calls: string[] = [];
+    const upload = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (input, init) => {
+        calls.push("upload");
+        const url = new URL(String(input));
+        expect(url.origin + url.pathname).toBe(
+          "https://storage.googleapis.com/upload/storage/v1/b/example-tf-state/o",
+        );
+        expect(Object.fromEntries(url.searchParams)).toEqual({
+          uploadType: "media",
+          name: "builds/123/456/1/build.json",
+          ifGenerationMatch: "0",
+          fields: "generation",
+        });
+        expect(init?.method).toBe("POST");
+        expect(init?.signal).toBe(signal);
+        expect(new Headers(init?.headers).get("authorization")).toBe(
+          "Bearer fixture-token",
+        );
+        expect(JSON.parse(String(init?.body))).toEqual({
+          ...(layer === undefined ? {} : { layer }),
+          repositoryId: "123",
+          runId: "456",
+          attempt: "1",
+          source: options.source,
+          image: `${repository}@${digest}`,
+        });
+        return Response.json({ generation: "42" });
+      });
     try {
       const result = await buildImage(
         options,
@@ -79,33 +108,7 @@ it.each([undefined, "application"])(
               `docker://${repository}:456-1`,
             ]);
             writeFileSync(join(directory, "digest"), digest);
-          } else if (args[1] === "cp") {
-            expect(args[3]).toBe(
-              "gs://example-tf-state/builds/123/456/1/build.json",
-            );
-            expect(args).toContain("--if-generation-match=0");
-            expect(
-              JSON.parse(readFileSync(join(directory, "build.json"), "utf8")),
-            ).toEqual({
-              ...(layer === undefined ? {} : { layer }),
-              repositoryId: "123",
-              runId: "456",
-              attempt: "1",
-              source: options.source,
-              image: `${repository}@${digest}`,
-            });
-            expect(lstatSync(join(directory, "build.json")).mode & 0o777).toBe(
-              0o600,
-            );
-          } else {
-            expect(args.slice(0, 4)).toEqual([
-              "storage",
-              "objects",
-              "describe",
-              "gs://example-tf-state/builds/123/456/1/build.json",
-            ]);
-            return "42";
-          }
+          } else throw new Error("Unexpected command");
           return "";
         },
       );
@@ -118,10 +121,10 @@ it.each([undefined, "application"])(
         "gcloud auth",
         "skopeo login",
         "skopeo copy",
-        "gcloud storage",
-        "gcloud storage",
+        "upload",
       ]);
     } finally {
+      upload.mockRestore();
       rmSync(directory, { recursive: true, force: true });
     }
   },
