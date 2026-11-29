@@ -110,14 +110,88 @@ resource "google_storage_bucket_iam_member" "plan_reader" {
   }
 }
 
-# Only protected deploy jobs map to this attribute; a main-branch actor alone is insufficient.
+# Match the entire signed GitHub run tuple emitted by Q0, as one IAM selector.
+locals {
+  workflow_principals = {
+    for phase in ["build", "plan", "apply"] : phase => {
+      for login, actor in var.gh_owner_ids : login =>
+      "principalSet://iam.googleapis.com/${var.wif_pool}/attribute.run_context/${replace(join(":", [
+        var.github_repository.owner_id, var.gh_repo_id, actor,
+        "${var.github_repository.full_name}/.github/workflows/${phase}.yaml@refs/heads/main",
+        "refs/heads/main", "workflow_dispatch", "prod",
+      ]), "/", "~")}"
+    }
+  }
+}
+
+locals {
+  image_builders = var.image_repository == null ? {} : local.workflow_principals.build
+}
+
+resource "google_artifact_registry_repository_iam_member" "build_publisher" {
+  for_each   = local.image_builders
+  project    = google_project.state.project_id
+  location   = var.image_repository.location
+  repository = var.image_repository.name
+  role       = "roles/artifactregistry.writer"
+  member     = each.value
+}
+
+resource "google_storage_bucket_iam_member" "build_receipt_creator" {
+  for_each = local.image_builders
+  bucket   = google_storage_bucket.state.name
+  role     = "roles/storage.objectCreator"
+  member   = each.value
+  condition {
+    title      = "create-build-receipts"
+    expression = "resource.name.startsWith('projects/_/buckets/${google_storage_bucket.state.name}/objects/builds/${var.gh_repo_id}/')"
+  }
+}
+
+resource "google_project_iam_member" "plan_viewer" {
+  for_each = local.workflow_principals.plan
+  project  = google_project.state.project_id
+  role     = "roles/viewer"
+  member   = each.value
+}
+
+resource "google_storage_bucket_iam_member" "plan_backend_reader" {
+  for_each = local.workflow_principals.plan
+  bucket   = google_storage_bucket.state.name
+  role     = "roles/storage.objectViewer"
+  member   = each.value
+}
+
+resource "google_storage_bucket_iam_member" "plan_writer" {
+  for_each = local.workflow_principals.plan
+  bucket   = google_storage_bucket.state.name
+  role     = "roles/storage.objectCreator"
+  member   = each.value
+  condition {
+    title      = "create-saved-plans"
+    expression = "resource.name.startsWith('projects/_/buckets/${google_storage_bucket.state.name}/objects/plans/${var.gh_repo_id}/')"
+  }
+}
+
+resource "google_storage_bucket_iam_member" "plan_lock" {
+  for_each = local.workflow_principals.plan
+  bucket   = google_storage_bucket.state.name
+  role     = "roles/storage.objectAdmin"
+  member   = each.value
+  condition {
+    title      = "manage-backend-locks"
+    expression = "resource.name.startsWith('projects/_/buckets/${google_storage_bucket.state.name}/objects/') && resource.name.endsWith('.tflock')"
+  }
+}
+
+# Only the protected Apply principal administers the project.
 # Do not grant persistent project Owner access to the bootstrap human.
 resource "google_project_iam_member" "pipeline_owner" {
-  for_each = var.gh_owner_ids
+  for_each = local.workflow_principals.apply
 
   project = google_project.state.project_id
   role    = "roles/owner"
-  member  = "principalSet://iam.googleapis.com/${var.wif_pool}/attribute.deploy_repository_actor_id/${var.gh_repo_id}_${each.value}"
+  member  = each.value
 
   lifecycle {
     create_before_destroy = true

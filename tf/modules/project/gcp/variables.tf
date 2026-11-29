@@ -46,6 +46,28 @@ variable "project_prefix" {
   }
 }
 
+variable "github_repository" {
+  description = "GitHub organization ID and exact owner/repo used in signed workflow references."
+  type = object({
+    owner_id  = string
+    full_name = string
+  })
+  nullable = false
+  validation {
+    condition     = can(regex("^[1-9][0-9]*$", var.github_repository.owner_id)) && can(regex("^[A-Za-z0-9-]+/[A-Za-z0-9_.-]+$", var.github_repository.full_name))
+    error_message = "Supply the immutable owner ID and a GitHub owner/repository name."
+  }
+}
+
+variable "image_repository" {
+  description = "Existing Artifact Registry repository for image Builds in this project; omit for other release types."
+  type = object({
+    location = string
+    name     = string
+  })
+  default = null
+}
+
 variable "gh_repo_id" {
   description = "Immutable numeric ID of the GitHub repository allowed to administer this project."
   type        = string
@@ -76,7 +98,7 @@ variable "tf_state_location" {
 }
 
 variable "wif_pool" {
-  description = "Existing GitHub WIF pool with the deploy_repository_actor_id mapping limited to protected deploy jobs."
+  description = "Existing GitHub WIF pool with the signed run_context mapping."
   type        = string
   nullable    = false
 

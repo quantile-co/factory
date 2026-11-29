@@ -28,6 +28,7 @@ module "${name}" {
   owners = ["operator@example.com"]
   billing_account = "AAAAAA-BBBBBB-CCCCCC"
   wif_pool = "projects/123456789/locations/global/workloadIdentityPools/fixture"
+  github_repository = { owner_id = "111", full_name = "fixture/example" }
   gh_repo_id = "123456789"
   gh_owner_ids = { fixture-operator = "987654321" }
 }
@@ -61,8 +62,10 @@ run "owners_with_members" {
     folder_id = "123456789"
     owners = ["operator@example.com"]
     members = ["member@example.com"]
+    image_repository = { name = "images", location = "us-central1" }
     billing_account = "AAAAAA-BBBBBB-CCCCCC"
     wif_pool = "projects/123456789/locations/global/workloadIdentityPools/fixture"
+    github_repository = { owner_id = "111", full_name = "fixture/example" }
     gh_repo_id = "123456789"
     gh_owner_ids = { fixture-operator = "987654321" }
   }
@@ -73,7 +76,15 @@ run "owners_with_members" {
       google_storage_bucket_iam_member.plan_reader["operator@example.com"].role == "roles/storage.objectViewer" &&
       toset(keys(google_project_iam_member.pipeline_owner)) == toset(["fixture-operator"]) &&
       google_project_iam_member.pipeline_owner["fixture-operator"].role == "roles/owner" &&
-      google_project_iam_member.pipeline_owner["fixture-operator"].member == "principalSet://iam.googleapis.com/projects/123456789/locations/global/workloadIdentityPools/fixture/attribute.deploy_repository_actor_id/123456789_987654321"
+      google_project_iam_member.pipeline_owner["fixture-operator"].member == output.workflow_principals.apply["fixture-operator"] &&
+      google_project_iam_member.plan_viewer["fixture-operator"].member == output.workflow_principals.plan["fixture-operator"] &&
+      google_artifact_registry_repository_iam_member.build_publisher["fixture-operator"].member == output.workflow_principals.build["fixture-operator"] &&
+      google_storage_bucket_iam_member.build_receipt_creator["fixture-operator"].role == "roles/storage.objectCreator" &&
+      google_storage_bucket_iam_member.plan_backend_reader["fixture-operator"].role == "roles/storage.objectViewer" &&
+      google_storage_bucket_iam_member.plan_lock["fixture-operator"].member == output.workflow_principals.plan["fixture-operator"] &&
+      alltrue([for phase, members in output.workflow_principals :
+        members["fixture-operator"] == "principalSet://iam.googleapis.com/projects/123456789/locations/global/workloadIdentityPools/fixture/attribute.run_context/111:123456789:987654321:fixture~example~.github~workflows~\${phase}.yaml@refs~heads~main:refs~heads~main:workflow_dispatch:prod"
+      ])
     )
     error_message = "Members must not change owner-only plan/build readers or protected deploy repository/actor WIF grants."
   }
@@ -88,6 +99,7 @@ run "overlapping_roles" {
     members = ["Operator@Example.com"]
     billing_account = "AAAAAA-BBBBBB-CCCCCC"
     wif_pool = "projects/123456789/locations/global/workloadIdentityPools/fixture"
+    github_repository = { owner_id = "111", full_name = "fixture/example" }
     gh_repo_id = "123456789"
     gh_owner_ids = { fixture-operator = "987654321" }
   }
@@ -165,8 +177,8 @@ it("rejects unsafe storage, review access and project Owner grants", () => {
     expect(valid.status, valid.output).toBe(0);
     const ordinaryMain = check(
       source.replace(
-        "attribute.deploy_repository_actor_id/",
-        "attribute.main_branch_repository_actor_id/",
+        "for_each = local.workflow_principals.apply",
+        "for_each = local.workflow_principals.plan",
       ),
     );
     expect(ordinaryMain.status, ordinaryMain.output).toBe(1);

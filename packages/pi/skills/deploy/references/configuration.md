@@ -270,7 +270,7 @@ is no intermediary identity module. Each platform module owns its permissions:
   repository or organization membership. Members receive repository write
   access (`push`), not administration.
 - GCP owners receive object-read access only under `plans/` and `builds/`, not state access.
-  `gh_repo_id` and `gh_owner_ids` retain main/repository/actor-scoped WIF.
+  The GCP module combines `github_repository` (owner ID and full name), `gh_repo_id` and `gh_owner_ids` with the protected workflow path, ref, event and environment. `workflow_principals` exports separate `build`, `plan`, and `apply` maps. Only Apply receives project Owner. Plan can read the backend, manage lock objects and create saved plans. For image Builds, supply the project’s `image_repository` to grant registry upload and create-only receipt publication; Build gets no state access.
   There is no direct human project Owner grant.
 - Members receive no added GCP or WIF grants.
   Platform modules reject overlap between owner and member identities.

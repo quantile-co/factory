@@ -49,10 +49,10 @@ valid_readers if {
 
 valid_federation if {
 	owner := input.resource.google_project_iam_member.pipeline_owner[0]
-	owner.for_each == "${var.gh_owner_ids}"
+	owner.for_each == "${local.workflow_principals.apply}"
 	owner.project == "${google_project.state.project_id}"
 	owner.role == "roles/owner"
-	owner.member == "principalSet://iam.googleapis.com/${var.wif_pool}/attribute.deploy_repository_actor_id/${var.gh_repo_id}_${each.value}"
+	owner.member == "${each.value}"
 }
 
 deny contains "State must retain private versioned storage, deletion guards and prefix-scoped plan cleanup" if not valid_state

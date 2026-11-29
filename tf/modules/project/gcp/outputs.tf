@@ -1,6 +1,6 @@
-output "project_owner_ci_principals" {
-  description = "Protected CI principal for each project owner's GitHub login."
-  value       = { for login, grant in google_project_iam_member.pipeline_owner : login => grant.member }
+output "workflow_principals" {
+  description = "Build, Plan and Apply WIF principals keyed by project owner login."
+  value       = local.workflow_principals
 }
 
 output "tf_state_bucket" {

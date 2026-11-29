@@ -57,8 +57,9 @@ module "gcp" {
   tf_state_location = "US"
   wif_pool          = var.gcp_wif_pool
 
-  gh_repo_id   = module.gh.repo_id
-  gh_owner_ids = module.gh.owner_ids
+  github_repository = { owner_id = "215202076", full_name = "quantile-co/${module.gh.repo_name}" }
+  gh_repo_id        = module.gh.repo_id
+  gh_owner_ids      = module.gh.owner_ids
 }
 
 module "hindsight" {
