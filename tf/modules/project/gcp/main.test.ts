@@ -81,6 +81,8 @@ run "owners_with_members" {
       google_artifact_registry_repository_iam_member.build_publisher["fixture-operator"].member == output.workflow_principals.build["fixture-operator"] &&
       google_storage_bucket_iam_member.build_receipt_creator["fixture-operator"].role == "roles/storage.objectCreator" &&
       google_storage_bucket_iam_member.plan_backend_reader["fixture-operator"].role == "roles/storage.objectViewer" &&
+      google_project_iam_custom_role.backend_policy_reader.permissions == toset(["storage.buckets.getIamPolicy"]) &&
+      google_storage_bucket_iam_member.plan_backend_policy["fixture-operator"].member == output.workflow_principals.plan["fixture-operator"] &&
       google_storage_bucket_iam_member.plan_lock["fixture-operator"].member == output.workflow_principals.plan["fixture-operator"] &&
       alltrue([for phase, members in output.workflow_principals :
         members["fixture-operator"] == "principalSet://iam.googleapis.com/projects/123456789/locations/global/workloadIdentityPools/fixture/attribute.context/111:123456789:987654321:fixture~example~.github~workflows~\${phase}.yaml@refs~heads~main:refs~heads~main:workflow_dispatch:prod"

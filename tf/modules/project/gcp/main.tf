@@ -155,6 +155,21 @@ resource "google_project_iam_member" "plan_viewer" {
   member   = each.value
 }
 
+# Object access does not allow Plan to refresh the bucket's IAM members.
+resource "google_project_iam_custom_role" "backend_policy_reader" {
+  project     = google_project.state.project_id
+  role_id     = "backendPolicyReader"
+  title       = "Read backend bucket policy"
+  permissions = ["storage.buckets.getIamPolicy"]
+}
+
+resource "google_storage_bucket_iam_member" "plan_backend_policy" {
+  for_each = local.workflow_principals.plan
+  bucket   = google_storage_bucket.state.name
+  role     = google_project_iam_custom_role.backend_policy_reader.name
+  member   = each.value
+}
+
 resource "google_storage_bucket_iam_member" "plan_backend_reader" {
   for_each = local.workflow_principals.plan
   bucket   = google_storage_bucket.state.name
