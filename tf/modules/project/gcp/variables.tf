@@ -98,7 +98,7 @@ variable "tf_state_location" {
 }
 
 variable "wif_pool" {
-  description = "Existing GitHub WIF pool with the signed run_context mapping."
+  description = "Existing GitHub WIF pool with the signed context mapping."
   type        = string
   nullable    = false
 

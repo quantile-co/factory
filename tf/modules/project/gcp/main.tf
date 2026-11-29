@@ -115,7 +115,7 @@ locals {
   workflow_principals = {
     for phase in ["build", "plan", "apply"] : phase => {
       for login, actor in var.gh_owner_ids : login =>
-      "principalSet://iam.googleapis.com/${var.wif_pool}/attribute.run_context/${replace(join(":", [
+      "principalSet://iam.googleapis.com/${var.wif_pool}/attribute.context/${replace(join(":", [
         var.github_repository.owner_id, var.gh_repo_id, actor,
         "${var.github_repository.full_name}/.github/workflows/${phase}.yaml@refs/heads/main",
         "refs/heads/main", "workflow_dispatch", "prod",

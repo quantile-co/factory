@@ -83,7 +83,7 @@ run "owners_with_members" {
       google_storage_bucket_iam_member.plan_backend_reader["fixture-operator"].role == "roles/storage.objectViewer" &&
       google_storage_bucket_iam_member.plan_lock["fixture-operator"].member == output.workflow_principals.plan["fixture-operator"] &&
       alltrue([for phase, members in output.workflow_principals :
-        members["fixture-operator"] == "principalSet://iam.googleapis.com/projects/123456789/locations/global/workloadIdentityPools/fixture/attribute.run_context/111:123456789:987654321:fixture~example~.github~workflows~\${phase}.yaml@refs~heads~main:refs~heads~main:workflow_dispatch:prod"
+        members["fixture-operator"] == "principalSet://iam.googleapis.com/projects/123456789/locations/global/workloadIdentityPools/fixture/attribute.context/111:123456789:987654321:fixture~example~.github~workflows~\${phase}.yaml@refs~heads~main:refs~heads~main:workflow_dispatch:prod"
       ])
     )
     error_message = "Members must not change owner-only plan/build readers or protected deploy repository/actor WIF grants."
