@@ -127,6 +127,30 @@ it.each([undefined, "application"])(
   },
 );
 
+it("identifies the failed registry operation without exposing its arguments or output", async () => {
+  const root = mkdtempSync(join(tmpdir(), "factory-registry-"));
+  try {
+    writeFileSync(
+      join(root, "skopeo"),
+      "#!/bin/sh\necho private >&2\nexit 17\n",
+      {
+        mode: 0o755,
+      },
+    );
+    const run = processRunner({ PATH: root });
+    for (const operation of ["login", "copy"]) {
+      await expect(run("skopeo", [operation, "private"])).rejects.toMatchObject(
+        {
+          exitCode: 17,
+          message: `skopeo ${operation} failed`,
+        },
+      );
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 it("GitHub Test runs the ordinary test task without a signing secret and forwards failure", () => {
   const root = mkdtempSync(join(tmpdir(), "factory-github-test-"));
   try {

@@ -162,13 +162,18 @@ export function processRunner(environment: NodeJS.ProcessEnv): Execute {
                   : 0;
         if (status === 0)
           resolve(Buffer.concat(output).toString("utf8").trim());
-        else
+        else {
+          const command =
+            program === "skopeo" && (args[0] === "login" || args[0] === "copy")
+              ? `skopeo ${args[0]}`
+              : program;
           reject(
             new CommandFailure(
               status,
-              cancelled ? "Command cancelled" : `${program} failed`,
+              cancelled ? "Command cancelled" : `${command} failed`,
             ),
           );
+        }
       });
     });
 }
