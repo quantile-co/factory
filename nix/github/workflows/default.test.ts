@@ -127,7 +127,7 @@ it("keeps public Check and Test isolated even when cache options are selected", 
   }
 });
 
-it("renders explicit internal contexts and reserves signing for protected tasks", () => {
+it("keeps internal checks and tests unprivileged and reserves signing for protected tasks", () => {
   const temporary = mkdtempSync(join(tmpdir(), "factory-namespace-workflow-"));
   try {
     const files = namespaceWorkflows("internal");
@@ -181,7 +181,7 @@ it("renders explicit internal contexts and reserves signing for protected tasks"
             (s) => s.run === "/opt/factory-github/bin/job-started.sh",
           ),
         ).toEqual([job.steps[0]]);
-        expect(job.environment).toBe(ordinary ? "nonprod" : "prod");
+        expect(job.environment).toBe(ordinary ? undefined : "prod");
         if (ordinary) {
           expect(data.permissions).toEqual({ contents: "read" });
           expect(job.if).toBe(
@@ -190,6 +190,8 @@ it("renders explicit internal contexts and reserves signing for protected tasks"
               : "github.event_name == 'workflow_dispatch' && github.ref_type == 'branch'",
           );
           expect(source).toContain("secrets.TURBO_TOKEN");
+          expect(source).toContain("local:rw,remote:r'");
+          expect(source).not.toContain("remote:rw");
           expect(tasks).toHaveLength(0);
           expect(source).not.toContain("NIX_CACHE_PRIVATE_KEY");
           continue;

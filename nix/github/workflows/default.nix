@@ -42,7 +42,7 @@ let
     else
       source;
   # Native ordinary workflows are public-safe. Only the internal opt-in adds
-  # an environment, a workspace volume and access to a nonprod cache token.
+  # a workspace volume and remote cache reads. Neither ordinary job publishes.
   ordinaryWorkflow =
     phase:
     let
@@ -71,7 +71,6 @@ let
             spacectl-system-binary: ignore
       '';
       localCache = "          TURBO_CACHE: local:rw\n";
-      mode = if check then "r" else "rw";
     in
     if cfg.context == "public" then
       source
@@ -84,11 +83,11 @@ let
       builtins.replaceStrings
         [ gate install localCache ]
         [
-          ((lib.optionalString check gate) + "    if: ${admission}\n    environment: nonprod\n")
+          ((lib.optionalString check gate) + "    if: ${admission}\n")
           ((goCachePaths volume) + "\n" + install)
           (
             "          TURBO_TOKEN: \${{ secrets.TURBO_TOKEN }}\n"
-            + "          TURBO_CACHE: \${{ secrets.TURBO_TOKEN && 'local:rw,remote:${mode}' || 'local:rw' }}\n"
+            + "          TURBO_CACHE: \${{ secrets.TURBO_TOKEN && 'local:rw,remote:r' || 'local:rw' }}\n"
           )
         ]
         source;
@@ -234,7 +233,7 @@ in
         "internal"
       ];
       default = "public";
-      description = "Ordinary CI trust context. Internal repositories explicitly opt into the nonprod environment; platform admission and runner isolation are separate requirements.";
+      description = "Ordinary CI trust context. Internal repositories opt into signed-runner startup and ordinary cache reads without a GitHub environment; platform admission and runner isolation are separate requirements.";
     };
     codeQuality.configFile = lib.mkOption {
       type = lib.types.path;
