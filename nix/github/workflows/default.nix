@@ -17,19 +17,17 @@ let
     let
       checkout = "      - name: Check out repository\n";
     in
-    if cfg.context != "internal" then
-      source
-    else
-      assert lib.hasInfix checkout source;
-      builtins.replaceStrings
-        [ checkout ]
-        [
-          (
-            "      - name: Start OpenTelemetry Collector\n        run: /opt/factory-github/bin/job-started.sh\n\n"
-            + checkout
-          )
-        ]
-        source;
+    assert lib.hasInfix checkout source;
+    builtins.replaceStrings
+      [ checkout ]
+      [
+        (
+          "      - name: Start OpenTelemetry Collector\n        run: /opt/factory-github/bin/job-started.sh\n\n"
+          + checkout
+        )
+      ]
+      source;
+  withInternalCollector = if cfg.context == "internal" then withCollector else lib.id;
   goCachePaths =
     source:
     if cfg.goCaches then
@@ -218,7 +216,7 @@ let
           let
             phase = lib.removeSuffix ".yaml" name;
           in
-          withCollector (hindsightJob phase (cacheJob jobs.${layer}))
+          withInternalCollector (hindsightJob phase (cacheJob jobs.${layer}))
         ) layers
       )
       + rejectRef true
@@ -237,7 +235,7 @@ in
     codeQuality.configFile = lib.mkOption {
       type = lib.types.path;
       default = builtins.toFile "github-code-quality.yaml" (
-        withCollector (builtins.readFile ../../../etc/github/workflows/github-code-quality.yaml)
+        withInternalCollector (builtins.readFile ../../../etc/github/workflows/github-code-quality.yaml)
         + rejectRef false
       );
       description = "Scheduled workflow for synchronizing open Standard findings to one issue.";
