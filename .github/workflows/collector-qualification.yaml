@@ -1,38 +1,49 @@
-name: Qualify runner collector
+name: Qualify runner transport
 on:
   push:
-    branches: [qualify/runner-local-collector]
-permissions:
-  contents: read
+    branches: [qualify/runner-transport]
+permissions: {}
 jobs:
-  qualify:
+  transport:
     runs-on: namespace-profile-factory-4x8;tailscale.spec=quantile
-    timeout-minutes: 5
+    timeout-minutes: 3
     steps:
-      - name: Start runner collector
-        run: /opt/factory-github/bin/job-started.sh
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Trace a repository integrity check
+      - name: Verify job-visible private collector route
         shell: bash
         run: |
-          cd "$(mktemp -d)"
-          npm install --ignore-scripts --no-audit --no-fund @quantile-co/factory-otel@0.5.0 @quantile-co/factory-github@0.2.0
-          node --input-type=module <<'JS'
-          import { execFileSync } from 'node:child_process';
-          import { withWorkflowTrace } from '@quantile-co/factory-github';
-          import { withSpan } from '@quantile-co/factory-otel';
-          await withWorkflowTrace('factory.qualification', () => withSpan('repository.fsck', async () => {
-            execFileSync('git', ['fsck', '--connectivity-only'], {cwd: process.env.GITHUB_WORKSPACE});
-          }));
-          JS
-      - name: Check collector delivery
-        shell: bash
-        run: |
-          host=${QUANTILE_OTLP_ENDPOINT#https://}
-          if getent ahosts "$host" >/dev/null; then echo 'Collector upstream DNS: resolved'; else echo 'Collector upstream DNS: unresolved'; fi
-          curl -fsS --max-time 3 http://127.0.0.1:8888/metrics | awk '/^otelcol_(receiver_accepted_spans|exporter_sent_spans)(_total)?[{ ]/ {print $1 ~ /receiver/ ? "Accepted spans:" : "Exported spans:", $NF}'
-          log="$RUNNER_TEMP/factory-otel/collector.log"
-          if grep -Eiq 'no such host|temporary failure in name resolution' "$log"; then echo 'Collector log: DNS failure'; fi
-          if grep -Eiq '401 Unauthorized|403 Forbidden|status code (401|403)' "$log"; then echo 'Collector log: authorization failure'; fi
+          python3 - <<'PY'
+          import ipaddress
+          import json
+          import os
+          import pathlib
+          import re
+          import shutil
+          import socket
+          import subprocess
+
+          print("Runner TUN visible:", os.path.isdir("/sys/class/net/tailscale0"))
+          print("Default LocalAPI socket visible:", os.path.exists("/var/run/tailscale/tailscaled.sock"))
+          print("Tailscale CLI available:", shutil.which("tailscale") is not None)
+          suffixes = set()
+          for line in pathlib.Path("/etc/resolv.conf").read_text().splitlines():
+              fields = re.split("[#;]", line, 1)[0].lower().split()
+              if fields[:1] in (["search"], ["domain"]):
+                  suffixes.update(s.rstrip(".") for s in fields[1:] if re.fullmatch(r"[a-z0-9-]+\.ts\.net\.?", s))
+          print("Exactly one MagicDNS suffix:", len(suffixes) == 1)
+          if len(suffixes) != 1:
+              raise SystemExit(1)
+          try:
+              addresses = socket.getaddrinfo("otel." + suffixes.pop() + ".", 80, type=socket.SOCK_STREAM)
+          except socket.gaierror:
+              raise SystemExit("Collector service name did not resolve")
+          private = [ipaddress.ip_network("100.64.0.0/10"), ipaddress.ip_network("fd7a:115c:a1e0::/48")]
+          for address in {row[4][0] for row in addresses}:
+              ip = ipaddress.ip_address(address)
+              if not any(ip in network for network in private):
+                  raise SystemExit("Non-tailnet service address")
+              route = subprocess.run(["ip", "-j", "route", "get", address], capture_output=True)
+              on_tun = route.returncode == 0 and json.loads(route.stdout)[0].get("dev") == "tailscale0"
+              print(f"IPv{ip.version} route via job-visible tailnet interface:", on_tun)
+              if not on_tun:
+                  raise SystemExit(1)
+          PY
