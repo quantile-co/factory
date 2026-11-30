@@ -28,6 +28,26 @@ let
       ../../packages/otel/src/index.ts
     ];
   };
+  runnerCollector = pkgs.buildGoModule {
+    pname = "runner-collector";
+    version = "0.155.0";
+    src = lib.fileset.toSource {
+      root = ../..;
+      fileset = lib.fileset.unions [
+        ../../apps/runner-collector
+        ../../packages/runnertransport
+      ];
+    };
+    modRoot = "apps/runner-collector";
+    subPackages = [ "." ];
+    proxyVendor = true;
+    vendorHash = "sha256-UoUGKg2pP8xRpyfME4MXrt4SvdufzlFL4n+0GvVSkcM=";
+    env.CGO_ENABLED = "0";
+    ldflags = [
+      "-s"
+      "-w"
+    ];
+  };
   pnpmWorkspaces = [ "@quantile-co/factory-github-cli..." ];
   pnpmInstallFlags = [ "--prod" ];
 in
@@ -48,7 +68,7 @@ in
           inherit (pkgs) pnpm;
           inherit pnpmWorkspaces pnpmInstallFlags;
           fetcherVersion = 5;
-          hash = "sha256-YF1sMvcMaCL6Af9lOKOK6Y7xy4tHUARUtTEm6fAY+10=";
+          hash = "sha256-7jSniMRv3tl03O1O8rERzgSB3GCfAnzC4yhliqbjZvc=";
         };
         nativeBuildInputs = [
           pkgs.nodejs_24
@@ -60,6 +80,9 @@ in
         installPhase = ''
           mkdir -p "$out/bin"
           cp -r apps packages node_modules "$out/"
+          ${lib.optionalString pkgs.stdenv.hostPlatform.isLinux ''
+            install -m755 ${runnerCollector}/bin/runner-collector "$out/packages/github/src/runner/runner-collector"
+          ''}
           chmod +x "$out/apps/github/cli.ts"
           ln -s ../apps/github/cli.ts "$out/bin/factory-github"
           for hook in job-started job-completed; do

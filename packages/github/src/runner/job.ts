@@ -47,13 +47,13 @@ export async function startRunnerJob(
   // Namespace enrolls the runner and installs the MagicDNS search suffix.
   const suffix = runnerTailnetSuffix(await loadNetwork());
   const gateway = `https://ai-gateway.${suffix}`;
-  const collector = `https://otel.${suffix}`;
+  const collector = `otel.${suffix}`;
   // These jobs also deploy and repair the remote services. Require the local
   // collector to be healthy, not the services it will eventually reach.
   await appendFile(envFile, `QUANTILE_AI_GATEWAY_ENDPOINT=${gateway}\n`);
   await startJobCollector(env, directory, collector, start);
   await appendFile(
     envFile,
-    `QUANTILE_OTLP_ENDPOINT=${collector}\nLANGFUSE_TRACING_ENABLED=true\n`,
+    `QUANTILE_OTLP_ENDPOINT=https://${collector}\nLANGFUSE_TRACING_ENABLED=true\n`,
   );
 }

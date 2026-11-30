@@ -16,7 +16,6 @@ import { withNixCache } from "@quantile-co/factory-namespace";
 import { withSpan } from "@quantile-co/factory-otel";
 import { Command, Option } from "commander";
 import { syncCodeQuality } from "../../packages/github/src/code-quality.ts";
-import { installRunnerCollector } from "../../packages/github/src/runner/collector.ts";
 import {
   completeRunnerJob,
   startRunnerJob,
@@ -289,7 +288,6 @@ program
 const runner = program
   .command("runner")
   .description("Manage the self-hosted runner collector");
-runner.command("install").action(() => installRunnerCollector());
 runner.command("job-started").action(() => startRunnerJob(process.env));
 runner.command("job-completed").action(() => completeRunnerJob(process.env));
 program.command("test").action(() =>

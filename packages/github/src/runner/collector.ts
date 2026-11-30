@@ -1,65 +1,11 @@
-import { type ChildProcess, execFileSync, spawn } from "node:child_process";
-import { createHash } from "node:crypto";
-import {
-  chmod,
-  copyFile,
-  mkdir,
-  mkdtemp,
-  open,
-  readFile,
-  rm,
-  writeFile,
-} from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { type ChildProcess, spawn } from "node:child_process";
+import { mkdir, open, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
-// Official release assets; changing the version requires reviewing both hashes.
-export const release = {
-  version: "0.155.0",
-  x64: "229cfddeb0621d2a011bfd1c8894335479e46349b93a0cfbccbe653443a3ec95",
-  arm64: "f2fac079d5b761a729e49ba5db319cab92affc558406dc42e3c1c08e0827e14f",
-};
-
 function hasErrorCode(error: unknown, code: string): boolean {
   return error instanceof Error && "code" in error && error.code === code;
-}
-
-export function verifyArchive(bytes: Uint8Array, digest: string) {
-  if (createHash("sha256").update(bytes).digest("hex") !== digest) {
-    throw new Error("Collector archive checksum mismatch");
-  }
-}
-
-export async function installCollector(directory: string) {
-  const arch = process.arch;
-  if (process.platform !== "linux" || (arch !== "x64" && arch !== "arm64")) {
-    throw new Error("The runner image supports Linux x64 and arm64 runners");
-  }
-  const architecture = arch === "x64" ? "amd64" : "arm64";
-  const asset = `otelcol-contrib_${release.version}_linux_${architecture}.tar.gz`;
-  const archive = join(directory, asset);
-  const response = await fetch(
-    `https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/v${release.version}/${asset}`,
-    { signal: AbortSignal.timeout(120_000) },
-  );
-  if (!response.ok)
-    throw new Error(`Collector download failed: HTTP ${response.status}`);
-  const bytes = Buffer.from(await response.arrayBuffer());
-  verifyArchive(bytes, release[arch]);
-  await writeFile(archive, bytes, { mode: 0o600 });
-  execFileSync(
-    "tar",
-    ["-xzf", archive, "-C", directory, "--no-same-owner", "otelcol-contrib"],
-    {
-      timeout: 30_000,
-      stdio: "pipe",
-    },
-  );
-  const binary = join(directory, "otelcol-contrib");
-  await chmod(binary, 0o700);
-  return binary;
 }
 
 // A persisted Linux start-time identifies the process across runner hooks and
@@ -189,23 +135,12 @@ export async function startCollector({
 }
 
 const assets = dirname(fileURLToPath(import.meta.url));
-const binary = join(assets, "otelcol-contrib");
-
-export async function installRunnerCollector() {
-  // Verify the pinned upstream archive at image build time, not during a workflow.
-  const build = await mkdtemp(join(tmpdir(), "factory-otel-install-"));
-  try {
-    await copyFile(await installCollector(build), binary);
-    await chmod(binary, 0o755);
-  } finally {
-    await rm(build, { recursive: true, force: true });
-  }
-}
+const binary = join(assets, "runner-collector");
 
 export async function startJobCollector(
   env: NodeJS.ProcessEnv,
   directory: string,
-  origin: string,
+  host: string,
   start = startCollector,
 ) {
   await mkdir(directory, { mode: 0o700 });
@@ -213,7 +148,7 @@ export async function startJobCollector(
     binary,
     directory,
     args: ["--config", join(assets, "config.yaml")],
-    env: collectorEnvironment(env, origin),
+    env: collectorEnvironment(env, host),
     healthUrl: "http://127.0.0.1:13133/",
   });
 }
@@ -221,7 +156,7 @@ export async function startJobCollector(
 // A positive list: the collector needs workload observations, not job credentials.
 export function collectorEnvironment(
   env: NodeJS.ProcessEnv,
-  origin: string,
+  host: string,
 ): NodeJS.ProcessEnv {
   const keys = [
     "GITHUB_ACTION",
@@ -261,7 +196,7 @@ export function collectorEnvironment(
     SSL_CERT_FILE: env.SSL_CERT_FILE,
     SSL_CERT_DIR: env.SSL_CERT_DIR,
     OTEL_RESOURCE_ATTRIBUTES: env.OTEL_RESOURCE_ATTRIBUTES,
-    QUANTILE_OTLP_ENDPOINT: origin,
+    QUANTILE_OTELCOL_HOST: host,
     QUANTILE_OTELCOL_METADATA: Buffer.from(
       JSON.stringify(
         Object.fromEntries(

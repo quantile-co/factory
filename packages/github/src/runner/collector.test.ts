@@ -3,7 +3,6 @@ import childProcess, {
   type ChildProcess,
   type SpawnOptions,
 } from "node:child_process";
-import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
@@ -16,7 +15,6 @@ import {
   processIdentity,
   startCollector,
   stopCollector,
-  verifyArchive,
 } from "./collector.ts";
 import { runnerTailnetSuffix, startRunnerJob } from "./job.ts";
 
@@ -28,7 +26,7 @@ test("collector receives only runtime observations, not job credentials", () => 
       ACTIONS_ID_TOKEN_REQUEST_TOKEN: "private",
       TURBO_TOKEN: "private",
     },
-    "https://ingest.test",
+    "otel.test.ts.net",
   );
   assert(env.QUANTILE_OTELCOL_METADATA);
   assert.deepEqual(
@@ -68,7 +66,7 @@ test("composes independent service origins without contacting remote services", 
       {
         loadNetwork: async () => "search test.ts.net",
         start: async ({ env }) => {
-          assert.equal(env.QUANTILE_OTLP_ENDPOINT, "https://otel.test.ts.net");
+          assert.equal(env.QUANTILE_OTELCOL_HOST, "otel.test.ts.net");
           assert.equal(env.QUANTILE_AI_GATEWAY_ENDPOINT, undefined);
         },
       },
@@ -87,16 +85,6 @@ test("composes independent service origins without contacting remote services", 
     vi.unstubAllGlobals();
     await rm(directory, { recursive: true, force: true });
   }
-});
-
-test("release checksum rejects changed bytes", () => {
-  const bytes = Buffer.from("fixture archive");
-  const digest = createHash("sha256").update(bytes).digest("hex");
-  verifyArchive(bytes, digest);
-  assert.throws(
-    () => verifyArchive(Buffer.from("changed"), digest),
-    /checksum mismatch/,
-  );
 });
 
 test("native process becomes ready, survives start, and flushes on post shutdown", async () => {

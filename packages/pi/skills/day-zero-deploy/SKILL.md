@@ -102,7 +102,7 @@ COPY --from=factory /runtime/ /opt/factory-github/
 ENV ACTIONS_RUNNER_HOOK_JOB_STARTED=/opt/factory-github/bin/job-started.sh
 ENV ACTIONS_RUNNER_HOOK_JOB_COMPLETED=/opt/factory-github/bin/job-completed.sh
 USER root
-RUN node --version && node -e 'if (Number(process.versions.node.split(".")[0]) !== 24) process.exit(1)' && /opt/factory-github/bin/factory-github runner install
+RUN node --version && node -e 'if (Number(process.versions.node.split(".")[0]) !== 24) process.exit(1)' && /opt/factory-github/packages/github/src/runner/runner-collector --version
 USER runner
 EOF
 )
