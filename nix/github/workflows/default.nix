@@ -10,6 +10,26 @@ let
     lib.concatMapStrings (
       line: (if line == "" then "" else lib.concatStrings (lib.replicate spaces " ") + line) + "\n"
     ) (lib.splitString "\n" (lib.removeSuffix "\n" value));
+  # Namespace completes runner enrollment before workflow steps. The image
+  # provides the executable and completion hook, not a second startup hook.
+  withCollector =
+    source:
+    let
+      checkout = "      - name: Check out repository\n";
+    in
+    if cfg.context != "internal" then
+      source
+    else
+      assert lib.hasInfix checkout source;
+      builtins.replaceStrings
+        [ checkout ]
+        [
+          (
+            "      - name: Start OpenTelemetry Collector\n        run: /opt/factory-github/bin/job-started.sh\n\n"
+            + checkout
+          )
+        ]
+        source;
   goCachePaths =
     source:
     if cfg.goCaches then
@@ -26,7 +46,7 @@ let
   ordinaryWorkflow =
     phase:
     let
-      source = builtins.readFile (../../../etc/github/workflows + "/${phase}.yaml");
+      source = withCollector (builtins.readFile (../../../etc/github/workflows + "/${phase}.yaml"));
       check = phase == "check";
       admission =
         if check then
@@ -200,7 +220,7 @@ let
           let
             phase = lib.removeSuffix ".yaml" name;
           in
-          hindsightJob phase (cacheJob jobs.${layer})
+          withCollector (hindsightJob phase (cacheJob jobs.${layer}))
         ) layers
       )
       + rejectProdRef
@@ -219,7 +239,8 @@ in
     codeQuality.configFile = lib.mkOption {
       type = lib.types.path;
       default = builtins.toFile "github-code-quality.yaml" (
-        builtins.readFile ../../../etc/github/workflows/github-code-quality.yaml + rejectProdRef
+        withCollector (builtins.readFile ../../../etc/github/workflows/github-code-quality.yaml)
+        + rejectProdRef
       );
       description = "Scheduled workflow for synchronizing open Standard findings to one issue.";
     };

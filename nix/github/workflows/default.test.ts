@@ -100,6 +100,8 @@ it("renders selected workflows as readable data without building for the target 
 
 it("keeps public Check and Test isolated even when cache options are selected", () => {
   const files = namespaceWorkflows("public");
+  for (const source of Object.values(files))
+    expect(source).not.toContain("/opt/factory-github/bin/job-started.sh");
   for (const name of ["check", "test"]) {
     const path = join(root, `.github/workflows/${name}.yaml`);
     expect(files[name]).toBe(readFileSync(path, "utf8"));
@@ -174,6 +176,11 @@ it("renders explicit internal contexts and reserves signing for protected tasks"
         const tasks = job.steps.filter(
           (step) => step.env?.NIX_CACHE_PROVIDER === "namespace",
         );
+        expect(
+          job.steps.filter(
+            (s) => s.run === "/opt/factory-github/bin/job-started.sh",
+          ),
+        ).toEqual([job.steps[0]]);
         expect(job.environment).toBe(ordinary ? "nonprod" : "prod");
         if (ordinary) {
           expect(data.permissions).toEqual({ contents: "read" });

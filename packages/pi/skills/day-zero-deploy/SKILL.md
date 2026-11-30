@@ -99,7 +99,6 @@ RUN nix --extra-experimental-features 'nix-command flakes' build 'github:quantil
 FROM \${NAMESPACE_BASE_IMAGE_REF}
 COPY --from=node24 /usr/local/bin/node /usr/local/bin/node
 COPY --from=factory /runtime/ /opt/factory-github/
-ENV ACTIONS_RUNNER_HOOK_JOB_STARTED=/opt/factory-github/bin/job-started.sh
 ENV ACTIONS_RUNNER_HOOK_JOB_COMPLETED=/opt/factory-github/bin/job-completed.sh
 USER root
 RUN node --version && node -e 'if (Number(process.versions.node.split(".")[0]) !== 24) process.exit(1)' && /opt/factory-github/packages/github/src/runner/runner-collector --version
@@ -136,7 +135,9 @@ printf '%s  %s\n' "${APPROVED_SHA256:?operator-reviewed digest}" "$spec" | sha25
 nsc --keychain "$workspace" github profile create --spec_file "$spec"
 ```
 
-Read back the profile and wait for its runner image to be ready. On an approved
+Read back the profile and wait for its runner image to be ready before adopting
+the internal workflow revision. Internal workflows start the collector explicitly
+after Namespace setup; the image registers only the completion hook. On an approved
 smoke job using the workflow label above, with no setup action, verify a
 private inference request, receipt of a test trace, and collector health on
 `127.0.0.1:13133`. Check the completion
