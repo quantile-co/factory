@@ -17,7 +17,6 @@ concurrency:
 jobs:
   sync:
     if: github.ref == 'refs/heads/main'
-    environment: prod
     runs-on: namespace-profile-factory-4x8;tailscale.spec=quantile
     timeout-minutes: 10
     steps:

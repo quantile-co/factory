@@ -139,7 +139,9 @@ it("keeps internal checks and tests unprivileged and reserves signing for protec
       const ordinary = name === "check" || name === "test";
       if (!ordinary) {
         const rejection = data.jobs["reject-ref"];
-        expect(rejection.environment).toBe("prod");
+        expect(rejection.environment).toBe(
+          name === "codeQuality" ? undefined : "prod",
+        );
         expect(rejection.if).toBe(
           "github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'",
         );
@@ -181,7 +183,9 @@ it("keeps internal checks and tests unprivileged and reserves signing for protec
             (s) => s.run === "/opt/factory-github/bin/job-started.sh",
           ),
         ).toEqual([job.steps[0]]);
-        expect(job.environment).toBe(ordinary ? undefined : "prod");
+        expect(job.environment).toBe(
+          ordinary || name === "codeQuality" ? undefined : "prod",
+        );
         if (ordinary) {
           expect(data.permissions).toEqual({ contents: "read" });
           expect(job.if).toBe(

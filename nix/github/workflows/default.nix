@@ -165,16 +165,15 @@ let
           "          export HINDSIGHT_API_TOKEN\n          pnpm run github:"
         ]
         (loadTaskShell source);
-  # A skipped main-only task is not a failed dispatch. Request the same prod
-  # boundary (never nonprod); even a misconfigured environment fails before
-  # checkout, credentials or any repository-controlled command.
-  rejectProdRef =
+  # Reject non-main dispatches without checkout or credentials. Only deploy
+  # workflows request the deployment environment.
+  rejectRef =
+    protected:
     "\n"
     + indent 2 ''
       reject-ref:
         if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
-        environment: prod
-        permissions: {}
+        ${lib.optionalString protected "environment: prod\n  "}permissions: {}
         runs-on: namespace-profile-factory-4x8;tailscale.spec=quantile
         steps:
           - name: Refuse non-main dispatch
@@ -222,7 +221,7 @@ let
           withCollector (hindsightJob phase (cacheJob jobs.${layer}))
         ) layers
       )
-      + rejectProdRef
+      + rejectRef true
     );
 in
 {
@@ -239,7 +238,7 @@ in
       type = lib.types.path;
       default = builtins.toFile "github-code-quality.yaml" (
         withCollector (builtins.readFile ../../../etc/github/workflows/github-code-quality.yaml)
-        + rejectProdRef
+        + rejectRef false
       );
       description = "Scheduled workflow for synchronizing open Standard findings to one issue.";
     };
