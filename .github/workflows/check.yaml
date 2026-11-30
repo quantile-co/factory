@@ -21,6 +21,9 @@ jobs:
     runs-on: namespace-profile-factory-8x16;tailscale.spec=quantile
     timeout-minutes: 30
     steps:
+      - name: Start OpenTelemetry Collector
+        run: /opt/factory-github/bin/job-started.sh
+
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

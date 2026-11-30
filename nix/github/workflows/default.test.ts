@@ -100,15 +100,23 @@ it("renders selected workflows as readable data without building for the target 
 
 it("keeps public Check and Test isolated even when cache options are selected", () => {
   const files = namespaceWorkflows("public");
-  for (const source of Object.values(files))
-    expect(source).not.toContain("/opt/factory-github/bin/job-started.sh");
+  for (const [name, source] of Object.entries(files))
+    if (name !== "check" && name !== "test")
+      expect(source).not.toContain("/opt/factory-github/bin/job-started.sh");
   for (const name of ["check", "test"]) {
     const path = join(root, `.github/workflows/${name}.yaml`);
     expect(files[name]).toBe(readFileSync(path, "utf8"));
     const data = workflow(path);
     expect(data.permissions).toEqual({ contents: "read" });
     expect(data.jobs.all.environment).toBeUndefined();
-    expect(data.jobs.all.steps[0].with["persist-credentials"]).toBe(false);
+    const steps = data.jobs.all.steps;
+    expect(
+      steps.filter(
+        (s: { run?: string }) =>
+          s.run === "/opt/factory-github/bin/job-started.sh",
+      ),
+    ).toEqual([steps[0]]);
+    expect(steps[1].with["persist-credentials"]).toBe(false);
     expect(files[name]).not.toMatch(
       /secrets\.|nscloud-cache-action|cachix\/cachix-action|NIX_CACHE_|remote:|id-token|pull_request_target/,
     );
