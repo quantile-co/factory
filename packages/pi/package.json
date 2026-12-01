@@ -607,5 +607,8 @@
     "typebox": {
       "optional": true
     }
+  },
+  "devDependencies": {
+    "@langfuse/pi-observability-plugin": "0.1.2"
   }
 }
