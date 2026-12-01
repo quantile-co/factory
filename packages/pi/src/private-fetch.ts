@@ -45,6 +45,33 @@ const dispatcher = new Agent({
   },
 });
 
+// The Langfuse relay is a different service from inference and from generic OTLP.
+// Accept only its origin, never a caller-supplied request path or headers.
+export async function postObservations(
+  origin: string,
+  body: Uint8Array<ArrayBuffer>,
+) {
+  if (
+    !/^http:\/\/otel\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.ts\.net$/.test(
+      origin,
+    ) ||
+    origin.trim() !== origin
+  )
+    throw new Error("Expected the private observation service origin");
+  const transport: RequestInit & { dispatcher: Agent } = {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "x-langfuse-sdk-name": "javascript",
+    },
+    body,
+    signal: AbortSignal.timeout(10000),
+    redirect: "error",
+    dispatcher,
+  };
+  return fetch(origin + "/langfuse/api/public/otel/v1/traces", transport);
+}
+
 export function gatewayOrigin() {
   const origin = process.env.QUANTILE_AI_GATEWAY_ENDPOINT;
   if (!origin) return undefined;

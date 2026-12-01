@@ -1,4 +1,4 @@
-import { streamSimple } from "@earendil-works/pi-ai/api/openai-responses";
+import { openAIResponsesApi } from "@earendil-works/pi-ai/compat";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import models from "./langfuse-models.json";
 import { gatewayFetch, gatewayOrigin } from "./private-fetch.ts";
@@ -34,11 +34,15 @@ export function registerGateway(api: ExtensionAPI) {
     api: "openai-responses",
     apiKey: gatewayAuth,
     streamSimple: (model, context, options) =>
-      streamSimple({ ...model, api: "openai-responses" }, context, {
-        ...options,
-        fetch: gatewayFetch,
-        apiKey: gatewayAuth,
-      }),
+      openAIResponsesApi().streamSimple(
+        { ...model, api: "openai-responses" },
+        context,
+        {
+          ...options,
+          fetch: gatewayFetch,
+          apiKey: gatewayAuth,
+        },
+      ),
     // Estimates are a snapshot of Pi's OpenAI Codex catalog, not gateway charges.
     // https://pi.dev/api/models/providers/openai-codex
     models: models.map((model) => ({

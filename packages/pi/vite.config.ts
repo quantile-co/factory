@@ -10,7 +10,7 @@ export default defineConfig(({ command }) => ({
           dts({
             generator: "tsgo",
             tsconfig: "tsconfig.json",
-            entry: ["src/index.ts"],
+            entry: ["src/index.ts", "src/observation-exporter.ts"],
           }),
           viteStaticCopy({
             targets: [
@@ -28,7 +28,7 @@ export default defineConfig(({ command }) => ({
     minify: false,
     license: { fileName: "DEPENDENCY-LICENSES.txt" },
     lib: {
-      entry: "src/index.ts",
+      entry: ["src/index.ts", "src/observation-exporter.ts"],
       formats: ["es"],
       fileName: (_format, name) => `${name}.js`,
     },
