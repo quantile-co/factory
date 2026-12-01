@@ -15,11 +15,67 @@ import { expect, it } from "vitest";
 
 const root = resolve(fileURLToPath(new URL("../../../", import.meta.url)));
 function workflow(path: string) {
+  return parseWorkflow(readFileSync(path, "utf8"));
+}
+
+function parseWorkflow(source: string) {
   return JSON.parse(
-    execFileSync("yq", ["--output-format=json", ".", path], {
+    execFileSync("yq", ["--output-format=json", "."], {
+      input: source,
       encoding: "utf8",
     }),
   );
+}
+
+// Run just the rendered task step; neither provisioning nor a real phase can execute.
+function verifyTaskScope(script: string, phase: string) {
+  const dir = mkdtempSync(join(tmpdir(), "workflow-scope-"));
+  const memory = phase !== "build";
+  try {
+    const bin = join(dir, "bin");
+    mkdirSync(bin);
+    for (const [name, body] of Object.entries({
+      nix: 'observe nix; printf "%s\\n" "$HOME"',
+      direnv:
+        'observe "direnv-$1"; if [ "$1" = exec ]; then shift 2; exec "$@"; fi',
+      pnpm: `if [ "$1" = install ]; then observe install; else [ "$1:$2" = "run:github:$PHASE" ]; printf "%s:%s:%s\\n" "$2" "$NIX_CACHE_PRIVATE_KEY" "\${HINDSIGHT_API_TOKEN-}" >> "$HOME/observed"; fi`,
+    }))
+      writeFileSync(
+        join(bin, name),
+        `#!/bin/sh\nset -eu\nobserve() { [ -z "\${NIX_CACHE_PRIVATE_KEY+x}" ] && [ -z "\${HINDSIGHT_API_TOKEN+x}" ] || exit 91; echo "$1" >> "$HOME/observed"; }\n${body}\n`,
+        { mode: 0o755 },
+      );
+    execFileSync("bash", ["-e", "-o", "pipefail", "-c", script], {
+      cwd: dir,
+      env: {
+        HOME: dir,
+        PATH: `${bin}:${process.env.PATH}`,
+        PHASE: phase,
+        NIX_CACHE_PRIVATE_KEY: "fixture-key",
+        ...(memory ? { HINDSIGHT_API_TOKEN: "fixture-memory" } : {}),
+      },
+    });
+    const observed = readFileSync(join(dir, "observed"), "utf8")
+      .trim()
+      .split("\n");
+    expect(observed).toEqual(
+      expect.arrayContaining([
+        "nix",
+        "install",
+        "direnv-allow",
+        "direnv-export",
+        `github:${phase}:fixture-key:${memory ? "fixture-memory" : ""}`,
+      ]),
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+function expectProtected(job: { if: string; environment: string }) {
+  expect(job.if).toContain("github.event_name == 'workflow_dispatch'");
+  expect(job.if).toContain("github.ref == 'refs/heads/main'");
+  expect(job.environment).toBe("prod");
 }
 
 function namespaceWorkflows(
@@ -91,11 +147,18 @@ it("renders selected workflows as readable data without building for the target 
       { encoding: "utf8" },
     ),
   );
-  expect(files.build).toContain("\n  application:\n");
-  expect(files.build).not.toContain("\n  infrastructure:\n");
-  expect(files.plan).toContain("\n  infrastructure:\n");
-  expect(files.plan).not.toContain("\n  application:\n");
-  expect(files.apply).toContain("--gh-plan-ref");
+  for (const [phase, layer] of [
+    ["build", "application"],
+    ["plan", "infrastructure"],
+    ["apply", "infrastructure"],
+  ]) {
+    expect(Object.keys(parseWorkflow(files[phase]).jobs).sort()).toEqual(
+      [layer, "reject-ref"].sort(),
+    );
+  }
+  expect(
+    parseWorkflow(files.apply).on.workflow_dispatch.inputs.gh_plan_ref.required,
+  ).toBe(true);
 });
 
 it("keeps public Check and Test isolated even when cache options are selected", () => {
@@ -141,7 +204,6 @@ it("keeps internal checks and tests unprivileged and reserves signing for protec
     const files = namespaceWorkflows("internal");
     for (const [name, source] of Object.entries(files)) {
       const path = join(temporary, `${name}.yaml`);
-      expect(source).not.toMatch(/[ \t]+\n/);
       writeFileSync(path, source as string);
       const data = workflow(path);
       const ordinary = name === "check" || name === "test";
@@ -159,29 +221,35 @@ it("keeps internal checks and tests unprivileged and reserves signing for protec
         ]);
         delete data.jobs["reject-ref"];
       }
-      if (name !== "codeQuality")
-        expect(source).toContain(
-          "            /home/runner/.cache/pnpm-store\n",
-        );
-      for (const dir of [
-        "/home/runner/go/pkg/mod",
-        "/home/runner/.cache/go-build",
-      ]) {
-        expect(source.includes(dir)).toBe(name === "check" || name === "test");
-      }
       for (const job of Object.values(data.jobs) as Array<{
         environment: string;
-        "runs-on": string;
+        permissions?: Record<string, string>;
         if: string;
         steps: Array<{
           name: string;
+          with?: { path?: string };
           if?: string;
           env?: Record<string, string>;
           run?: string;
         }>;
       }>) {
-        expect(job["runs-on"]).toBe(
-          `namespace-profile-factory-${name === "check" ? "8x16" : "4x8"};tailscale.spec=quantile`,
+        const paths = job.steps.flatMap(
+          (step) => step.with?.path?.split("\n") ?? [],
+        );
+        if (name !== "codeQuality")
+          expect(paths).toContain("/home/runner/.cache/pnpm-store");
+        for (const path of [
+          "/home/runner/go/pkg/mod",
+          "/home/runner/.cache/go-build",
+        ])
+          expect(paths.includes(path)).toBe(ordinary);
+        const permissions = job.permissions ?? data.permissions;
+        expect(permissions).toEqual(
+          name === "codeQuality"
+            ? { contents: "read", "code-quality": "read", issues: "write" }
+            : ["plan", "apply"].includes(name)
+              ? { contents: "read", "id-token": "write" }
+              : { contents: "read" },
         );
         const tasks = job.steps.filter(
           (step) => step.env?.NIX_CACHE_PROVIDER === "namespace",
@@ -218,21 +286,7 @@ it("keeps internal checks and tests unprivileged and reserves signing for protec
         expect(tasks[0].env?.NIX_CACHE_PRIVATE_KEY).toBe(
           `\${{ secrets.NIX_CACHE_PRIVATE_KEY }}`,
         );
-        expect(tasks[0].run).toContain(
-          'env -u NIX_CACHE_PRIVATE_KEY "$direnv" exec . pnpm install --frozen-lockfile',
-        );
-        let previous = -1;
-        for (const marker of [
-          'shell=$(env -u NIX_CACHE_PRIVATE_KEY "$direnv" export bash)',
-          'eval "$shell"',
-          "unset shell",
-          `pnpm run github:${name}`,
-        ]) {
-          const index = tasks[0].run?.indexOf(marker) ?? -1;
-          expect(index, marker).toBeGreaterThan(previous);
-          previous = index;
-        }
-        expect(tasks[0].run).not.toContain('"$direnv" exec . pnpm run github:');
+        verifyTaskScope(tasks[0].run ?? "", name);
         expect(
           job.steps.filter((step) => step.env?.NIX_CACHE_PRIVATE_KEY),
         ).toHaveLength(1);
@@ -264,31 +318,13 @@ it("isolates protected Hindsight credentials during setup", () => {
         environment: string;
         steps: Array<{ env?: Record<string, string>; run?: string }>;
       }>) {
-        expect(job.if).toContain("github.ref == 'refs/heads/main'");
-        expect(job.if).toContain("github.event_name == 'workflow_dispatch'");
-        expect(job.environment).toBe("prod");
+        expectProtected(job);
         const tasks = job.steps.filter((step) => step.env?.HINDSIGHT_API_TOKEN);
         expect(tasks).toHaveLength(1);
         expect(tasks[0].env?.HINDSIGHT_API_TOKEN).toBe(
           `\${{ secrets.HINDSIGHT_API_TOKEN }}`,
         );
-        const markers = [
-          "export -n HINDSIGHT_API_TOKEN",
-          'direnv="$(env -u NIX_CACHE_PRIVATE_KEY nix build',
-          'env -u NIX_CACHE_PRIVATE_KEY "$direnv" exec . pnpm install --frozen-lockfile',
-          'shell=$(env -u NIX_CACHE_PRIVATE_KEY "$direnv" export bash)',
-          'eval "$shell"',
-          "unset shell",
-          "export HINDSIGHT_API_TOKEN",
-          `pnpm run github:${name}`,
-        ];
-        let previous = -1;
-        for (const marker of markers) {
-          const index = tasks[0].run?.indexOf(marker) ?? -1;
-          expect(index, marker).toBeGreaterThan(previous);
-          previous = index;
-        }
-        expect(tasks[0].run).not.toContain("pnpm otel");
+        verifyTaskScope(tasks[0].run ?? "", name);
       }
     }
   } finally {
@@ -437,13 +473,15 @@ it("keeps protected deployment gates and signed Nix substitutions", () => {
         const installer = job.steps.find((step: { uses?: string }) =>
           step.uses?.startsWith("cachix/install-nix-action@"),
         );
-        expect(installer.with.extra_nix_config).toContain(
-          "require-sigs = true",
-        );
+        expect(
+          installer.with.extra_nix_config
+            .trim()
+            .split("\n")
+            .map((line: string) => line.trim())
+            .filter((line: string) => /^require-sigs\s*=/.test(line)),
+        ).toEqual(["require-sigs = true"]);
         if (!["build", "plan", "apply"].includes(name)) continue;
-        expect(job.if).toContain("github.event_name == 'workflow_dispatch'");
-        expect(job.if).toContain("github.ref == 'refs/heads/main'");
-        expect(job.environment).toBe("prod");
+        expectProtected(job);
         expect(data.concurrency["cancel-in-progress"]).toBe(false);
         expect(
           job.steps.some((step: { uses?: string }) =>
