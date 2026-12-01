@@ -80,6 +80,15 @@ test("composes independent service origins without contacting remote services", 
       settings,
       /^QUANTILE_OTLP_ENDPOINT=https:\/\/otel\.test\.ts\.net$/m,
     );
+    assert.deepEqual(
+      settings.split("\n").filter((line) => line.startsWith("LANGFUSE_")),
+      [
+        "LANGFUSE_BASE_URL=http://otel.test.ts.net/langfuse",
+        "LANGFUSE_PUBLIC_KEY=quantile-relay",
+        "LANGFUSE_SECRET_KEY=quantile-relay",
+        "LANGFUSE_TRACING_ENABLED=true",
+      ],
+    );
     assert.equal(network.mock.calls.length, 0);
   } finally {
     vi.unstubAllGlobals();
