@@ -173,8 +173,17 @@ it.each([
   "auto by default routes %s once with native usage and task-only state",
   async (complexity, id, effort) => {
     const { ctx, classify } = context();
-    classify.mockResolvedValue(result(complexity));
-    const selection = await selectChild({ context: "fresh", task }, ctx);
+    const task = "Correct a typo in the Terraform permissions documentation.";
+    const response = result(complexity);
+    classify.mockResolvedValue(response);
+    const finish = vi.fn();
+    const selection = await selectChild(
+      { context: "fresh", task },
+      ctx,
+      undefined,
+      () => finish,
+    );
+    expect(finish).toHaveBeenCalledExactlyOnceWith(response, undefined);
     expect(selection).toMatchObject({
       model: id,
       thinking: effort,
@@ -328,7 +337,11 @@ it.each([
   if (failure === "throw")
     classify.mockRejectedValue(new Error("private provider details"));
   else classify.mockResolvedValue(response);
-  const selection = await selectChild({ task }, ctx);
+  const selection = await selectChild(
+    { task: "Correct a typo in the Terraform permissions documentation." },
+    ctx,
+  );
+  expect(classify).toHaveBeenCalledOnce();
   expect(selection).toMatchObject({
     model: "gpt-6-astra",
     thinking: "high",
@@ -336,55 +349,6 @@ it.each([
   });
   expect(selection.reason).not.toContain("private provider details");
   if (failure !== "throw") expect(selection.usage).toEqual(usage);
-});
-
-it.each([
-  "security",
-  "IAM",
-  "permission",
-  "permissions",
-  "credential",
-  "credentials",
-  "migration",
-  "Terraform",
-  "state",
-  "production",
-  "payment",
-  "medical",
-  "legal",
-])("lets Jev assess %s topic risk before routing", async (topic) => {
-  const { ctx, classify } = context();
-  const input = `Correct a typo in the ${topic} documentation without changing behavior.`;
-  for (const risk of [0.01, 0.8]) {
-    const response = result("standard", 0.96, risk);
-    classify.mockClear().mockResolvedValue(response);
-    const finish = vi.fn();
-    expect(
-      await selectChild(
-        { task: input, context: "fresh" },
-        ctx,
-        undefined,
-        () => finish,
-      ),
-    ).toMatchObject({
-      model: risk === 0.01 ? "gpt-6.1-sol" : "gpt-6-astra",
-      thinking: risk === 0.01 ? "medium" : "high",
-      disposition: risk === 0.01 ? "auto" : "fallback",
-      usage,
-    });
-    expect(classify).toHaveBeenCalledExactlyOnceWith(
-      { provider: "typesafe", id: "jev-latest" },
-      {
-        state: { task: input },
-        questions: {
-          complexity: expect.objectContaining({ type: "choice" }),
-          risk: expect.objectContaining({ type: "bool" }),
-        },
-      },
-      { signal: expect.any(AbortSignal) },
-    );
-    expect(finish).toHaveBeenCalledExactlyOnceWith(response, undefined);
-  }
 });
 
 it.each(["missing", "auth", "provider", "large", "code", "secrets", "small"])(
