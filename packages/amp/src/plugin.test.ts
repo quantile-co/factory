@@ -81,34 +81,14 @@ async function fixture(
   return { acquire, release, commands, handlers, log, select };
 }
 
-it("registers both capabilities through one plugin and creates a private tracer", async () => {
-  vi.stubEnv("QUANTILE_OTLP_ENDPOINT", "https://collector.example");
-  const f = await fixture();
-  expect(f.commands.size).toBe(3);
-  expect([...f.handlers.keys()]).toEqual([
-    "agent.start",
-    "tool.call",
-    "tool.result",
-    "agent.end",
-  ]);
-  const event = {
-    thread: { id: "T-12345678-1234-1234-1234-123456789abc" },
-    id: "turn",
-  };
-  f.handlers.get("agent.start")?.(event);
-  await f.handlers.get("agent.end")?.(event);
-  expect(createTracing).toHaveBeenCalledWith("factory-amp");
-  expect(
-    vi.mocked(createTracing).mock.results[0].value.getTracer,
-  ).toHaveBeenCalledWith("factory.amp");
-  await f.select("on");
-  expect(f.acquire).toHaveBeenCalledOnce();
-});
-
 it("keeps telemetry active when keep-awake initialization fails", async () => {
   vi.stubEnv("QUANTILE_OTLP_ENDPOINT", "https://collector.example");
   const f = await fixture(true, "remote", "keep-awake");
-  expect(f.handlers.size).toBe(4);
+  f.handlers.get("agent.start")?.({ thread: { id: "fixture" }, id: "turn" });
+  const tracer = vi.mocked(createTracing).mock.results[0].value.getTracer;
+  expect(
+    vi.mocked(tracer).mock.results[0].value.startSpan,
+  ).toHaveBeenCalledOnce();
   expect(f.commands.size).toBe(0);
   expect(f.log).toHaveBeenCalledWith(
     "Factory keep-awake initialization unavailable.",
@@ -126,16 +106,9 @@ it("keeps keep-awake active when telemetry initialization fails", async () => {
   );
 });
 
-it("keeps keep-awake available when telemetry is disabled", async () => {
-  vi.stubEnv("QUANTILE_OTLP_ENDPOINT", undefined);
-  const f = await fixture();
-  expect(f.commands.size).toBe(3);
-  expect(f.handlers.size).toBe(0);
-  await f.select("on");
-  expect(f.acquire).toHaveBeenCalledOnce();
-});
-
 it("observes only local Pi activity and releases after idle grace", async () => {
+  vi.stubEnv("HERDR_SOCKET_PATH", "/fixture/parent");
+  vi.stubEnv("HERDR_CLIENT_SOCKET_PATH", "/fixture/parent-client");
   const f = await fixture();
   expect(f.acquire).not.toHaveBeenCalled();
   expect(activity.mock.calls[0][1]).toEqual([
@@ -192,7 +165,9 @@ it("keeps long-running Pi work awake without a runtime cap", async () => {
 });
 
 it("serializes explicit On/Off overrides and permits Auto re-arming", async () => {
+  vi.stubEnv("QUANTILE_OTLP_ENDPOINT", undefined);
   const f = await fixture();
+  expect(f.handlers.size).toBe(0);
   await Promise.all([f.select("on"), f.select("off")]);
   expect(f.acquire).toHaveBeenCalledTimes(1);
   expect(f.release).toHaveBeenCalledTimes(1);

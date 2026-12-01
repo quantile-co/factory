@@ -17,6 +17,6 @@ it.each([
   "https://host.invalid/?sensitive",
 ])("rejects invalid origins without echoing the input", (endpoint) => {
   expect(() => collectorEndpoint({ QUANTILE_OTLP_ENDPOINT: endpoint })).toThrow(
-    "Invalid OTel configuration; supply an HTTPS Collector base endpoint.",
+    /^Invalid OTel configuration; supply an HTTPS Collector base endpoint\.$/,
   );
 });
