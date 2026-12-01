@@ -623,7 +623,7 @@ esac
           "--input-type=module",
           "-e",
           `import { resume } from ${JSON.stringify(new URL("./index.ts", import.meta.url).href)};
-         await resume({}, process.env.HOME);`,
+          await resume({}, process.env.HOME);`,
         ],
         {
           env: {
