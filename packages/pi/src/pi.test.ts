@@ -35,6 +35,9 @@ beforeEach(() => {
   primary = join(base, "primary checkout");
   child = join(base, "child checkout");
   mkdirSync(primary);
+});
+
+function setupWorktree() {
   git(primary, "init", "-q", "-b", "main");
   writeFileSync(join(primary, "file.txt"), "original\n");
   git(primary, "add", "file.txt");
@@ -54,7 +57,7 @@ beforeEach(() => {
   git(primary, "remote", "add", "origin", join(base, "remote.git"));
   git(primary, "update-ref", "refs/remotes/origin/main", "HEAD");
   git(primary, "branch", "--set-upstream-to=origin/main", "main");
-});
+}
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
@@ -133,6 +136,7 @@ async function startup(args: string[], cwd: string, deps = dependencies()) {
 }
 
 it("gates owned tools without prompting for verified syncs and pauses on drift", async () => {
+  setupWorktree();
   const deps = dependencies();
   const { events } = adapter(deps);
   const confirm = vi.fn().mockResolvedValue(false);
@@ -196,6 +200,7 @@ it("gates owned tools without prompting for verified syncs and pauses on drift",
 });
 
 it("uses local placement, forks safely, and never replaces an occupied agent", async () => {
+  setupWorktree();
   const deps = dependencies();
   writeFileSync(join(base, "AGENTS.md"), "Local navigation\n");
   git(primary, "config", "pi.herdrWorktreeRoot", "../.worktrees");
@@ -334,6 +339,7 @@ it("uses local placement, forks safely, and never replaces an occupied agent", a
 });
 
 it("preserves a worktree without starting Pi when environment trust fails", async () => {
+  setupWorktree();
   const deps = dependencies();
   deps.herdr.openWorktree = async () => "unapproved";
   deps.herdr.inspectWorkspace = async () => ({
@@ -360,6 +366,7 @@ it("preserves a worktree without starting Pi when environment trust fails", asyn
 });
 
 it("refuses concurrent launches and preserves partial results on startup failure", async () => {
+  setupWorktree();
   const deps = dependencies();
   const ctx = { cwd: primary, mode: "tui" } as ExtensionContext;
   const options = {
@@ -417,6 +424,7 @@ it("refuses concurrent launches and preserves partial results on startup failure
 it.each(["readiness", "submission"])(
   "preserves a launched child after %s failure without resending",
   async (failure) => {
+    setupWorktree();
     const deps = dependencies();
     const ctx = { cwd: primary, mode: "tui" } as ExtensionContext;
     let occupied = false;
@@ -475,6 +483,7 @@ it.each([
 ])(
   "verifies fresh child runtime before task delivery: %s",
   async (caseName) => {
+    setupWorktree();
     const deps = dependencies();
     const childDeps = dependencies();
     const actual = await childDeps.selectChild({}, {} as ExtensionContext);
@@ -535,6 +544,7 @@ it.each([
 );
 
 it("late startup cannot put its receipt in a subsequent launch's lock", async () => {
+  setupWorktree();
   const deps = dependencies();
   const ctx = { cwd: primary, mode: "tui" } as ExtensionContext;
   let cwd = child;
@@ -586,6 +596,7 @@ it("late startup cannot put its receipt in a subsequent launch's lock", async ()
 });
 
 it("selection failures and cancellation abort spawning, while reconciliation never selects", async () => {
+  setupWorktree();
   const deps = dependencies();
   deps.herdr.openWorktree = async () => "existing";
   deps.herdr.inspectWorkspace = async () => ({
@@ -642,6 +653,7 @@ it("selection failures and cancellation abort spawning, while reconciliation nev
 });
 
 it("returns classifier usage through native tool results even on launch failure, and deduplicates roster warnings", async () => {
+  setupWorktree();
   const deps = dependencies();
   const selection = await deps.selectChild({}, {} as ExtensionContext);
   const usage = {
@@ -715,6 +727,7 @@ it("returns classifier usage through native tool results even on launch failure,
 });
 
 it("accounts traced usage once on direct and nested results, preserving unrelated usage even when launch fails", async () => {
+  setupWorktree();
   const deps = dependencies();
   const selection = await deps.selectChild({}, {} as ExtensionContext);
   const usage = {

@@ -152,10 +152,7 @@ it.each(["setup", "resume"])(
         "early stdout\nearly stderr\n".repeat(2),
       );
       expect(statSync(log).mode & 0o777).toBe(0o600);
-      expect(
-        spawnSync("test", ["-e", join(home, ".local/state/factory-amp")])
-          .status,
-      ).toBe(1);
+      expect(existsSync(join(home, ".local/state/factory-amp"))).toBe(false);
     } finally {
       rmSync(home, { recursive: true, force: true });
     }
@@ -624,15 +621,12 @@ ${resumeGuardScript}
       expect(result.stderr).toContain(
         failure === "legacy" ? "Legacy orb" : "another thread",
       );
-      expect(
-        spawnSync("test", ["-e", join(home, "service-started")]).status,
-      ).toBe(1);
+      expect(existsSync(join(home, "service-started"))).toBe(false);
       if (failure === "wrong-thread")
         expect(readFileSync(join(state, "thread"), "utf8")).toBe(
           "another-thread",
         );
-      else
-        expect(spawnSync("test", ["-e", join(state, "thread")]).status).toBe(1);
+      else expect(existsSync(join(state, "thread"))).toBe(false);
     } finally {
       rmSync(home, { recursive: true, force: true });
     }
