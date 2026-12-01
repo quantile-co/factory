@@ -153,17 +153,14 @@ resource "github_repository_environment" "main" {
   repository  = github_repository.self.name
   environment = each.value
 
-  dynamic "deployment_branch_policy" {
-    for_each = var.internal_ci && each.key == "nonprod" ? [] : [true]
-    content {
-      protected_branches     = false
-      custom_branch_policies = true
-    }
+  deployment_branch_policy {
+    protected_branches     = false
+    custom_branch_policies = true
   }
 }
 
 resource "github_repository_environment_deployment_policy" "main" {
-  for_each = var.internal_ci ? setsubtract(var.environments, ["nonprod"]) : var.environments
+  for_each = var.environments
 
   repository     = github_repository.self.name
   environment    = github_repository_environment.main[each.key].environment

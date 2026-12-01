@@ -171,7 +171,7 @@ let
     + indent 2 ''
       reject-ref:
         if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
-        ${lib.optionalString protected "environment: prod\n  "}permissions: {}
+        ${lib.optionalString protected "environment: main\n  "}permissions: {}
         runs-on: namespace-profile-factory-4x8;tailscale.spec=quantile
         steps:
           - name: Refuse non-main dispatch

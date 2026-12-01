@@ -57,7 +57,11 @@ run "${visibility}_fork_approval" {
     visibility = "${visibility}"
     owners = ["fixture-operator"]
     required_checks = ["Caller / All"]
-    environments = ["preview", "prod"]
+    internal_ci = ${visibility === "private"}
+  }
+  assert {
+    condition = github_repository_environment_deployment_policy.main["main"].branch_pattern == "main" && length(github_repository_environment.main) == 1
+    error_message = "Only the protected main environment is required for deployment."
   }
   assert {
     condition = (

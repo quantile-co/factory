@@ -94,10 +94,9 @@ Before enabling runners, enforce the following **outside workflow YAML**:
   cache access server-side; do not share writable storage between public checks
   and protected jobs. Omitting a mount or setting a client flag is not isolation.
 - Internal private repositories opt into `context = "internal"`. Pair it with
-  `internal_ci = true` and `environments = ["nonprod", "prod"]` in the GitHub
-  module. Disable fork PR workflows at the enforcing org/repo scope. Nonprod
-  permits internal branches and same-repo PRs without reviewers; prod permits
-  only the protected main **branch**, not a matching tag. Review effective
+  `internal_ci = true` in the GitHub module. Disable fork PR workflows at the
+  enforcing org/repo scope. Ordinary checks select no environment; the `main`
+  deployment environment permits only the protected main **branch**, not a tag. Review effective
   environment rules (including unmanaged patterns), runner access and secret
   visibility before adopting a pin. A workflow cannot enforce these by itself.
 - Move reusable credentials to the environments of their actual readers; remove

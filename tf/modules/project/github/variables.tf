@@ -21,14 +21,14 @@ variable "description" {
 }
 
 variable "environments" {
-  description = "Main-only environments, except nonprod when the private internal CI policy is selected."
+  description = "Deployment environments restricted to the protected branch."
   type        = set(string)
-  default     = ["prod"]
+  default     = ["main"]
   nullable    = false
 }
 
 variable "internal_ci" {
-  description = "Opt a private repository into branch-wide nonprod CI, protected prod and no fork PR workflows. Pair with the internal workflow context."
+  description = "Disable fork PR workflows for internal CI. Ordinary checks do not select an environment."
   type        = bool
   default     = false
   nullable    = false
@@ -36,9 +36,9 @@ variable "internal_ci" {
   validation {
     condition = !var.internal_ci || (
       var.visibility == "private" && var.main_branch == "main" &&
-      var.environments == toset(["nonprod", "prod"])
+      var.environments == toset(["main"])
     )
-    error_message = "Internal CI requires a private repository, protected main, and exactly nonprod and prod environments."
+    error_message = "Internal CI requires a private repository, protected main, and only the main deployment environment."
   }
 }
 
