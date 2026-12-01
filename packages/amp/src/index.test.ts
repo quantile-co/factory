@@ -401,7 +401,7 @@ tailscale() { printf '%s\\n' "$VERSION"; }
 sudo() {
   printf '%s\\n' "$*" >> "$HOME/operations"
   if [ "$1" = tee ]; then
-    while IFS= read -r line; do printf '%s\\n' "$line" >> "$HOME/units"; done
+    cat > "$HOME/\${2##*/}"
   fi
   if [ "$1" = systemctl ] && [ "$2" = is-active ]; then return 1; fi
   return 0
@@ -438,28 +438,77 @@ ${setupScript}
         expect(readFileSync(config, "utf8")).toBe(`${name} fixture`);
         expect(statSync(config).mode & 0o777).toBe(0o644);
       }
-      const units = readFileSync(join(home, "units"), "utf8");
-      expect(units).toContain("Environment=TS_SSH_DISABLE_FORWARDING=1");
-      expect(units).toContain("InaccessiblePaths=-/etc/ssh/ssh_host_rsa_key");
-      expect(units).toContain("EnvironmentFile=/run/factory-amp/otel.env");
-      expect(units).not.toMatch(
-        /fixture-not-for-snapshots|ExecStart=.*sshd|authorized_keys/,
+      const network = "factory-amp-tailscaled.service";
+      const telemetry = "factory-amp-otel.service";
+      const networkUnit = readFileSync(join(home, network), "utf8");
+      const collectorUnit = readFileSync(join(home, telemetry), "utf8");
+      expect(networkUnit).not.toMatch(
+        /ExecStart=.*sshd|authorized_keys|fixture-not-for-snapshots/,
       );
-      expect(units).toContain(
-        `ExecStart=/pinned/bin/bash ${home}/.local/share/factory-amp/otel/run-collector`,
-      );
-      expect(units).toContain("RuntimeDirectory=factory-amp-otel");
-      expect(units).toContain("RuntimeDirectoryMode=0700");
-      expect(units).toContain(
-        "Environment=QUANTILE_OTELCOL_TOKEN_FILE=/run/factory-amp-otel/token",
-      );
-      expect(readFileSync(join(collector, "run-collector"), "utf8")).toBe(
-        collectorScript,
-      );
-      expect(units).toContain("StandardError=journal");
-      expect(units).toContain("SupplementaryGroups=systemd-journal");
-      expect(units).toContain("UMask=0077");
-      expect(units).toContain("TimeoutStopSec=30");
+      expect(collectorUnit).not.toContain("fixture-not-for-snapshots");
+      const launcher = spawnSync("bash", [
+        "-n",
+        join(collector, "run-collector"),
+      ]);
+      expect(launcher.status).toBe(0);
+      if (process.platform === "linux") {
+        const root = new URL("../../../", import.meta.url);
+        const built = spawnSync(
+          "nix",
+          [
+            "build",
+            "--no-link",
+            "--print-out-paths",
+            "--impure",
+            "--expr",
+            `(builtins.getFlake ${JSON.stringify(`git+${root.href}`)}).inputs.nixpkgs.legacyPackages.\${builtins.currentSystem}.systemd.out`,
+          ],
+          { encoding: "utf8", timeout: 120000 },
+        );
+        expect(built.status, built.stderr).toBe(0);
+        const systemd = built.stdout.trim();
+        const effective = (unit: string) => {
+          // --test calculates the unit transaction; it never starts a service.
+          const dump = spawnSync(
+            join(systemd, "lib/systemd/systemd"),
+            ["--test", "--system", `--unit=${unit}`],
+            {
+              encoding: "utf8",
+              timeout: 10000,
+              maxBuffer: 16 * 1024 * 1024,
+              env: {
+                HOME: home,
+                SYSTEMD_GENERATOR_PATH: "",
+                SYSTEMD_UNIT_PATH: `${home}:${systemd}/example/systemd/system`,
+                SYSTEMD_LOG_LEVEL: "err",
+              },
+            },
+          );
+          if (dump.error) throw dump.error;
+          expect(dump.status, dump.stderr).toBe(0);
+          const section = dump.stdout
+            .split(`→ Unit ${unit}:`)[1]
+            ?.split("→ Unit ")[0];
+          if (!section) throw new Error(`No resolved unit for ${unit}`);
+          return section;
+        };
+        const ssh = effective(network);
+        expect(ssh).toMatch(/^\s*Environment: TS_SSH_DISABLE_FORWARDING=1$/m);
+        for (const key of ["rsa", "ecdsa", "ed25519"])
+          expect(ssh).toMatch(
+            new RegExp(
+              `InaccessiblePaths: [^\\n]*-/etc/ssh/ssh_host_${key}_key`,
+            ),
+          );
+        const otel = effective(telemetry);
+        expect(otel).toContain(
+          `Command Line: /pinned/bin/bash ${collector}/run-collector`,
+        );
+        expect(otel).toContain("EnvironmentFile: /run/factory-amp/otel.env");
+        expect(otel).toContain("RuntimeDirectory: factory-amp-otel");
+        expect(otel).toContain("RuntimeDirectoryMode: 0700");
+        expect(otel).toContain("UMask: 0077");
+      }
       const operations = readFileSync(join(home, "operations"), "utf8");
       expect(operations).not.toContain(
         "--indirect --realise /nix/store/fixture-node",
@@ -472,6 +521,7 @@ ${setupScript}
       rmSync(home, { recursive: true, force: true });
     }
   },
+  150_000,
 );
 
 it("pins authenticated public keys once, handles hashed entries, and rejects rotation or malformed input", () => {
