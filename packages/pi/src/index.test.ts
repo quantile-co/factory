@@ -6,6 +6,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -22,7 +23,7 @@ import {
   SessionManager,
   SettingsManager,
 } from "@earendil-works/pi-coding-agent";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
 
 let resources: string;
 let packed: string;
@@ -158,10 +159,21 @@ it("loads the independently installed Herdr extension through native settings", 
         typeof entry === "object" &&
         entry.source.startsWith("git:github.com/herdrdev/herdr@"),
     );
-    expect(herdr).toBeDefined();
-    const extension = join(work, ".pi", settings.extensions[0]);
-    mkdirSync(join(extension, ".."), { recursive: true });
-    writeFileSync(extension, "export default function () {}\n");
+    const revision = herdr?.source.split("@").at(-1);
+    expect(revision).toMatch(/^[a-f0-9]{40}$/);
+    const { storePath } = JSON.parse(
+      execFileSync(
+        "nix",
+        ["flake", "prefetch", "--json", `github:herdrdev/herdr/${revision}`],
+        { encoding: "utf8", timeout: 90000 },
+      ),
+    );
+    const owner = join(work, ".pi/git/github.com/herdrdev");
+    mkdirSync(owner, { recursive: true });
+    symlinkSync(storePath, join(owner, "herdr"));
+    vi.stubEnv("HERDR_ENV", "1");
+    vi.stubEnv("HERDR_PANE_ID", "fixture");
+    vi.stubEnv("HERDR_SOCKET_PATH", join(work, "unused.sock"));
     writeFileSync(
       join(work, ".pi/settings.json"),
       JSON.stringify({
@@ -181,11 +193,13 @@ it("loads the independently installed Herdr extension through native settings", 
     await loader.reload();
     const result = loader.getExtensions();
     expect(result.errors).toEqual([]);
-    expect(result.extensions.map((item) => item.path)).toEqual([extension]);
+    expect(result.extensions).toHaveLength(1);
+    expect(result.extensions[0].handlers.has("session_start")).toBe(true);
   } finally {
+    vi.unstubAllEnvs();
     rmSync(work, { recursive: true, force: true });
   }
-});
+}, 120_000);
 
 it("loads packaged Factory guards for native codemode without shipping tests", async () => {
   const output = resources;
