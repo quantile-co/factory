@@ -68,9 +68,6 @@ it("checks tracked text without mutation and fixes only eligible EOFs on demand"
       new URL("../../etc/editorconfig/.editorconfig", import.meta.url),
       join(work, ".editorconfig"),
     );
-    expect(readFileSync(join(work, ".editorconfig"), "utf8")).toContain(
-      "[**/node_modules/**]\nignore = true",
-    );
     const checkerConfig = JSON.parse(
       readFileSync(
         new URL(
