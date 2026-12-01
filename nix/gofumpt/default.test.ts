@@ -12,17 +12,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 
-function exerciseFormatter(
-  tool: "gofumpt" | "goimports",
-  bad: string,
-  expected: string,
-) {
-  const root = new URL("../", import.meta.url);
+it("gofumpt simplifies grouped declarations only in selected tracked files", () => {
+  const root = new URL("../../", import.meta.url);
   const expr = `let f = builtins.getFlake ${JSON.stringify(`git+${root.href}`)};
     pkgs = f.inputs.nixpkgs.legacyPackages.\${builtins.currentSystem};
     cfg = (pkgs.lib.evalModules {
-      modules = [ f.nixModules.${tool} ]; specialArgs = { inherit pkgs; };
-    }).config.quantile-co.factory.${tool};
+      modules = [ f.nixModules.gofumpt ]; specialArgs = { inherit pkgs; };
+    }).config.quantile-co.factory.gofumpt;
   in [ cfg.package.out cfg.check.package.out cfg.fix.package.out ]`;
   const built = spawnSync(
     "nix",
@@ -42,11 +38,13 @@ function exerciseFormatter(
     if (!path) throw new Error(`Missing ${name} in ${built.stdout}`);
     return path;
   };
-  const check = binary(`check-${tool}`);
-  const fix = binary(`fix-${tool}`);
-  const formatter = binary(tool);
-  const temp = mkdtempSync(join(tmpdir(), `factory-${tool}-`));
+  const check = binary("check-gofumpt");
+  const fix = binary("fix-gofumpt");
+  const formatter = binary("gofumpt");
+  const temp = mkdtempSync(join(tmpdir(), "factory-gofumpt-"));
   const work = join(temp, "repo");
+  const bad = "package fixture\n\nvar (\n\tanswer = 42\n)\n";
+  const expected = "package fixture\n\nvar answer = 42\n";
   try {
     mkdirSync(work);
     const run = (command: string, args: string[] = [], env = {}) => {
@@ -87,8 +85,7 @@ function exerciseFormatter(
     expect(remaining.status).not.toBe(0);
     expect(remaining.output).toContain("untracked.go");
     expect(run(check, ["tracked.go"]).status).toBe(0);
-    if (tool === "gofumpt")
-      expect(run(check, [], { GOFUMPT_EXTRA: "invalid" }).status).toBe(2);
+    expect(run(check, [], { GOFUMPT_EXTRA: "invalid" }).status).toBe(2);
     expect(run(check, ["missing/**/*.go"]).status).not.toBe(0);
     const direct = run(formatter, ["-l", tracked]);
     expect(direct.status).toBe(0);
@@ -96,20 +93,4 @@ function exerciseFormatter(
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }
-}
-
-it("gofumpt simplifies grouped declarations only in selected tracked files", () => {
-  exerciseFormatter(
-    "gofumpt",
-    "package fixture\n\nvar (\n\tanswer = 42\n)\n",
-    "package fixture\n\nvar answer = 42\n",
-  );
-}, 180_000);
-
-it("goimports removes unused imports only in selected tracked files", () => {
-  exerciseFormatter(
-    "goimports",
-    'package fixture\n\nimport "fmt"\n\nvar answer = 42\n',
-    "package fixture\n\nvar answer = 42\n",
-  );
 }, 180_000);
