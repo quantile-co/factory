@@ -176,13 +176,12 @@ deny contains "unselected policy loaded"
     expect(rejected.output).toContain("version too low");
     expect(readFileSync(bad, "utf8")).toBe('{"version":1}\n');
     rmSync(bad);
+    // With no extra data or explicit policy files, the directory policy still applies.
     const unselected = run(check, [
       "--policy",
       "policy",
       "--namespace",
       "main",
-      "--data",
-      "minimum.json",
       "--",
       "workload/*.json",
     ]);

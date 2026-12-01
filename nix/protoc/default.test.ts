@@ -15,11 +15,11 @@ import { expect, it } from "vitest";
 
 it("keeps protoc plugins mergeable and replaces them with mkForce", () => {
   const root = new URL("../../", import.meta.url);
-  const evaluate = (override: string) => {
+  const evaluate = (override?: string) => {
     const expr = `let f = builtins.getFlake ${JSON.stringify(`git+${root.href}`)};
       pkgs = f.inputs.nixpkgs.legacyPackages.\${builtins.currentSystem};
       cfg = (pkgs.lib.evalModules {
-        modules = [ f.nixModules.protoc { quantile-co.factory.protoc.generators = ${override}; } ];
+        modules = [ f.nixModules.protoc ${override ? `{ quantile-co.factory.protoc.generators = ${override}; }` : ""} ];
         specialArgs = { inherit pkgs; };
       }).config.quantile-co.factory.protoc;
     in builtins.map pkgs.lib.getName cfg.generators`;
@@ -36,8 +36,7 @@ it("keeps protoc plugins mergeable and replaces them with mkForce", () => {
     return JSON.parse(result.stdout) as string[];
   };
   const appended = evaluate("pkgs.lib.mkAfter [ pkgs.hello ]");
-  expect(appended).toHaveLength(3);
-  expect(appended[2]).toBe("hello");
+  expect(appended).toEqual([...evaluate(), "hello"]);
   expect(evaluate("pkgs.lib.mkForce [ pkgs.hello ]")).toEqual(["hello"]);
 }, 150_000);
 

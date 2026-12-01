@@ -2,13 +2,14 @@ package runnertransport
 
 import (
 	"net/http"
+	"slices"
 	"testing"
 )
 
-type redirect struct{ calls int }
+type redirect struct{ destinations []string }
 
-func (r *redirect) RoundTrip(*http.Request) (*http.Response, error) {
-	r.calls++
+func (r *redirect) RoundTrip(req *http.Request) (*http.Response, error) {
+	r.destinations = append(r.destinations, req.URL.String())
 	return &http.Response{StatusCode: http.StatusTemporaryRedirect, Body: http.NoBody, Header: http.Header{"Location": {"https://example.invalid/"}}}, nil
 }
 
@@ -21,7 +22,7 @@ func TestPrivateExportDoesNotFollowRedirectsOrContactOtherDestinations(t *testin
 			t.Fatalf("expected rejection: %s", url)
 		}
 	}
-	if wire.calls != 1 {
-		t.Fatalf("want only the initial OTLP request, got %d", wire.calls)
+	if want := []string{"http://" + host + "/otel/v1/traces"}; !slices.Equal(wire.destinations, want) {
+		t.Fatalf("destinations = %v, want %v", wire.destinations, want)
 	}
 }

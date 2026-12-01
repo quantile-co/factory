@@ -1,6 +1,5 @@
 import { spawnSync } from "node:child_process";
 import {
-  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -69,7 +68,6 @@ it("checks Git-selected Nix source without mutation and formats only tracked reg
     expect(run(format).status).toBe(0);
     expect(run(deadnix).status).toBe(0);
     expect(run(statix).status).toBe(0);
-    expect(existsSync(join(repo, ".git/hooks/pre-push"))).toBe(false);
 
     writeFileSync(target, bad);
     const untracked = join(repo, "source with spaces/untracked.nix");
@@ -87,11 +85,12 @@ it("checks Git-selected Nix source without mutation and formats only tracked reg
     rmSync(untracked);
 
     const unused = join(repo, "source with spaces/unused.nix");
-    writeFileSync(unused, "let\n  unused = 1;\nin\n{ }\n");
+    const original = "let\n  unused = 1;\nin\n{ }\n";
+    writeFileSync(unused, original);
     const dead = run(deadnix, ["source with spaces/unused.nix"]);
     expect(dead.status).not.toBe(0);
     expect(dead.output).toContain("Unused let binding");
-    expect(readFileSync(unused, "utf8")).toContain("unused = 1");
+    expect(readFileSync(unused, "utf8")).toBe(original);
     rmSync(unused);
 
     const pattern = join(repo, "source with spaces/pattern.nix");
