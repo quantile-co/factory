@@ -1,4 +1,10 @@
-import { appendFileSync, mkdtempSync, renameSync, rmSync } from "node:fs";
+import {
+  appendFileSync,
+  mkdtempSync,
+  renameSync,
+  rmSync,
+  watch,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -8,6 +14,11 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 import { expect, it, vi } from "vitest";
 import { registerHindsightStatus } from "./hindsight.ts";
+
+vi.mock("node:fs", async (importOriginal) => {
+  const fs = await importOriginal<typeof import("node:fs")>();
+  return { ...fs, watch: vi.fn(fs.watch) };
+});
 
 const warning = "Hindsight ⚠ insufficient credits";
 const statusKey = "hindsight-retain";
@@ -94,12 +105,13 @@ it("warns on a new blocked automatic write and clears on subsequent retain succe
 it("ignores stale, unrelated, and malformed diagnostics and survives log rotation", async () => {
   await withSession(async ({ append, emit, log, setStatus }) => {
     append("retain_failed", { ...blocked, ts: "2025-01-01T00:00:00.000Z" });
+    // These entries are new enough for the initial synchronous refresh.
+    const ts = new Date(Date.now() + 60_000).toISOString();
+    append("retain_failed", { ...blocked, ts, session: "another" });
+    append("retain_failed", { ...blocked, ts, harness: "codex" });
+    append("recall_failed", { ...blocked, ts });
+    append("retain_failed", { ts, error: "unrelated reference 402" });
     emit("session_start");
-    append("retain_failed", { ...blocked, session: "another" });
-    append("retain_failed", { ...blocked, harness: "codex" });
-    append("recall_failed", blocked);
-    append("retain_failed", { error: "unrelated reference 402" });
-    await delay(50);
     expect(setStatus).not.toHaveBeenCalled();
     renameSync(log, `${log}.1`);
     append("retain_failed", { error: "Insufficient credits: $0.03 available" });
@@ -119,10 +131,10 @@ it("ignores stale, unrelated, and malformed diagnostics and survives log rotatio
 it.each([{ hasUI: false }, { hasHindsight: false }])(
   "does not warn outside an interactive Hindsight session (%j)",
   async (options) => {
-    await withSession(async ({ append, emit, setStatus }) => {
+    await withSession(async ({ emit, setStatus }) => {
+      vi.mocked(watch).mockClear();
       emit("session_start");
-      append("retain_failed", blocked);
-      await delay(50);
+      expect(watch).not.toHaveBeenCalled();
       expect(setStatus).not.toHaveBeenCalled();
     }, options);
   },
