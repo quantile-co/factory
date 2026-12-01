@@ -20,10 +20,6 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
-    },
-    "./observation-exporter": {
-      "types": "./dist/observation-exporter.d.ts",
-      "default": "./dist/observation-exporter.js"
     }
   },
   "files": [
@@ -594,9 +590,6 @@
   "dependencies": {
     "@langfuse/tracing": "6.1.1",
     "@opentelemetry/api": "1.9.1",
-    "@opentelemetry/core": "2.12.1",
-    "@opentelemetry/otlp-transformer": "0.223.2",
-    "@opentelemetry/sdk-trace-base": "2.12.1",
     "undici": "8.12.3"
   },
   "peerDependencies": {
@@ -614,9 +607,5 @@
     "typebox": {
       "optional": true
     }
-  },
-  "devDependencies": {
-    "@langfuse/otel": "5.14.0",
-    "@opentelemetry/sdk-trace-node": "2.12.1"
   }
 }

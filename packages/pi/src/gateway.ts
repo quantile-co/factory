@@ -4,11 +4,12 @@ import models from "./langfuse-models.json";
 import { gatewayFetch, gatewayOrigin } from "./private-fetch.ts";
 
 export const langfuseProvider = "langfuse-openai";
+export const quantileProvider = "quantile-openai";
 export const langfusePrefix = "openai:";
-// The SDK requires a configured provider. This literal is not a credential
-// and gatewayFetch never forwards Authorization.
 export const gatewayAuth = "tailnet";
 export { gatewayOrigin };
+
+const hostedUrl = "https://gateway.us.cloud.langfuse.com/openai/v1";
 export const gatewayBaseUrl = () => {
   const origin = gatewayOrigin();
   return origin && `${origin}/openai/v1`;
@@ -19,36 +20,56 @@ export const isBundledGatewayModel = (model: {
   api: string;
   baseUrl: string;
 }) =>
-  model.provider === langfuseProvider &&
+  ((model.provider === quantileProvider &&
+    model.baseUrl === gatewayBaseUrl()) ||
+    (model.provider === langfuseProvider && model.baseUrl === hostedUrl)) &&
   model.api === "openai-responses" &&
-  model.baseUrl === gatewayBaseUrl() &&
   models.some(({ id }) => id === model.id);
 
-export function registerGateway(api: ExtensionAPI) {
-  const baseUrl = gatewayBaseUrl();
-  if (!baseUrl) return;
+export const hostedFetch: typeof fetch = (input, init) => {
+  const req = new Request(input, init);
+  if (req.method !== "POST" || req.url !== `${hostedUrl}/responses`)
+    throw new Error("Unexpected hosted inference request");
+  return fetch(req, { redirect: "error" });
+};
 
-  api.registerProvider(langfuseProvider, {
-    name: "Langfuse AI Gateway (OpenAI)",
-    baseUrl,
-    api: "openai-responses",
-    apiKey: gatewayAuth,
-    streamSimple: (model, context, options) =>
-      openAIResponsesApi().streamSimple(
-        { ...model, api: "openai-responses" },
-        context,
-        {
-          ...options,
-          fetch: gatewayFetch,
-          apiKey: gatewayAuth,
-        },
-      ),
-    // Estimates are a snapshot of Pi's OpenAI Codex catalog, not gateway charges.
-    // https://pi.dev/api/models/providers/openai-codex
-    models: models.map((model) => ({
-      ...model,
-      reasoning: true,
-      input: ["text", "image"],
-    })),
-  });
+export function registerGateway(api: ExtensionAPI) {
+  for (const provider of [langfuseProvider, quantileProvider]) {
+    const privateRoute = provider === quantileProvider;
+    const baseUrl = privateRoute ? gatewayBaseUrl() : hostedUrl;
+    if (!baseUrl) continue;
+    api.registerProvider(provider, {
+      name: privateRoute ? "Quantile" : "Langfuse",
+      baseUrl,
+      api: "openai-responses",
+      apiKey: privateRoute ? gatewayAuth : "$LANGFUSE_GATEWAY_KEY",
+      streamSimple: (model, context, options) => {
+        const apiKey = privateRoute
+          ? gatewayAuth
+          : process.env.LANGFUSE_GATEWAY_KEY?.trim();
+        if (!apiKey || (!privateRoute && apiKey === gatewayAuth))
+          throw new Error("LANGFUSE_GATEWAY_KEY required for hosted inference");
+        return openAIResponsesApi().streamSimple(
+          { ...model, api: "openai-responses", baseUrl },
+          context,
+          {
+            ...options,
+            headers: {
+              ...options?.headers,
+              ...(options?.sessionId
+                ? { "langfuse-session-id": options.sessionId }
+                : {}),
+            },
+            fetch: privateRoute ? gatewayFetch : hostedFetch,
+            apiKey,
+          },
+        );
+      },
+      models: models.map((model) => ({
+        ...model,
+        reasoning: true,
+        input: ["text", "image"],
+      })),
+    });
+  }
 }
