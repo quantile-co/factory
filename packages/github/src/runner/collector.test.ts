@@ -157,7 +157,8 @@ test("failed state persistence terminates the untracked child", async () => {
       { code: "EISDIR" },
     );
     assert(child);
-    assert.equal(child.killed, true, "Untracked child must be terminated");
+    if (child.exitCode === null && child.signalCode === null)
+      await once(child, "exit", { signal: AbortSignal.timeout(2_000) });
   } finally {
     if (child && child.exitCode === null && child.signalCode === null) {
       child.ref(); // startCollector unrefs it; keep the test alive for cleanup.
