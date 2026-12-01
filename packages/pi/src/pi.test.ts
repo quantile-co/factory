@@ -628,15 +628,16 @@ it("selection failures and cancellation abort spawning, while reconciliation nev
     failed: 0,
   }));
   const { tools } = adapter(deps);
-  await tools
-    .get("herdr_worktree")
-    ?.execute(
-      "reconcile",
-      { action: "reconcile" },
-      undefined,
-      undefined,
-      ctx as ExtensionToolContext,
-    );
+  const tool = tools.get("herdr_worktree");
+  if (!tool) throw new Error("Expected the worktree tool to be registered");
+  await tool.execute(
+    "reconcile",
+    { action: "reconcile" },
+    undefined,
+    undefined,
+    ctx as ExtensionToolContext,
+  );
+  expect(deps.herdr.reconcile).toHaveBeenCalledOnce();
   expect(deps.selectChild).not.toHaveBeenCalled();
 });
 

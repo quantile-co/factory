@@ -242,13 +242,15 @@ it("refuses missing banks and API failures without submitting or logging respons
         expect(init.method).toBe("GET");
         return new Response("PRIVATE_RESPONSE_MUST_NOT_BE_LOGGED", { status });
       };
-      await expect(
-        main(
-          ["apply", ...args, "--approve", plan.sha256],
-          { HINDSIGHT_API_TOKEN: "fixture" },
-          request,
-        ),
-      ).rejects.toThrow(`HTTP ${status}`);
+      const apply = main(
+        ["apply", ...args, "--approve", plan.sha256],
+        { HINDSIGHT_API_TOKEN: "fixture" },
+        request,
+      );
+      await expect(apply).rejects.toThrow(`HTTP ${status}`);
+      await expect(apply).rejects.not.toThrow(
+        "PRIVATE_RESPONSE_MUST_NOT_BE_LOGGED",
+      );
       expect(calls).toBe(1);
     }
   } finally {

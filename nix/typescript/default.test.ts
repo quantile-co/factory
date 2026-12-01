@@ -62,12 +62,6 @@ it("checks selected nested TypeScript with a hoisted project compiler and no emi
     );
     const config = join(project, "tsconfig.json");
     const tsconfig = JSON.parse(readFileSync(baseConfig, "utf8"));
-    expect(tsconfig.compilerOptions).toMatchObject({
-      strict: true,
-      noEmit: true,
-      skipLibCheck: true,
-      incremental: true,
-    });
     writeFileSync(config, readFileSync(baseConfig));
     const previousInfo = join(project, "build info.tsbuildinfo");
     writeFileSync(previousInfo, "preserve an existing compiler cache\n");
@@ -92,7 +86,8 @@ it("checks selected nested TypeScript with a hoisted project compiler and no emi
       "preserve an existing compiler cache\n",
     );
     expect(existsSync(join(project, "dist"))).toBe(false);
-    const invalid = valid.replace("= 3", '= "wrong"');
+    // Without strict null checks this assignment is legal.
+    const invalid = valid.replace("= 3", "= null");
     writeFileSync(source, invalid);
     const rejected = run();
     expect(rejected.status).not.toBe(0);

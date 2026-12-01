@@ -19,7 +19,7 @@ it("keeps protoc plugins mergeable and replaces them with mkForce", () => {
     const expr = `let f = builtins.getFlake ${JSON.stringify(`git+${root.href}`)};
       pkgs = f.inputs.nixpkgs.legacyPackages.\${builtins.currentSystem};
       cfg = (pkgs.lib.evalModules {
-        modules = [ f.nixModules.protoc ${override ? `{ quantile-co.factory.protoc.generators = ${override}; }` : ""} ];
+        modules = [ f.nixModules.protoc ${override !== undefined ? `{ quantile-co.factory.protoc.generators = ${override}; }` : ""} ];
         specialArgs = { inherit pkgs; };
       }).config.quantile-co.factory.protoc;
     in builtins.map pkgs.lib.getName cfg.generators`;

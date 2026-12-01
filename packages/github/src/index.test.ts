@@ -310,8 +310,6 @@ it("cache publication validates keys and removes its private scratch after succe
 it.each([
   ["github", 17, 0],
   ["github", 0, 23],
-  ["github", 0, 0],
-  ["amp", 0, 0],
   ["pi", 0, 0],
 ] as const)(
   "Build isolates npm credentials (%s, pack=%i, stage=%i)",

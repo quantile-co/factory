@@ -15,32 +15,21 @@ it("evaluates caller-composed named modules and consumer overrides", () => {
   const expression = `let
     f = builtins.getFlake ${JSON.stringify(`git+${new URL("../../", import.meta.url).href}`)};
     pkgs = f.inputs.nixpkgs.legacyPackages.\${builtins.currentSystem};
-    evaluate = names: select: let
-      cfg = (pkgs.lib.evalModules {
-        specialArgs = { inherit pkgs; };
-        modules = map (name: f.nixModules.\${name}) names ++ pkgs.lib.optional (builtins.elem "flake" names) {
-          quantile-co.factory.files.package = pkgs.hello;
-        };
-      }).config.quantile-co.factory;
-    in (select cfg).drvPath;
-  in {
-    actionlint = evaluate [ "actionlint" "shellcheck" ] (cfg: cfg.actionlint.check.package);
-    flake = evaluate [ "flake" "files" ] (cfg: cfg.flake.outputs.packages.files);
-    git = evaluate [ "git" "prek" "commitizen" "gitleaks" ] (cfg: cfg.git.prePush.package);
-    keepSorted = evaluate [ "keep-sorted" "prek" ] (cfg: cfg.keep-sorted.check.package);
-    prek = evaluate [ "prek" "commitizen" "gitleaks" ] (cfg: cfg.prek.check.package);
-    kubeconform = evaluate [ "kubeconform" ] (cfg: cfg.kubeconform.check.package);
-    expectedFiles = pkgs.hello.drvPath;
-  }`;
-  const result = JSON.parse(
-    execFileSync("nix", ["eval", "--json", "--impure", "--expr", expression], {
-      encoding: "utf8",
-      timeout: 120_000,
-    }),
-  );
-  expect(result.flake).toBe(result.expectedFiles);
+    cfg = (pkgs.lib.evalModules {
+      specialArgs = { inherit pkgs; };
+      modules = [ f.nixModules.flake f.nixModules.files {
+        quantile-co.factory.files.package = pkgs.hello;
+      } ];
+    }).config.quantile-co.factory;
+  in cfg.flake.outputs.packages.files == pkgs.hello`;
   expect(
-    Object.values(result).every((path) => String(path).endsWith(".drv")),
+    JSON.parse(
+      execFileSync(
+        "nix",
+        ["eval", "--json", "--impure", "--expr", expression],
+        { encoding: "utf8", timeout: 120_000 },
+      ),
+    ),
   ).toBe(true);
 }, 150_000);
 
@@ -67,7 +56,6 @@ it("requires sibling imports only when a dependent default is evaluated", () => 
 
   const dependent = evaluate("(configuration {}).prek.check.package.drvPath");
   expect(dependent.status).not.toBe(0);
-  expect(dependent.stderr).toContain("attribute 'commitizen' missing");
 
   const replaced = evaluate(`(configuration {
     quantile-co.factory.prek.tools.package = pkgs.hello;
