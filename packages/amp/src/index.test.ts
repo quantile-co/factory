@@ -8,6 +8,7 @@ import {
   readFileSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -21,7 +22,6 @@ import {
   pinHostKeys,
   resume,
   resumeCollector,
-  resumeGuardScript,
   resumeScript,
   setupScript,
 } from "./index.ts";
@@ -588,20 +588,42 @@ it.each(["legacy", "wrong-thread"])(
         mkdirSync(state, { recursive: true });
         writeFileSync(join(state, "thread"), "another-thread");
       }
-      const result = spawnSync(
-        "bash",
-        [
-          "-euo",
-          "pipefail",
-          "-c",
-          `
-sudo() {
-  if [ "$1" = test ]; then [ "$FAILURE" != legacy ]; return; fi
-  if [ "$1" = systemctl ]; then touch "$HOME/service-started"; fi
-  [ "$1" = -n ]
-}
-${resumeGuardScript}
+      expect(spawnSync("git", ["init", "--quiet", home]).status).toBe(0);
+      const bin = join(home, "bin");
+      mkdirSync(bin);
+      for (const name of ["bash", "mkdir", "git"]) {
+        const tool = process.env.PATH?.split(":")
+          .map((dir) => join(dir, name))
+          .find(existsSync);
+        if (!tool) throw new Error(`Missing fixture executable: ${name}`);
+        symlinkSync(tool, join(bin, name));
+      }
+      const claims = Buffer.from(
+        JSON.stringify({ thread_id: thread }),
+      ).toString("base64url");
+      writeFileSync(
+        join(bin, "amp"),
+        `#!/bin/sh\necho fixture.${claims}.fixture\n`,
+        { mode: 0o755 },
+      );
+      writeFileSync(
+        join(bin, "sudo"),
+        `#!/bin/sh
+case "$*" in
+  '-n true') exit 0 ;;
+  'test ! -e /etc/systemd/system/factory-amp-sshd.service') [ "$FAILURE" != legacy ]; exit $? ;;
+  *) echo "$*" >> "$HOME/service-started"; exit 97 ;;
+esac
 `,
+        { mode: 0o755 },
+      );
+      const result = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `import { resume } from ${JSON.stringify(new URL("./index.ts", import.meta.url).href)};
+         await resume({}, process.env.HOME);`,
         ],
         {
           env: {
@@ -609,12 +631,11 @@ ${resumeGuardScript}
             AMP_ORB: "1",
             TAILSCALE_CLIENT_ID: "fixture",
             TAILSCALE_AUDIENCE: "fixture",
-            FACTORY_AMP_THREAD: thread,
-            FACTORY_AMP_HOSTNAME: "amp-test",
             FAILURE: failure,
-            PATH: process.env.PATH,
+            PATH: bin,
           },
           encoding: "utf8",
+          timeout: 10000,
         },
       );
       expect(result.status).toBe(1);
