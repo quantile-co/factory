@@ -120,7 +120,7 @@ it("inherits the bundled Gateway model without selecting Codex or classifying", 
   const { ctx, available, classify } = context();
   const gateway = {
     ...model("openai:gpt-6.2-sol"),
-    provider: "langfuse-openai",
+    provider: "quantile-openai",
     api: "openai-responses",
     baseUrl: gatewayBaseUrl() ?? "",
   } as const;
@@ -135,7 +135,7 @@ it("inherits the bundled Gateway model without selecting Codex or classifying", 
     source: "extension",
   });
   expect(await selectChild({ task }, ctx)).toMatchObject({
-    provider: "langfuse-openai",
+    provider: "quantile-openai",
     model: "openai:gpt-6.2-sol",
     thinking: "high",
   });

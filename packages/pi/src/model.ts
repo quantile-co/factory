@@ -10,7 +10,11 @@ import {
   type ModelThinkingLevel,
   type Usage,
 } from "@earendil-works/pi-ai";
-import { gatewayAuth, isBundledGatewayModel } from "./gateway.ts";
+import {
+  gatewayAuth,
+  isBundledGatewayModel,
+  quantileProvider,
+} from "./gateway.ts";
 import { resolveLatestParent } from "./latest.ts";
 
 interface Options {
@@ -168,7 +172,9 @@ export async function selectChild(
   const bundledGateway =
     isBundledGatewayModel(model) &&
     registry.getRegisteredProviderConfig?.(model.provider)?.apiKey ===
-      gatewayAuth;
+      (model.provider === quantileProvider
+        ? gatewayAuth
+        : "$LANGFUSE_GATEWAY_KEY");
   if (
     (registry.getRegisteredProviderIds().includes(model.provider) &&
       !bundledGateway) ||
