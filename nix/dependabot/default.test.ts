@@ -9,6 +9,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
+import { parse } from "yaml";
 
 it("selects ecosystems from one native Dependabot policy", () => {
   const root = new URL("../../", import.meta.url);
@@ -44,15 +45,25 @@ it("selects ecosystems from one native Dependabot policy", () => {
   expect(full.status, full.stderr).toBe(0);
   expect(readFileSync(full.stdout.trim(), "utf8")).toBe(native);
 
-  const selected = build(["github-actions", "opentofu", "nix"]);
+  const requested = ["github-actions", "opentofu", "nix"];
+  const selected = build(requested);
   expect(selected.status, selected.stderr).toBe(0);
-  const text = readFileSync(selected.stdout.trim(), "utf8");
-  expect(text).toContain("version: 2");
-  expect(text.match(/package-ecosystem:/g)).toHaveLength(3);
-  expect(text).toContain("package-ecosystem: github-actions");
-  expect(text).toContain("package-ecosystem: opentofu");
-  expect(text).toContain("package-ecosystem: nix");
-  expect(text).not.toContain("package-ecosystem: npm");
+  const parsePolicy = (input: string) =>
+    parse(input) as {
+      version: number;
+      updates: { "package-ecosystem": string }[];
+    };
+  const policy = parsePolicy(native);
+  const actual = parsePolicy(readFileSync(selected.stdout.trim(), "utf8"));
+  expect(actual.version).toBe(policy.version);
+  expect(actual.updates).toHaveLength(requested.length);
+  for (const name of requested) {
+    const nativeUpdate = policy.updates.find(
+      (update) => update["package-ecosystem"] === name,
+    );
+    expect(nativeUpdate).toBeDefined();
+    expect(actual.updates).toContainEqual(nativeUpdate);
+  }
   expect(readFileSync(full.stdout.trim(), "utf8")).toBe(native);
 
   const unknown = build(["github-actions", "unknown"]);

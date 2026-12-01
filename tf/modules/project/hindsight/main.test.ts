@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { unzipSync } from "fflate";
 import { expect, it } from "vitest";
 
 const exec = promisify(execFile);
@@ -329,22 +330,14 @@ module "memory" {
       }
       await tofu("plan", "-input=false", "-no-color", "-out=saved.tfplan");
       const planJson = (await tofu("show", "-json", "saved.tfplan")).stdout;
-      const archive = (
-        await exec(
-          "python3",
-          [
-            "-c",
-            "import sys, zipfile; z=zipfile.ZipFile(sys.argv[1]); sys.stdout.buffer.write(b'\\n'.join(z.read(n) for n in z.namelist()))",
-            join(work, "saved.tfplan"),
-          ],
-          {
-            maxBuffer: 8 * 1024 * 1024,
-          },
-        )
-      ).stdout;
+      const entries = Object.values(
+        unzipSync(readFileSync(join(work, "saved.tfplan"))),
+      );
+      expect(entries.length).toBeGreaterThan(0);
       for (const secret of [credential, "fixture-github-credential"]) {
-        expect(planJson).not.toContain(secret);
-        expect(archive).not.toContain(secret);
+        expect(planJson.includes(secret)).toBe(false);
+        for (const entry of entries)
+          expect(Buffer.from(entry).includes(secret)).toBe(false);
       }
       delete env.TF_VAR_hindsight_api_token;
       await expect(

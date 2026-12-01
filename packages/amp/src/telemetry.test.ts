@@ -149,9 +149,11 @@ it("matches IDs within threads and does not invent parents for unmatched tools",
 it("bounds and deduplicates in-flight spans", () => {
   enable();
   const { handlers } = plugin();
-  for (let id = 0; id < 1025; id++)
-    handlers.get("agent.start")?.({ ...event, id });
   handlers.get("agent.start")?.({ ...event, id: 0 });
+  handlers.get("agent.start")?.({ ...event, id: 0 });
+  expect(sdk.startSpan).toHaveBeenCalledOnce();
+  for (let id = 1; id < 1025; id++)
+    handlers.get("agent.start")?.({ ...event, id });
   expect(sdk.startSpan).toHaveBeenCalledTimes(1024);
   handlers.get("agent.end")?.({ ...event, id: 0 });
   handlers.get("agent.start")?.({ ...event, id: 1024 });

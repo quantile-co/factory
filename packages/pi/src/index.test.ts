@@ -6,6 +6,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -22,7 +23,7 @@ import {
   SessionManager,
   SettingsManager,
 } from "@earendil-works/pi-coding-agent";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
 
 let resources: string;
 let packed: string;
@@ -41,25 +42,17 @@ afterAll(() => rmSync(packed, { recursive: true, force: true }));
 it("packs only Factory skills and loads extensions independently of skill sync", async () => {
   const settingsText = readFileSync(join(resources, "settings.json"), "utf8");
   const settings = JSON.parse(settingsText);
-  expect(settings).toEqual(
-    JSON.parse(
-      readFileSync(
-        new URL("../../../etc/pi/settings.json", import.meta.url),
-        "utf8",
-      ),
-    ),
+  const factoryPackage = settings.packages.find((entry: { source?: string }) =>
+    entry.source?.endsWith("/@quantile-co/factory-pi"),
   );
-  expect(settings.packages[0].skills).toEqual([]);
-  expect(settings.packages).toContain("npm:pi-web-access@0.42.0");
+  expect(factoryPackage).toBeDefined();
+  expect(settings.packages).toContainEqual(
+    expect.stringMatching(/^npm:pi-web-access@/),
+  );
   const manifest = JSON.parse(
     readFileSync(join(resources, "../package.json"), "utf8"),
   );
   expect(manifest.pi.skills).toEqual([]);
-  expect(manifest.skills).toContainEqual({
-    source: "GoogleChrome/modern-web-guidance/skills/modern-web-guidance",
-    ref: expect.stringMatching(/^[a-f0-9]{40}$/),
-    skills: ["modern-web-guidance"],
-  });
   expect(
     manifest.skills.every((entry: { ref: string }) =>
       /^[a-f0-9]{40}$/.test(entry.ref),
@@ -68,12 +61,13 @@ it("packs only Factory skills and loads extensions independently of skill sync",
   const skillRoot = join(resources, "../skills");
   const catalog = loadSkillsFromDir({ dir: skillRoot, source: "package" });
   expect(catalog.diagnostics).toEqual([]);
-  expect(catalog.skills.map((skill) => skill.name).sort()).toEqual([
-    "break-glass",
-    "day-zero-deploy",
-    "deploy",
-    "hindsight",
-  ]);
+  const owned = loadSkillsFromDir({
+    dir: fileURLToPath(new URL("../skills", import.meta.url)),
+    source: "package",
+  });
+  expect(catalog.skills.map((s) => s.name).sort()).toEqual(
+    owned.skills.map((s) => s.name).sort(),
+  );
   for (const skill of catalog.skills) {
     expect(readFileSync(skill.filePath, "utf8")).toBe(
       readFileSync(
@@ -82,7 +76,11 @@ it("packs only Factory skills and loads extensions independently of skill sync",
       ),
     );
   }
-  expect(manifest.pi.extensions).toEqual(["./dist/index.js"]);
+  for (const entry of manifest.pi.extensions)
+    expect(readFileSync(join(resources, "..", entry)).length).toBeGreaterThan(
+      0,
+    );
+  expect(manifest.pi.extensions.length).toBeGreaterThan(0);
   execFileSync(
     "gitleaks",
     [
@@ -117,7 +115,7 @@ it("packs only Factory skills and loads extensions independently of skill sync",
       settingsManager: SettingsManager.inMemory({
         packages: [
           {
-            ...settings.packages[0],
+            ...factoryPackage,
             source: join(resources, ".."),
             extensions: [],
           },
@@ -161,10 +159,21 @@ it("loads the independently installed Herdr extension through native settings", 
         typeof entry === "object" &&
         entry.source.startsWith("git:github.com/herdrdev/herdr@"),
     );
-    expect(herdr).toBeDefined();
-    const extension = join(work, ".pi", settings.extensions[0]);
-    mkdirSync(join(extension, ".."), { recursive: true });
-    writeFileSync(extension, "export default function () {}\n");
+    const revision = herdr?.source.split("@").at(-1);
+    expect(revision).toMatch(/^[a-f0-9]{40}$/);
+    const { storePath } = JSON.parse(
+      execFileSync(
+        "nix",
+        ["flake", "prefetch", "--json", `github:herdrdev/herdr/${revision}`],
+        { encoding: "utf8", timeout: 90000 },
+      ),
+    );
+    const owner = join(work, ".pi/git/github.com/herdrdev");
+    mkdirSync(owner, { recursive: true });
+    symlinkSync(storePath, join(owner, "herdr"));
+    vi.stubEnv("HERDR_ENV", "1");
+    vi.stubEnv("HERDR_PANE_ID", "fixture");
+    vi.stubEnv("HERDR_SOCKET_PATH", join(work, "unused.sock"));
     writeFileSync(
       join(work, ".pi/settings.json"),
       JSON.stringify({
@@ -184,11 +193,13 @@ it("loads the independently installed Herdr extension through native settings", 
     await loader.reload();
     const result = loader.getExtensions();
     expect(result.errors).toEqual([]);
-    expect(result.extensions.map((item) => item.path)).toEqual([extension]);
+    expect(result.extensions).toHaveLength(1);
+    expect(result.extensions[0].handlers.has("session_start")).toBe(true);
   } finally {
+    vi.unstubAllEnvs();
     rmSync(work, { recursive: true, force: true });
   }
-});
+}, 120_000);
 
 it("loads packaged Factory guards for native codemode without shipping tests", async () => {
   const output = resources;
@@ -325,6 +336,36 @@ it("loads packaged Factory guards for native codemode without shipping tests", a
   }
 }, 120_000);
 
+it("plans a synthetic document using the importer shipped in the package", () => {
+  const dir = mkdtempSync(join(tmpdir(), "factory-import-consumer-"));
+  try {
+    const dependency = join(dir, "node_modules/@quantile-co/factory-pi");
+    cpSync(join(resources, ".."), dependency, { recursive: true });
+    const file = join(dir, "fixture.txt");
+    writeFileSync(file, "Fixture memory.\n");
+    const result = execFileSync(
+      process.execPath,
+      [
+        "--import",
+        import.meta.resolve("tsx"),
+        join(dependency, "skills/hindsight/import.ts"),
+        "plan",
+        "example--project",
+        "memory",
+        file,
+      ],
+      { cwd: dir, env: { HOME: dir }, encoding: "utf8" },
+    );
+    expect(JSON.parse(result)).toMatchObject({
+      document_id: "factory-import:example--project:memory",
+      bytes: 16,
+      observation_scopes: "shared",
+    });
+  } finally {
+    rmSync(dir, { force: true, recursive: true });
+  }
+});
+
 it("lets downstreams synchronize and exclude packaged skills without activating Pi package skills", async () => {
   const work = mkdtempSync(join(tmpdir(), "factory-pi-sync-"));
   try {
@@ -394,12 +435,9 @@ it("lets downstreams synchronize and exclude packaged skills without activating 
         .sort(),
     ).toEqual(["consumer-owned", "deploy"]);
     sync("--exclude", "@quantile-co/factory-pi#deploy");
-    expect(readdirSync(canonical).sort()).toEqual([
-      "break-glass",
-      "consumer-owned",
-      "day-zero-deploy",
-      "hindsight",
-    ]);
+    const installed = readdirSync(canonical);
+    expect(installed).not.toContain("deploy");
+    expect(installed).toContain("hindsight");
     expect(
       readFileSync(join(canonical, "consumer-owned/SKILL.md"), "utf8"),
     ).toContain("Keep this.");

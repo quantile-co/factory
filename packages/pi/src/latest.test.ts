@@ -3,6 +3,7 @@ import type {
   ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { registerGateway } from "./gateway.ts";
 import { registerLatest, resolveLatestParent } from "./latest.ts";
 
 type Alias = Parameters<ExtensionAPI["registerVirtualModel"]>[0];
@@ -62,22 +63,26 @@ afterEach(() => vi.unstubAllEnvs());
 it("registers only provider-specific aliases, even without the Gateway endpoint", () => {
   vi.stubEnv("QUANTILE_AI_GATEWAY_ENDPOINT", undefined);
   const registerVirtualModel = vi.fn<ExtensionAPI["registerVirtualModel"]>();
-  registerLatest({
+  const registerProvider = vi.fn();
+  const api = {
+    registerProvider,
     registerVirtualModel,
     on: vi.fn(),
-  } as unknown as ExtensionAPI);
-  expect(
-    registerVirtualModel.mock.calls.map(([alias]) => [
-      alias.provider,
-      alias.id,
-    ]),
-  ).toEqual(
-    [codex, langfuse].flatMap((provider) =>
-      ["sol", "astra", "luna"].map((family) => [
-        provider,
-        `gpt-6-${family}-latest`,
-      ]),
-    ),
+  } as unknown as ExtensionAPI;
+  registerGateway(api);
+  registerLatest(api);
+  expect(registerProvider).not.toHaveBeenCalled();
+  const aliases = registerVirtualModel.mock.calls.map(
+    ([alias]) => `${alias.provider}/${alias.id}`,
+  );
+  expect(aliases.sort()).toEqual(
+    [codex, langfuse]
+      .flatMap((provider) =>
+        ["sol", "astra", "luna"].map(
+          (family) => `${provider}/gpt-6-${family}-latest`,
+        ),
+      )
+      .sort(),
   );
 });
 

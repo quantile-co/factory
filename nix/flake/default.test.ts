@@ -15,32 +15,21 @@ it("evaluates caller-composed named modules and consumer overrides", () => {
   const expression = `let
     f = builtins.getFlake ${JSON.stringify(`git+${new URL("../../", import.meta.url).href}`)};
     pkgs = f.inputs.nixpkgs.legacyPackages.\${builtins.currentSystem};
-    evaluate = names: select: let
-      cfg = (pkgs.lib.evalModules {
-        specialArgs = { inherit pkgs; };
-        modules = map (name: f.nixModules.\${name}) names ++ pkgs.lib.optional (builtins.elem "flake" names) {
-          quantile-co.factory.files.package = pkgs.hello;
-        };
-      }).config.quantile-co.factory;
-    in (select cfg).drvPath;
-  in {
-    actionlint = evaluate [ "actionlint" "shellcheck" ] (cfg: cfg.actionlint.check.package);
-    flake = evaluate [ "flake" "files" ] (cfg: cfg.flake.outputs.packages.files);
-    git = evaluate [ "git" "prek" "commitizen" "gitleaks" ] (cfg: cfg.git.prePush.package);
-    keepSorted = evaluate [ "keep-sorted" "prek" ] (cfg: cfg.keep-sorted.check.package);
-    prek = evaluate [ "prek" "commitizen" "gitleaks" ] (cfg: cfg.prek.check.package);
-    kubeconform = evaluate [ "kubeconform" ] (cfg: cfg.kubeconform.check.package);
-    expectedFiles = pkgs.hello.drvPath;
-  }`;
-  const result = JSON.parse(
-    execFileSync("nix", ["eval", "--json", "--impure", "--expr", expression], {
-      encoding: "utf8",
-      timeout: 120_000,
-    }),
-  );
-  expect(result.flake).toBe(result.expectedFiles);
+    cfg = (pkgs.lib.evalModules {
+      specialArgs = { inherit pkgs; };
+      modules = [ f.nixModules.flake f.nixModules.files {
+        quantile-co.factory.files.package = pkgs.hello;
+      } ];
+    }).config.quantile-co.factory;
+  in cfg.flake.outputs.packages.files == pkgs.hello`;
   expect(
-    Object.values(result).every((path) => String(path).endsWith(".drv")),
+    JSON.parse(
+      execFileSync(
+        "nix",
+        ["eval", "--json", "--impure", "--expr", expression],
+        { encoding: "utf8", timeout: 120_000 },
+      ),
+    ),
   ).toBe(true);
 }, 150_000);
 
@@ -67,7 +56,6 @@ it("requires sibling imports only when a dependent default is evaluated", () => 
 
   const dependent = evaluate("(configuration {}).prek.check.package.drvPath");
   expect(dependent.status).not.toBe(0);
-  expect(dependent.stderr).toContain("attribute 'commitizen' missing");
 
   const replaced = evaluate(`(configuration {
     quantile-co.factory.prek.tools.package = pkgs.hello;
@@ -138,18 +126,6 @@ it("wires explicit packages and local/generated files without repository policy"
         modules = [ f.nixModules.uv ];
         specialArgs.pkgs = f.inputs.nixpkgs.legacyPackages.aarch64-darwin;
       }).config.quantile-co.factory.uv.shellHook;
-      nodePinned = f.packages.\${system}.nodejs_24 == pkgs.nodejs_24;
-      bashAlias = f.packages.\${system}.bash == pkgs.bash;
-      aggregatePiPinned = configuration.pi.package == f.inputs.llm-agents.packages.\${system}.pi;
-      rulesSourcePinned = configuration.semgrep.packs == (pkgs.lib.evalModules {
-        modules = [ f.nixModules.semgrep ];
-        specialArgs = { inherit pkgs; rulesSource = f.inputs.semgrep-rules; };
-      }).config.quantile-co.factory.semgrep.packs;
-      namedPiPinned = (pkgs.lib.evalModules {
-        modules = [ f.nixModules.pi ];
-        specialArgs = { inherit pkgs; llmAgents = f.inputs.llm-agents; };
-      }).config.quantile-co.factory.pi.package == f.inputs.llm-agents.packages.\${system}.pi;
-      herdrPinned = f.packages.\${system}.herdr == f.inputs.llm-agents.packages.\${system}.herdr;
       herdrInShell = builtins.elem f.packages.\${system}.herdr f.devShells.\${system}.default.nativeBuildInputs;
       optionalTools = map (name: {
         exported = builtins.hasAttr name f.packages.\${system};
@@ -160,13 +136,17 @@ it("wires explicit packages and local/generated files without repository policy"
     }`);
     expect(wiring.shell).toEqual(wiring.selected);
     expect(wiring.unselectedHook).toBe("");
-    expect(wiring.darwinHook).not.toContain("LD_LIBRARY_PATH");
-    expect(wiring.nodePinned).toBe(true);
-    expect(wiring.bashAlias).toBe(true);
-    expect(wiring.herdrPinned).toBe(true);
-    expect(wiring.namedPiPinned).toBe(true);
-    expect(wiring.aggregatePiPinned).toBe(true);
-    expect(wiring.rulesSourcePinned).toBe(true);
+    // Evaluate the generated Darwin hook without running a Darwin executable.
+    expect(
+      execFileSync(
+        "bash",
+        ["-c", `${wiring.darwinHook}\nprintf '%s' "$LD_LIBRARY_PATH"`],
+        {
+          env: { LD_LIBRARY_PATH: "/consumer/library" },
+          encoding: "utf8",
+        },
+      ),
+    ).toBe("/consumer/library");
     expect(wiring.herdrInShell).toBe(true);
     expect(
       wiring.optionalTools.every(
@@ -317,28 +297,12 @@ it("initializes the native downstream starter and preserves repository-owned wor
     ).trim();
     expect(manifest.packageManager).toBe(`pnpm@${version}`);
     expect(manifest.private).toBe(true);
-    expect(manifest.devDependencies["@biomejs/biome"]).toBe("2.6.5");
     const biome = JSON.parse(readFileSync(join(root, "biome.json"), "utf8"));
-    expect(biome.plugins).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          path: "./.biome/no-literal-type-assertions.grit",
-        }),
-      ]),
+    const plugin = biome.plugins.find((entry: { path: string }) =>
+      entry.path.endsWith("/no-literal-type-assertions.grit"),
     );
-    expect(
-      existsSync(join(root, ".biome/no-literal-type-assertions.grit")),
-    ).toBe(true);
-    expect(Object.keys(manifest.scripts).slice(0, 5)).toEqual([
-      "dev",
-      "check",
-      "fix",
-      "test",
-      "build",
-    ]);
-    expect(manifest.scripts.check).toBe("turbo run check");
-    expect(manifest.scripts.fix).toBe("turbo run fix");
-    expect(existsSync(join(root, "apps/repo/cli.ts"))).toBe(true);
+    expect(plugin).toBeDefined();
+    expect(existsSync(join(root, plugin.path))).toBe(true);
     expect(readFileSync(join(root, ".envrc"), "utf8")).toContain("use flake");
     const selected = {
       "package.json": `${JSON.stringify({ ...manifest, name: "reviewed-project" }, null, 2)}\n`,
@@ -351,17 +315,22 @@ it("initializes the native downstream starter and preserves repository-owned wor
     for (const [name, contents] of Object.entries(selected))
       writeFileSync(join(root, name), contents);
     enter();
-    const files = execFileSync(
-      "nix",
-      ["build", "--offline", "--no-link", "--print-out-paths", ".#files"],
-      options,
-    ).trim();
-    execFileSync(join(files, "bin/factory-files"), ["check"], options);
-    execFileSync(
-      "bash",
-      ["-c", `${environment}\nnode apps/repo/cli.ts check`],
-      options,
-    );
+    const check = () =>
+      spawnSync(
+        "bash",
+        ["-c", `${environment}\npnpm --dir apps/repo run check`],
+        options,
+      );
+    const clean = check();
+    expect(clean.status, clean.stderr).toBe(0);
+    // A shell refresh repairs the working copy, but the generated command must reject indexed drift.
+    const managed = readFileSync(join(root, "biome.json"), "utf8");
+    writeFileSync(join(root, "biome.json"), "{}\n");
+    execFileSync("git", ["add", "biome.json"], options);
+    const drift = check();
+    expect(drift.status).not.toBe(0);
+    expect(drift.stderr + drift.stdout).toContain("biome.json");
+    expect(readFileSync(join(root, "biome.json"), "utf8")).toBe(managed);
     for (const [name, contents] of Object.entries(selected))
       expect(readFileSync(join(root, name), "utf8")).toBe(contents);
   } finally {

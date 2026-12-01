@@ -16,9 +16,10 @@ it("detects an unused Nix binding without modifying an untracked source file", (
     return result;
   };
   try {
-    const source = join(work, "unused.nix");
+    const name = "file with spaces.nix";
+    const source = join(work, name);
     const original = "let unused = 1; in { }\n";
-    writeFileSync(source, original);
+    writeFileSync(source, "{ answer = 42; }\n");
     expect(run("git", ["init", "-q"]).status).toBe(0);
     const root = new URL("../../", import.meta.url);
     const expr = `let f = builtins.getFlake ${JSON.stringify(`git+${root.href}`)};
@@ -33,9 +34,10 @@ it("detects an unused Nix binding without modifying an untracked source file", (
       expr,
     ]);
     expect(built.status, built.stderr).toBe(0);
-    const result = run(`${built.stdout.trim()}/bin/check-deadnix`, [
-      "unused.nix",
-    ]);
+    const check = join(built.stdout.trim(), "bin/check-deadnix");
+    expect(run(check, []).status).toBe(0);
+    writeFileSync(source, original);
+    const result = run(check, [name]);
     expect(result.status).not.toBe(0);
     expect(result.stdout + result.stderr).toContain("Unused let binding");
     expect(readFileSync(source, "utf8")).toBe(original);

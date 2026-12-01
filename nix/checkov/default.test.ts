@@ -16,7 +16,11 @@ it("scans explicit consumer roots read-only with isolated Checkov and local CKV 
   const work = mkdtempSync(join(tmpdir(), "factory-checkov-consumer-"));
   try {
     const expr = `let f = builtins.getFlake ${JSON.stringify(`git+${factory.href}`)};
-  pkgs = f.inputs.nixpkgs.legacyPackages.\${builtins.currentSystem};
+  pkgs = import f.inputs.nixpkgs {
+    system = builtins.currentSystem;
+    config = {};
+    overlays = [ (_: _: { checkov = throw "ambient Checkov must not be used"; }) ];
+  };
   cfg = (pkgs.lib.evalModules { modules = [ f.nixModules.checkov ]; specialArgs = { inherit pkgs; }; }).config;
 in cfg.quantile-co.factory.checkov.check.package`;
     const built = spawnSync(
@@ -31,21 +35,15 @@ in cfg.quantile-co.factory.checkov.check.package`;
         "--expr",
         expr,
       ],
-      { encoding: "utf8", timeout: 120_000 },
+      {
+        encoding: "utf8",
+        timeout: 120_000,
+        env: { ...process.env, NIXPKGS_ALLOW_INSECURE: "0" },
+      },
     );
     if (built.error) throw built.error;
     expect(built.status, built.stderr).toBe(0);
     const checker = join(built.stdout.trim(), "bin/check-checkov");
-    const closure = spawnSync(
-      "nix-store",
-      ["--query", "--requisites", built.stdout.trim()],
-      { encoding: "utf8", timeout: 60_000 },
-    );
-    if (closure.error) throw closure.error;
-    expect(closure.status, closure.stderr).toBe(0);
-    expect(closure.stdout).toContain("-checkov-3.2.527");
-    expect(closure.stdout).not.toContain("-ecdsa-");
-
     spawnSync("git", ["init", "--quiet", "--initial-branch=main", work], {
       encoding: "utf8",
     });

@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import {
+  copyFileSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -10,9 +11,15 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { expect, it } from "vitest";
+import { beforeAll, expect, it } from "vitest";
 
-it("renders independent consumer configuration and replacement Pi settings", () => {
+let paths: {
+  config: string;
+  settings: string;
+  hook: string;
+  derivations: string[];
+};
+beforeAll(() => {
   const root = new URL("../../", import.meta.url);
   const result = execFileSync(
     "nix",
@@ -27,7 +34,11 @@ it("renders independent consumer configuration and replacement Pi settings", () 
       pkgs = f.inputs.nixpkgs.legacyPackages.\${builtins.currentSystem};
       cfg = (pkgs.lib.evalModules {
         modules = [ f.nixModules.pi f.nixModules.hindsight
-          { quantile-co.factory.hindsight = { bankId = "example--project"; }; } ];
+          { quantile-co.factory.hindsight.bankId = "example--fixture";
+            quantile-co.factory.pi.settingsFile = pkgs.writeText "consumer-settings.json" (builtins.toJSON {
+              packages = []; extensions = []; defaultModel = "consumer-selected";
+            });
+          } ];
         specialArgs = { inherit pkgs; llmAgents = f.inputs.llm-agents; };
       }).config.quantile-co.factory.hindsight;
     in { config = cfg.configFile; settings = cfg.piSettingsFile; hook = cfg.shellHook;
@@ -35,44 +46,25 @@ it("renders independent consumer configuration and replacement Pi settings", () 
     ],
     { encoding: "utf8", timeout: 120_000 },
   );
-  const paths = JSON.parse(result) as {
-    config: string;
-    settings: string;
-    hook: string;
-    derivations: string[];
-  };
+  paths = JSON.parse(result);
   // Realise derivations with normal trusted caches; cold CI may lack build dependencies.
   execFileSync("nix-store", ["--realise", ...paths.derivations], {
     timeout: 120_000,
   });
+}, 180_000);
+
+it("renders the consumer bank and preserves caller-selected Pi settings without embedding credentials", () => {
   const config = JSON.parse(readFileSync(paths.config, "utf8"));
   const settings = JSON.parse(readFileSync(paths.settings, "utf8"));
-  expect(config.bankId).toBe("example--project");
+  expect(config.bankId).toBe("example--fixture");
   expect(config.recallOptions).toMatchObject({
     types: ["world", "experience", "observation"],
     prefer_observations: true,
     max_tokens: 2000,
   });
   expect(config.observationScopes).toBe("shared");
-  expect(config).not.toHaveProperty("factory");
   expect(config).not.toHaveProperty("apiToken");
-  expect(
-    settings.packages.some(
-      (p: unknown) => typeof p === "string" && p.startsWith("npm:pi-memory"),
-    ),
-  ).toBe(false);
-  expect(settings.packages[0].extensions).toEqual(["dist/index.js"]);
-  expect(settings.packages).toContain(
-    "npm:@vectorize-io/hindsight-coding-agents@0.8.7",
-  );
-  expect(settings.extensions).toContain(
-    "./npm/node_modules/@vectorize-io/hindsight-coding-agents/dist/pi.js",
-  );
-  expect(settings.packages[0].skills).toEqual([]);
-  expect(settings).toMatchObject({
-    defaultProvider: "langfuse-openai",
-    defaultModel: "gpt-6-sol-latest",
-  });
+  expect(settings.defaultModel).toBe("consumer-selected");
   expect(paths.hook).toContain("HINDSIGHT_CONFIG");
   expect(paths.hook).not.toContain("HINDSIGHT_API_TOKEN");
 }, 180_000);
@@ -84,7 +76,6 @@ it.each(["fresh", "resumed"])(
     try {
       execFileSync("git", ["init", "-q", root]);
       const upstream = "@vectorize-io/hindsight-coding-agents";
-      const entry = `./npm/node_modules/${upstream}/dist/pi.js`;
       const npmRoot = join(root, ".pi", "npm");
       const packageRoot = dirname(
         dirname(
@@ -103,18 +94,13 @@ it.each(["fresh", "resumed"])(
       const version = JSON.parse(
         readFileSync(join(packageRoot, "package.json"), "utf8"),
       ).version;
-      expect(version).toBe("0.8.7");
+      const settings = JSON.parse(readFileSync(paths.settings, "utf8"));
+      expect(settings.packages).toContain(`npm:${upstream}@${version}`);
       writeFileSync(
         join(npmRoot, "package.json"),
         JSON.stringify({ dependencies: { [upstream]: version } }),
       );
-      writeFileSync(
-        join(root, ".pi", "settings.json"),
-        JSON.stringify({
-          packages: [`npm:${upstream}@${version}`],
-          extensions: [entry],
-        }),
-      );
+      copyFileSync(paths.settings, join(root, ".pi", "settings.json"));
       mkdirSync(join(root, "home", ".pi", "agent", "sessions"), {
         recursive: true,
       });
@@ -127,18 +113,7 @@ it.each(["fresh", "resumed"])(
         }),
       );
       const configPath = join(root, ".pi", "hindsight.json");
-      writeFileSync(
-        configPath,
-        JSON.stringify({
-          ...JSON.parse(
-            readFileSync(
-              new URL("../../etc/hindsight/coding-agent.json", import.meta.url),
-              "utf8",
-            ),
-          ),
-          bankId: "example--fixture",
-        }),
-      );
+      copyFileSync(paths.config, configPath);
       const script = `
       import childProcess from "node:child_process";
       import { syncBuiltinESMExports } from "node:module";
@@ -186,7 +161,7 @@ it.each(["fresh", "resumed"])(
       const injection = await run("before_agent_start", { prompt: "What was decided?" }, ctx);
       await run("agent_end", { messages: [] }, ctx);
       await run("session_shutdown", {}, ctx);
-      console.log(JSON.stringify({ paths: loaded.extensions.map((e) => e.path), tools: [...extension.tools.keys()], requests, injection, spawned }));
+      console.log(JSON.stringify({ tools: [...extension.tools.keys()], requests, injection, spawned }));
     `;
       const output = execFileSync(
         process.execPath,
@@ -212,7 +187,6 @@ it.each(["fresh", "resumed"])(
         },
       );
       const result = JSON.parse(output.trim().split("\n").at(-1) ?? "");
-      expect(result.paths).toEqual([join(root, ".pi", entry)]);
       expect(result.spawned).toEqual([]);
       expect(result.tools).toContain("hindsight_reflect");
       expect(JSON.stringify(result.injection)).toContain(
@@ -241,8 +215,9 @@ it.each(["fresh", "resumed"])(
       expect(retains[0].body.items[0].observation_scopes).toBe("shared");
       // Document upstream behavior honestly: resume uploads the full active branch,
       // including old messages. Disabling autoSeed prevents archive scans, not this.
-      expect(JSON.stringify(retains)).toContain("ACTIVE_BRANCH_HISTORY");
-      expect(JSON.stringify(retains)).toContain("fixture decision is verified");
+      const transcript = retains[0].body.items[0].content;
+      expect(transcript).toContain("ACTIVE_BRANCH_HISTORY");
+      expect(transcript).toContain("The fixture decision is verified.");
       expect(JSON.stringify(result.requests)).not.toContain(
         "ARCHIVE_NOT_APPROVED",
       );

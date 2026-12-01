@@ -1,11 +1,14 @@
 import { spawnSync } from "node:child_process";
 import {
   chmodSync,
+  copyFileSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -19,7 +22,6 @@ import {
   pinHostKeys,
   resume,
   resumeCollector,
-  resumeGuardScript,
   resumeScript,
   setupScript,
 } from "./index.ts";
@@ -105,26 +107,39 @@ it("lifecycle scripts parse but refuse execution outside an orb before service c
   }
 });
 
+function hookFixture(home: string, name: string) {
+  const agents = join(home, ".agents");
+  mkdirSync(agents);
+  for (const file of [name, "nix-env"])
+    copyFileSync(
+      new URL(`../../../.agents/${file}`, import.meta.url),
+      join(agents, file),
+    );
+  return (env: NodeJS.ProcessEnv = {}) =>
+    spawnSync("bash", [join(agents, name)], {
+      env: {
+        HOME: home,
+        PATH: `${home}:${process.env.PATH}`,
+        AMP_ORB: "1",
+        ...env,
+      },
+      encoding: "utf8",
+      timeout: 5000,
+    });
+}
+
 it.each(["setup", "resume"])(
   "retains early %s output privately, appends and preserves failure",
   (hookName) => {
     const home = mkdtempSync(join(tmpdir(), "factory-amp-logs-"));
-    const capture = readFileSync(
-      new URL(`../../../.agents/${hookName}`, import.meta.url),
-      "utf8",
-    ).split("source .agents/nix-env")[0];
-    const script = join(home, hookName);
-    writeFileSync(
-      script,
-      `${capture}\nprintf 'early stdout\\n'; printf 'early stderr\\n' >&2; exit 17`,
-    );
     try {
+      const run = hookFixture(home, hookName);
+      writeFileSync(
+        join(home, ".agents/nix-env"),
+        "printf 'early stdout\\n'; printf 'early stderr\\n' >&2; return 17\n",
+      );
       for (let attempt = 0; attempt < 2; attempt++) {
-        const result = spawnSync("bash", [script], {
-          env: { HOME: home, PATH: process.env.PATH, AMP_ORB: "1" },
-          encoding: "utf8",
-          timeout: 5000,
-        });
+        const result = run();
         expect(result.status).toBe(17);
         expect(result.stdout).toBe("early stdout\nearly stderr\n");
       }
@@ -137,10 +152,7 @@ it.each(["setup", "resume"])(
         "early stdout\nearly stderr\n".repeat(2),
       );
       expect(statSync(log).mode & 0o777).toBe(0o600);
-      expect(
-        spawnSync("test", ["-e", join(home, ".local/state/factory-amp")])
-          .status,
-      ).toBe(1);
+      expect(existsSync(join(home, ".local/state/factory-amp"))).toBe(false);
     } finally {
       rmSync(home, { recursive: true, force: true });
     }
@@ -148,55 +160,57 @@ it.each(["setup", "resume"])(
 );
 
 it("installs skills before building the orb runtime and stops on provisioning failure", () => {
-  const directory = mkdtempSync(join(tmpdir(), "factory-orb-provision-"));
-  const log = join(directory, "calls");
-  const hook = readFileSync(
-    new URL("../../../.agents/setup", import.meta.url),
-    "utf8",
-  );
-  const command = hook.match(/bash -euo pipefail -c '([\s\S]+)'/)?.[1];
-  const expected = [
-    "install --frozen-lockfile",
-    "run skills:sync",
-    "run build",
-    "amp setup",
-  ];
-  try {
-    expect(command).toBeDefined();
-    for (const tool of ["pnpm", "install"]) {
-      const path = join(directory, tool);
+  for (const failure of ["install", "skills:sync", ""]) {
+    const home = mkdtempSync(join(tmpdir(), "factory-orb-provision-"));
+    try {
+      const run = hookFixture(home, "setup");
       writeFileSync(
-        path,
-        `#!${process.execPath}
-const args = process.argv.slice(2).join(" ");
-if (${JSON.stringify(tool)} === "pnpm") {
-  require("node:fs").appendFileSync(${JSON.stringify(log)}, args + "\\n");
-  if (args === process.env.FAIL_COMMAND) process.exit(17);
-}
-`,
+        join(home, "nix"),
+        `#!/bin/sh
+case "$1" in
+  store) echo '{}' ;;
+  develop) shift 2; exec "$@" ;;
+  *) exit 91 ;;
+esac\n`,
+        { mode: 0o755 },
       );
-      chmodSync(path, 0o755);
-    }
-    for (const failCommand of ["", ...expected.slice(0, 2)]) {
-      writeFileSync(log, "");
-      const result = spawnSync("bash", ["-euo", "pipefail"], {
-        input: command,
-        encoding: "utf8",
-        env: {
-          PATH: `${directory}:${process.env.PATH}`,
-          HOME: directory,
-          FAIL_COMMAND: failCommand,
-        },
-      });
-      expect(result.status, result.stderr).toBe(failCommand ? 17 : 0);
-      expect(readFileSync(log, "utf8").trim().split("\n")).toEqual(
-        failCommand
-          ? expected.slice(0, expected.indexOf(failCommand) + 1)
-          : expected,
+      writeFileSync(
+        join(home, "pnpm"),
+        `#!/bin/sh
+set -eu
+case "$1 $2" in
+  'install --frozen-lockfile') test "$FAIL" != install || exit 17; touch installed ;;
+  'run skills:sync') test -f installed; test "$FAIL" != skills:sync || exit 17; touch skills ;;
+  'run build') test -f skills; mkdir -p packages/amp/dist; echo unified > packages/amp/dist/plugin.js ;;
+  'amp setup') test -f packages/amp/dist/plugin.js; touch provisioned ;;
+  *) exit 92 ;;
+esac\n`,
+        { mode: 0o755 },
       );
+      const plugins = join(home, ".config/amp/plugins");
+      mkdirSync(plugins, { recursive: true });
+      const previous = ["factory-orb-awake.js", "factory-observability.js"];
+      for (const name of [...previous, "unrelated.js"])
+        writeFileSync(join(plugins, name), "original");
+      const result = run({ FAIL: failure });
+      expect(result.status, result.stdout + result.stderr).toBe(
+        failure === "" ? 0 : 17,
+      );
+      const bundle = join(plugins, "quantile-co-factory-amp.js");
+      expect(existsSync(join(home, "provisioned"))).toBe(failure === "");
+      expect(existsSync(bundle)).toBe(failure === "");
+      for (const name of previous)
+        expect(existsSync(join(plugins, name))).toBe(failure !== "");
+      expect(readFileSync(join(plugins, "unrelated.js"), "utf8")).toBe(
+        "original",
+      );
+      if (failure === "") {
+        expect(readFileSync(bundle, "utf8")).toBe("unified\n");
+        expect(statSync(bundle).mode & 0o777).toBe(0o644);
+      }
+    } finally {
+      rmSync(home, { recursive: true, force: true });
     }
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
   }
 });
 
@@ -251,21 +265,26 @@ if (args.includes('is-active')) process.exit(3);
       vi.stubEnv("QUANTILE_OTLP_INGEST_TOKEN", "fixture-runtime-key");
       expect(() => resumeCollector()).not.toThrow();
       const operations = readFileSync(record, "utf8");
-      expect(
-        operations
-          .trim()
-          .split("\n")
-          .map((line) => JSON.parse(line)),
-      ).toEqual([
-        ["systemctl", "stop", "factory-amp-otel.service"],
-        ["mkdir", "-p", "/run/factory-amp"],
-        ["install", "-m", "0600", "/dev/null", "/run/factory-amp/otel.env"],
-        ["tee", "/run/factory-amp/otel.env"],
-        ...(failure === "tee"
-          ? []
-          : [["systemctl", "restart", "factory-amp-otel.service"]]),
-        ["rm", "-f", "/run/factory-amp/otel.env"],
-      ]);
+      const commands = operations
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line) as string[]);
+      const stopped = commands.findIndex(
+        (args) =>
+          args.includes("stop") && args.includes("factory-amp-otel.service"),
+      );
+      const write = commands.findIndex((args) => args[0] === "tee");
+      expect(stopped).toBeGreaterThanOrEqual(0);
+      expect(write).toBeGreaterThan(stopped);
+      const restart = commands.findIndex(
+        (args) =>
+          args.includes("restart") && args.includes("factory-amp-otel.service"),
+      );
+      if (failure === "tee") expect(restart).toBe(-1);
+      else expect(restart).toBeGreaterThan(write);
+      expect(operations).not.toMatch(
+        /fixture-runtime-key|ingest\.example\.invalid/,
+      );
       expect(() => statSync(file)).toThrow(/ENOENT/);
       expect(log.mock.calls).toEqual(
         failure === "none"
@@ -382,7 +401,7 @@ tailscale() { printf '%s\\n' "$VERSION"; }
 sudo() {
   printf '%s\\n' "$*" >> "$HOME/operations"
   if [ "$1" = tee ]; then
-    while IFS= read -r line; do printf '%s\\n' "$line" >> "$HOME/units"; done
+    cat > "$HOME/\${2##*/}"
   fi
   if [ "$1" = systemctl ] && [ "$2" = is-active ]; then return 1; fi
   return 0
@@ -419,28 +438,77 @@ ${setupScript}
         expect(readFileSync(config, "utf8")).toBe(`${name} fixture`);
         expect(statSync(config).mode & 0o777).toBe(0o644);
       }
-      const units = readFileSync(join(home, "units"), "utf8");
-      expect(units).toContain("Environment=TS_SSH_DISABLE_FORWARDING=1");
-      expect(units).toContain("InaccessiblePaths=-/etc/ssh/ssh_host_rsa_key");
-      expect(units).toContain("EnvironmentFile=/run/factory-amp/otel.env");
-      expect(units).not.toMatch(
-        /fixture-not-for-snapshots|ExecStart=.*sshd|authorized_keys/,
+      const network = "factory-amp-tailscaled.service";
+      const telemetry = "factory-amp-otel.service";
+      const networkUnit = readFileSync(join(home, network), "utf8");
+      const collectorUnit = readFileSync(join(home, telemetry), "utf8");
+      expect(networkUnit).not.toMatch(
+        /ExecStart=.*sshd|authorized_keys|fixture-not-for-snapshots/,
       );
-      expect(units).toContain(
-        `ExecStart=/pinned/bin/bash ${home}/.local/share/factory-amp/otel/run-collector`,
-      );
-      expect(units).toContain("RuntimeDirectory=factory-amp-otel");
-      expect(units).toContain("RuntimeDirectoryMode=0700");
-      expect(units).toContain(
-        "Environment=QUANTILE_OTELCOL_TOKEN_FILE=/run/factory-amp-otel/token",
-      );
-      expect(readFileSync(join(collector, "run-collector"), "utf8")).toBe(
-        collectorScript,
-      );
-      expect(units).toContain("StandardError=journal");
-      expect(units).toContain("SupplementaryGroups=systemd-journal");
-      expect(units).toContain("UMask=0077");
-      expect(units).toContain("TimeoutStopSec=30");
+      expect(collectorUnit).not.toContain("fixture-not-for-snapshots");
+      const launcher = spawnSync("bash", [
+        "-n",
+        join(collector, "run-collector"),
+      ]);
+      expect(launcher.status).toBe(0);
+      if (process.platform === "linux") {
+        const root = new URL("../../../", import.meta.url);
+        const built = spawnSync(
+          "nix",
+          [
+            "build",
+            "--no-link",
+            "--print-out-paths",
+            "--impure",
+            "--expr",
+            `(builtins.getFlake ${JSON.stringify(`git+${root.href}`)}).inputs.nixpkgs.legacyPackages.\${builtins.currentSystem}.systemd.out`,
+          ],
+          { encoding: "utf8", timeout: 120000 },
+        );
+        expect(built.status, built.stderr).toBe(0);
+        const systemd = built.stdout.trim();
+        const effective = (unit: string) => {
+          // --test calculates the unit transaction; it never starts a service.
+          const dump = spawnSync(
+            join(systemd, "lib/systemd/systemd"),
+            ["--test", "--system", `--unit=${unit}`],
+            {
+              encoding: "utf8",
+              timeout: 10000,
+              maxBuffer: 16 * 1024 * 1024,
+              env: {
+                HOME: home,
+                SYSTEMD_GENERATOR_PATH: "",
+                SYSTEMD_UNIT_PATH: `${home}:${systemd}/example/systemd/system`,
+                SYSTEMD_LOG_LEVEL: "err",
+              },
+            },
+          );
+          if (dump.error) throw dump.error;
+          expect(dump.status, dump.stderr).toBe(0);
+          const section = dump.stdout
+            .split(`→ Unit ${unit}:`)[1]
+            ?.split("→ Unit ")[0];
+          if (!section) throw new Error(`No resolved unit for ${unit}`);
+          return section;
+        };
+        const ssh = effective(network);
+        expect(ssh).toMatch(/^\s*Environment: TS_SSH_DISABLE_FORWARDING=1$/m);
+        for (const key of ["rsa", "ecdsa", "ed25519"])
+          expect(ssh).toMatch(
+            new RegExp(
+              `InaccessiblePaths: [^\\n]*-/etc/ssh/ssh_host_${key}_key`,
+            ),
+          );
+        const otel = effective(telemetry);
+        expect(otel).toContain(
+          `Command Line: /pinned/bin/bash ${collector}/run-collector`,
+        );
+        expect(otel).toContain("EnvironmentFile: /run/factory-amp/otel.env");
+        expect(otel).toContain("RuntimeDirectory: factory-amp-otel");
+        expect(otel).toContain("RuntimeDirectoryMode: 0700");
+        expect(otel).toContain("UMask: 0077");
+      }
       const operations = readFileSync(join(home, "operations"), "utf8");
       expect(operations).not.toContain(
         "--indirect --realise /nix/store/fixture-node",
@@ -453,6 +521,7 @@ ${setupScript}
       rmSync(home, { recursive: true, force: true });
     }
   },
+  150_000,
 );
 
 it("pins authenticated public keys once, handles hashed entries, and rejects rotation or malformed input", () => {
@@ -569,20 +638,42 @@ it.each(["legacy", "wrong-thread"])(
         mkdirSync(state, { recursive: true });
         writeFileSync(join(state, "thread"), "another-thread");
       }
-      const result = spawnSync(
-        "bash",
-        [
-          "-euo",
-          "pipefail",
-          "-c",
-          `
-sudo() {
-  if [ "$1" = test ]; then [ "$FAILURE" != legacy ]; return; fi
-  if [ "$1" = systemctl ]; then touch "$HOME/service-started"; fi
-  [ "$1" = -n ]
-}
-${resumeGuardScript}
+      expect(spawnSync("git", ["init", "--quiet", home]).status).toBe(0);
+      const bin = join(home, "bin");
+      mkdirSync(bin);
+      for (const name of ["bash", "mkdir", "git"]) {
+        const tool = process.env.PATH?.split(":")
+          .map((dir) => join(dir, name))
+          .find(existsSync);
+        if (!tool) throw new Error(`Missing fixture executable: ${name}`);
+        symlinkSync(tool, join(bin, name));
+      }
+      const claims = Buffer.from(
+        JSON.stringify({ thread_id: thread }),
+      ).toString("base64url");
+      writeFileSync(
+        join(bin, "amp"),
+        `#!/bin/sh\necho fixture.${claims}.fixture\n`,
+        { mode: 0o755 },
+      );
+      writeFileSync(
+        join(bin, "sudo"),
+        `#!/bin/sh
+case "$*" in
+  '-n true') exit 0 ;;
+  'test ! -e /etc/systemd/system/factory-amp-sshd.service') [ "$FAILURE" != legacy ]; exit $? ;;
+  *) echo "$*" >> "$HOME/service-started"; exit 97 ;;
+esac
 `,
+        { mode: 0o755 },
+      );
+      const result = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `import { resume } from ${JSON.stringify(new URL("./index.ts", import.meta.url).href)};
+          await resume({}, process.env.HOME);`,
         ],
         {
           env: {
@@ -590,27 +681,23 @@ ${resumeGuardScript}
             AMP_ORB: "1",
             TAILSCALE_CLIENT_ID: "fixture",
             TAILSCALE_AUDIENCE: "fixture",
-            FACTORY_AMP_THREAD: thread,
-            FACTORY_AMP_HOSTNAME: "amp-test",
             FAILURE: failure,
-            PATH: process.env.PATH,
+            PATH: bin,
           },
           encoding: "utf8",
+          timeout: 10000,
         },
       );
       expect(result.status).toBe(1);
       expect(result.stderr).toContain(
         failure === "legacy" ? "Legacy orb" : "another thread",
       );
-      expect(
-        spawnSync("test", ["-e", join(home, "service-started")]).status,
-      ).toBe(1);
+      expect(existsSync(join(home, "service-started"))).toBe(false);
       if (failure === "wrong-thread")
         expect(readFileSync(join(state, "thread"), "utf8")).toBe(
           "another-thread",
         );
-      else
-        expect(spawnSync("test", ["-e", join(state, "thread")]).status).toBe(1);
+      else expect(existsSync(join(state, "thread"))).toBe(false);
     } finally {
       rmSync(home, { recursive: true, force: true });
     }
