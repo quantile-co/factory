@@ -46,11 +46,10 @@ it.each([undefined, "application"])(
       layer,
       signal,
     };
-    const calls: string[] = [];
+    const archive = `/nix/store/image-${options.runId}-${options.attempt}`;
     const upload = vi
       .spyOn(globalThis, "fetch")
       .mockImplementation(async (input, init) => {
-        calls.push("upload");
         const url = new URL(String(input));
         expect(url.origin + url.pathname).toBe(
           "https://storage.googleapis.com/upload/storage/v1/b/example-tf-state/o",
@@ -80,7 +79,6 @@ it.each([undefined, "application"])(
       const result = await buildImage(
         options,
         async (program, args, execution) => {
-          calls.push("build");
           expect(program).toBe("nix");
           expect(args).toEqual([
             "build",
@@ -89,25 +87,33 @@ it.each([undefined, "application"])(
             "--print-out-paths",
           ]);
           expect(execution?.signal).toBe(signal);
-          return "/nix/store/fixture-image";
+          return archive;
         },
         async (program, args, execution) => {
           expect(execution?.signal).toBe(signal);
-          calls.push(`${program} ${args[0]}`);
-          if (args[0] === "auth") return "fixture-token";
+          if (program === "gcloud" && args[0] === "auth")
+            return "fixture-token";
+          expect(program).toBe("skopeo");
+          const outputPath = (flag: string) => {
+            const index = args.indexOf(flag);
+            expect(index).toBeGreaterThan(-1);
+            const path = args[index + 1];
+            expect(dirname(path)).toBe(directory);
+            return path;
+          };
+          const authfile = outputPath("--authfile");
           if (args[0] === "login") {
             expect(execution?.input).toBe("fixture-token");
             expect(args.at(-1)).toBe("us-central1-docker.pkg.dev");
-            writeFileSync(join(directory, "auth.json"), "{}");
+            expect(args).toContain("--password-stdin");
+            writeFileSync(authfile, "{}");
           } else if (args[0] === "copy") {
-            expect(lstatSync(join(directory, "auth.json")).mode & 0o777).toBe(
-              0o600,
-            );
+            expect(lstatSync(authfile).mode & 0o777).toBe(0o600);
             expect(args.slice(-2)).toEqual([
-              "docker-archive:/nix/store/fixture-image",
+              `docker-archive:${archive}`,
               `docker://${repository}:456-1`,
             ]);
-            writeFileSync(join(directory, "digest"), digest);
+            writeFileSync(outputPath("--digestfile"), digest);
           } else throw new Error("Unexpected command");
           return "";
         },
@@ -116,13 +122,7 @@ it.each([undefined, "application"])(
         reference: "456/1/42",
         image: `${repository}@${digest}`,
       });
-      expect(calls).toEqual([
-        "build",
-        "gcloud auth",
-        "skopeo login",
-        "skopeo copy",
-        "upload",
-      ]);
+      expect(upload).toHaveBeenCalledOnce();
     } finally {
       upload.mockRestore();
       rmSync(directory, { recursive: true, force: true });
@@ -221,13 +221,33 @@ it("loads the packed GitHub library with its published declarations and dependen
       ],
       { cwd: root, stdio: "pipe" },
     );
-    const installed = join(root, "node_modules/@quantile-co/factory-github");
-    const manifest = JSON.parse(
-      readFileSync(join(installed, "package.json"), "utf8"),
+    writeFileSync(
+      join(root, "consumer.mts"),
+      `
+      import { plan, type TransportOptions, type Action, type Execute } from "@quantile-co/factory-github";
+      export function preview(opts: TransportOptions, action: Action, run: Execute): Promise<string> {
+        return plan({ ...opts, summaryFile: "/summary" }, action, run);
+      }
+    `,
     );
-    expect(
-      readFileSync(join(installed, manifest.exports["."].types), "utf8"),
-    ).toContain("TransportOptions");
+    const modules = fileURLToPath(
+      new URL("../../../node_modules/", import.meta.url),
+    );
+    execFileSync(
+      join(modules, ".bin/tsc"),
+      [
+        "--strict",
+        "--noEmit",
+        "--module",
+        "NodeNext",
+        "--types",
+        "node",
+        "--typeRoots",
+        join(modules, "@types"),
+        "consumer.mts",
+      ],
+      { cwd: root },
+    );
     const result = spawnSync(
       process.execPath,
       [
