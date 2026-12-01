@@ -1,0 +1,44 @@
+name: Qualify CO Gateway stream
+on:
+  push:
+    branches: [qualify/co-gateway-stream]
+permissions: {}
+jobs:
+  stream:
+    runs-on: namespace-profile-factory-4x8;tailscale.spec=quantile
+    timeout-minutes: 3
+    steps:
+      - name: Use the enrolled Gateway and require incremental completion
+        shell: bash
+        run: |
+          set -euo pipefail
+          suffix=$(awk '$1 == "search" {for (i=2;i<=NF;i++) if ($i ~ /^[a-z0-9-]+\.ts\.net\.?$/) print $i}' /etc/resolv.conf | sort -u)
+          [[ ${suffix%.} =~ ^[a-z0-9-]+\.ts\.net$ ]]
+          host="ai-gateway.${suffix%.}"
+          addr=$(python3 - "$host" <<'PY'
+          import ipaddress, socket, sys
+          networks = [ipaddress.ip_network(n) for n in ('100.64.0.0/10', 'fd7a:115c:a1e0::/48')]
+          ips = [ipaddress.ip_address(r[4][0]) for r in socket.getaddrinfo(sys.argv[1]+'.', 80, type=socket.SOCK_STREAM)]
+          if not ips or not all(any(ip in n for n in networks) for ip in ips):
+              sys.exit('Expected a private Gateway service address')
+          ip = ips[0]
+          print(str(ip) if ip.version == 4 else f'[{ip}]')
+          PY
+          )
+          req=(curl -q --proxy '' --interface 'if!tailscale0' --resolve "$host:80:$addr" --proto '=http' --fail --silent --show-error --connect-timeout 10 --max-time 75)
+          base="http://$host/openai/v1"
+          model=$("${req[@]}" "$base/models" | jq -er '[.data[].id | select(test("^openai:gpt-[0-9.]+(-mini|-astra|-sol|-luna)?$"))] | sort_by([if endswith("-mini") then 0 else 1 end, .]) | first // error("No compatible enabled openai: model")')
+          payload=$(jq -cn --arg model "$model" '{model:$model,input:"Count from one to ten in words.",stream:true,max_output_tokens:256}')
+          "${req[@]}" -N -H 'Content-Type: application/json' -H 'Accept: text/event-stream' --data-binary "$payload" "$base/responses" | python3 -c '
+          import json, sys
+          deltas, completed = 0, False
+          for line in sys.stdin:
+              if not line.startswith("data:"): continue
+              data = line[5:].strip()
+              if data == "[DONE]": break
+              event = json.loads(data)
+              if event.get("type") == "response.output_text.delta" and event.get("delta") and not completed: deltas += 1
+              if event.get("type") == "response.completed": completed = event.get("response", {}).get("status") == "completed"
+              if event.get("type") in ("response.failed", "error", "response.incomplete"): sys.exit("Stream failed")
+          print(f"Nonempty deltas: {deltas}; response completed: {completed}")
+          sys.exit(0 if deltas >= 2 and completed else 1)'
