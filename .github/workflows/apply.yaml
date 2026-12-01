@@ -35,7 +35,7 @@ jobs:
       github.ref == 'refs/heads/main' &&
       inputs.tf_layer == 'infrastructure'
     runs-on: namespace-profile-factory-4x8;tailscale.spec=quantile
-    environment: prod
+    environment: main
     timeout-minutes: 120
     steps:
       - name: Check out repository
@@ -95,7 +95,7 @@ jobs:
 
   reject-ref:
     if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
-    environment: prod
+    environment: main
     permissions: {}
     runs-on: namespace-profile-factory-4x8;tailscale.spec=quantile
     steps:

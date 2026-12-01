@@ -31,7 +31,7 @@ jobs:
       github.ref == 'refs/heads/main' &&
       inputs.tf_layer == 'infrastructure'
     runs-on: namespace-profile-factory-4x8;tailscale.spec=quantile
-    environment: prod
+    environment: main
     timeout-minutes: 30
     steps:
       - name: Check out repository
@@ -85,7 +85,7 @@ jobs:
       github.ref == 'refs/heads/main' &&
       inputs.tf_layer == 'application'
     runs-on: namespace-profile-factory-4x8;tailscale.spec=quantile
-    environment: prod
+    environment: main
     timeout-minutes: 30
     steps:
       - name: Check out repository

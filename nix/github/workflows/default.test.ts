@@ -67,7 +67,7 @@ function verifyTaskScope(script: string, phase: string) {
 function expectProtected(job: { if: string; environment: string }) {
   expect(job.if).toContain("github.event_name == 'workflow_dispatch'");
   expect(job.if).toContain("github.ref == 'refs/heads/main'");
-  expect(job.environment).toBe("prod");
+  expect(job.environment).toBe("main");
 }
 
 function namespaceWorkflows(
@@ -202,7 +202,7 @@ it("keeps internal checks and tests unprivileged and reserves signing for protec
       if (!ordinary) {
         const rejection = data.jobs["reject-ref"];
         expect(rejection.environment).toBe(
-          name === "codeQuality" ? undefined : "prod",
+          name === "codeQuality" ? undefined : "main",
         );
         expect(rejection.if).toBe(
           "github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'",
@@ -252,7 +252,7 @@ it("keeps internal checks and tests unprivileged and reserves signing for protec
           ),
         ).toEqual([job.steps[0]]);
         expect(job.environment).toBe(
-          ordinary || name === "codeQuality" ? undefined : "prod",
+          ordinary || name === "codeQuality" ? undefined : "main",
         );
         if (ordinary) {
           expect(data.permissions).toEqual({ contents: "read" });
@@ -304,7 +304,7 @@ it("isolates protected Hindsight credentials during setup", () => {
       const path = join(temporary, `${name}.yaml`);
       writeFileSync(path, source);
       const { "reject-ref": rejection, ...tasksByLayer } = workflow(path).jobs;
-      expect(rejection.environment).toBe("prod");
+      expect(rejection.environment).toBe("main");
       for (const job of Object.values(tasksByLayer) as Array<{
         if: string;
         environment: string;
@@ -458,7 +458,7 @@ it("keeps protected deployment gates and signed Nix substitutions", () => {
       for (const layer of Object.keys(data.jobs)) {
         const job = data.jobs[layer];
         if (layer === "reject-ref") {
-          expect(job.environment).toBe("prod");
+          expect(job.environment).toBe("main");
           expect(job.steps[0].run).toBe("exit 1");
           continue;
         }
