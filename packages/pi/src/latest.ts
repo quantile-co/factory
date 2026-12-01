@@ -169,15 +169,21 @@ export function registerLatest(api: ExtensionAPI) {
       outdated ? ctx.ui.theme.fg("accent", "New models available.") : undefined,
     );
   }
-  const updateGatewayStatus = (ctx: ExtensionContext, provider?: string) => {
+  const updateGatewayStatus = (
+    ctx: ExtensionContext,
+    provider?: string,
+    failed = false,
+  ) => {
     if (!ctx.hasUI) return;
     ctx.ui.setStatus(
       "factory-gateway",
-      provider === langfuseProvider
-        ? "Gateway: Langfuse"
-        : provider === quantileProvider
-          ? "Gateway: Quantile"
-          : undefined,
+      failed
+        ? "Gateway: error"
+        : provider === langfuseProvider
+          ? "Gateway: Langfuse"
+          : provider === quantileProvider
+            ? "Gateway: Quantile"
+            : undefined,
     );
   };
   api.on("session_start", (_event, ctx) => {
@@ -209,6 +215,17 @@ export function registerLatest(api: ExtensionAPI) {
         "info",
       );
     });
+  });
+  api.on("message_end", ({ message }, ctx) => {
+    if (
+      message.role !== "assistant" ||
+      message.provider !== ctx.model?.provider ||
+      (message.provider !== langfuseProvider &&
+        message.provider !== quantileProvider) ||
+      message.stopReason === "aborted"
+    )
+      return;
+    updateGatewayStatus(ctx, message.provider, message.stopReason === "error");
   });
   api.on("before_agent_start", (_event, ctx) => {
     void updateStatus(ctx);

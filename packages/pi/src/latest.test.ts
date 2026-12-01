@@ -107,6 +107,11 @@ it("shows the gateway selection separately from trace status", () => {
   }
 
   emit("session_start", {});
+  for (const stopReason of ["error", "stop"]) {
+    emit("message_end", {
+      message: { role: "assistant", provider: langfuse, stopReason },
+    });
+  }
   emit("model_select", {
     source: "set",
     model: model(codex, "gpt-6-sol-latest"),
@@ -116,6 +121,8 @@ it("shows the gateway selection separately from trace status", () => {
     model: model("quantile-openai", "openai:gpt-6.2-sol"),
   });
   expect(setStatus.mock.calls).toEqual([
+    ["factory-gateway", "Gateway: Langfuse"],
+    ["factory-gateway", "Gateway: error"],
     ["factory-gateway", "Gateway: Langfuse"],
     ["factory-gateway", undefined],
     ["factory-gateway", "Gateway: Quantile"],

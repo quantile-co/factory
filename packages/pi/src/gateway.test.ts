@@ -1,3 +1,4 @@
+import { normalizeContext } from "@earendil-works/pi-ai";
 import type {
   ExtensionAPI,
   ProviderConfig,
@@ -51,7 +52,10 @@ it("never consults native credentials or sends when the hosted key is missing", 
   )?.[1].streamSimple;
   if (!stream) throw new Error("Missing hosted route");
   expect(() =>
-    stream({} as Parameters<typeof stream>[0], { messages: [] }),
+    stream(
+      {} as Parameters<typeof stream>[0],
+      normalizeContext({ messages: [] }),
+    ),
   ).toThrow("LANGFUSE_GATEWAY_KEY");
   expect(send).not.toHaveBeenCalled();
 });
