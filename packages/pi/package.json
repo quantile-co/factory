@@ -589,7 +589,8 @@
   ],
   "dependencies": {
     "@langfuse/tracing": "6.1.1",
-    "@opentelemetry/api": "1.9.1"
+    "@opentelemetry/api": "1.9.1",
+    "undici": "8.12.3"
   },
   "peerDependencies": {
     "@earendil-works/pi-ai": "*",

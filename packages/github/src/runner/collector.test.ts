@@ -74,7 +74,7 @@ test("composes independent service origins without contacting remote services", 
     const settings = await readFile(envFile, "utf8");
     assert.match(
       settings,
-      /^QUANTILE_AI_GATEWAY_ENDPOINT=https:\/\/ai-gateway\.test\.ts\.net$/m,
+      /^QUANTILE_AI_GATEWAY_ENDPOINT=http:\/\/ai-gateway\.test\.ts\.net$/m,
     );
     assert.match(
       settings,

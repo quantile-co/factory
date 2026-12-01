@@ -54,11 +54,13 @@ function setup(models: PhysicalModel[]) {
 const codex = "openai-codex";
 const langfuse = "langfuse-openai";
 
-beforeEach(() => vi.stubEnv("LANGFUSE_GATEWAY_KEY", "placeholder"));
+beforeEach(() =>
+  vi.stubEnv("QUANTILE_AI_GATEWAY_ENDPOINT", "http://ai-gateway.test.ts.net"),
+);
 afterEach(() => vi.unstubAllEnvs());
 
-it("registers only provider-specific aliases, even without the Gateway key", () => {
-  vi.stubEnv("LANGFUSE_GATEWAY_KEY", undefined);
+it("registers only provider-specific aliases, even without the Gateway endpoint", () => {
+  vi.stubEnv("QUANTILE_AI_GATEWAY_ENDPOINT", undefined);
   const registerVirtualModel = vi.fn<ExtensionAPI["registerVirtualModel"]>();
   registerLatest({
     registerVirtualModel,
@@ -128,11 +130,13 @@ it("resolves child inheritance only within the selected provider", () => {
   expect(resolveLatestParent(parent, [codexSol])).toBe(parent);
 });
 
-it("fails with an actionable error when the Gateway key is missing", () => {
-  vi.stubEnv("LANGFUSE_GATEWAY_KEY", undefined);
+it("fails with an actionable error when the Gateway endpoint is missing", () => {
+  vi.stubEnv("QUANTILE_AI_GATEWAY_ENDPOINT", undefined);
   const codexSol = model(codex, "gpt-6.2-sol");
   const route = setup([codexSol]);
-  expect(() => route(langfuse)()).toThrow("LANGFUSE_GATEWAY_KEY is not set");
+  expect(() => route(langfuse)()).toThrow(
+    "QUANTILE_AI_GATEWAY_ENDPOINT is not set",
+  );
   expect(route(codex)()).toMatchObject({ model: codexSol });
 });
 

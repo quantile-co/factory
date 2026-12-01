@@ -10,7 +10,7 @@ import {
   type ModelThinkingLevel,
   type Usage,
 } from "@earendil-works/pi-ai";
-import { gatewayKeyVariable, isBundledGatewayModel } from "./gateway.ts";
+import { gatewayAuth, isBundledGatewayModel } from "./gateway.ts";
 import { resolveLatestParent } from "./latest.ts";
 
 interface Options {
@@ -28,6 +28,9 @@ interface Context {
   }[];
   modelRegistry: {
     getAvailable(): Model<Api>[];
+    getRegisteredProviderConfig?(
+      provider: string,
+    ): { apiKey?: string } | undefined;
     getRegisteredProviderIds(): readonly string[];
     getProviderAuthStatus(provider: string): {
       configured: boolean;
@@ -164,8 +167,8 @@ export async function selectChild(
   const auth = registry.getProviderAuthStatus(model.provider);
   const bundledGateway =
     isBundledGatewayModel(model) &&
-    auth.source === "environment" &&
-    auth.label === gatewayKeyVariable;
+    registry.getRegisteredProviderConfig?.(model.provider)?.apiKey ===
+      gatewayAuth;
   if (
     (registry.getRegisteredProviderIds().includes(model.provider) &&
       !bundledGateway) ||

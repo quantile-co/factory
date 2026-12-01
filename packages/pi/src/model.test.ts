@@ -116,21 +116,23 @@ it("launches from a Factory latest alias using the newest physical family member
 });
 
 it("inherits the bundled Gateway model without selecting Codex or classifying", async () => {
-  vi.stubEnv("LANGFUSE_GATEWAY_KEY", "test-key");
+  vi.stubEnv("QUANTILE_AI_GATEWAY_ENDPOINT", "http://ai-gateway.test.ts.net");
   const { ctx, available, classify } = context();
   const gateway = {
     ...model("openai:gpt-6.2-sol"),
     provider: "langfuse-openai",
     api: "openai-responses",
-    baseUrl: gatewayBaseUrl(),
+    baseUrl: gatewayBaseUrl() ?? "",
   } as const;
   available.push(gateway);
   ctx.model = { ...gateway, id: "gpt-6-sol-latest", api: "pi-virtual" };
+  Object.assign(ctx.modelRegistry, {
+    getRegisteredProviderConfig: () => ({ apiKey: "tailnet" }),
+  });
   ctx.modelRegistry.getRegisteredProviderIds = () => [gateway.provider];
   ctx.modelRegistry.getProviderAuthStatus = () => ({
     configured: true,
-    source: "environment",
-    label: "LANGFUSE_GATEWAY_KEY",
+    source: "extension",
   });
   expect(await selectChild({ task }, ctx)).toMatchObject({
     provider: "langfuse-openai",

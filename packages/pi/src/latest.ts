@@ -3,7 +3,7 @@ import type {
   ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
 
-import { hasGatewayKey, langfusePrefix, langfuseProvider } from "./gateway.ts";
+import { gatewayOrigin, langfusePrefix, langfuseProvider } from "./gateway.ts";
 
 const codexProvider = "openai-codex";
 const families = ["Sol", "Astra", "Luna"] as const;
@@ -38,7 +38,7 @@ export function resolveLatestParent<
   const { provider } = parent;
   if (provider !== codexProvider && provider !== langfuseProvider)
     return parent;
-  if (provider === langfuseProvider && !hasGatewayKey()) return parent;
+  if (provider === langfuseProvider && !gatewayOrigin()) return parent;
   const family = families.find((entry) => aliasId(entry) === parent.id);
   const prefix = provider === langfuseProvider ? langfusePrefix : "";
   return family
@@ -98,9 +98,9 @@ function registerProviderAliases(
       name: `GPT-6 ${family} (latest)`,
       thinkingLevels: ["low", "medium", "high", "xhigh", "max"],
       route(request, ctx) {
-        if (provider === langfuseProvider && !hasGatewayKey())
+        if (provider === langfuseProvider && !gatewayOrigin())
           throw new Error(
-            "LANGFUSE_GATEWAY_KEY is not set. Configure it or select Codex explicitly with /model.",
+            "QUANTILE_AI_GATEWAY_ENDPOINT is not set. Configure it or select Codex explicitly with /model.",
           );
         const sticky = stickyRoute(request, provider, family, prefix);
         if (sticky !== undefined) return sticky;

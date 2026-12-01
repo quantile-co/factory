@@ -4,6 +4,7 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 import { afterEach, expect, it, vi } from "vitest";
 import { registerGateway } from "./gateway.ts";
+import { gatewayFetch } from "./private-fetch.ts";
 
 const setup = () => {
   const registerProvider =
@@ -12,11 +13,36 @@ const setup = () => {
   return registerProvider;
 };
 
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
 
-it("bundles priced physical models and only references the key by environment variable", () => {
-  vi.stubEnv("LANGFUSE_GATEWAY_KEY", "test-key-not-embedded");
-  vi.stubEnv("LANGFUSE_GATEWAY_HOST", "https://gateway.example.test/");
+it("refuses other destinations and never forwards SDK credentials", async () => {
+  const origin = "http://ai-gateway.test.ts.net";
+  vi.stubEnv("QUANTILE_AI_GATEWAY_ENDPOINT", origin);
+  const send = vi.fn(async () => new Response("ok"));
+  vi.stubGlobal("fetch", send);
+  await expect(
+    gatewayFetch("https://example.org/openai/v1/responses", { method: "POST" }),
+  ).rejects.toThrow("Unexpected private");
+  expect(send).not.toHaveBeenCalled();
+  await gatewayFetch(origin + "/openai/v1/responses", {
+    method: "POST",
+    headers: { Authorization: "Bearer synthetic", Cookie: "synthetic" },
+  });
+  expect(send).toHaveBeenCalledWith(
+    expect.any(Request),
+    expect.objectContaining({
+      redirect: "error",
+      dispatcher: expect.anything(),
+      headers: new Headers(),
+    }),
+  );
+});
+
+it("registers physical models against the private Gateway", () => {
+  vi.stubEnv("QUANTILE_AI_GATEWAY_ENDPOINT", "http://ai-gateway.test.ts.net");
   const registerProvider = setup();
   expect(registerProvider).toHaveBeenCalledOnce();
   const registration = registerProvider.mock.calls[0];
@@ -24,8 +50,8 @@ it("bundles priced physical models and only references the key by environment va
   const [provider, config] = registration;
   expect(provider).toBe("langfuse-openai");
   expect(config).toMatchObject({
-    baseUrl: "https://gateway.example.test/openai/v1",
-    apiKey: "$LANGFUSE_GATEWAY_KEY",
+    baseUrl: "http://ai-gateway.test.ts.net/openai/v1",
+    apiKey: "tailnet",
     api: "openai-responses",
   });
   expect(config.models).toHaveLength(10);
@@ -53,7 +79,7 @@ it("bundles priced physical models and only references the key by environment va
   });
 });
 
-it("leaves the virtual-only provider selectable when the key is missing", () => {
-  vi.stubEnv("LANGFUSE_GATEWAY_KEY", undefined);
+it("leaves the virtual-only provider selectable when the endpoint is missing", () => {
+  vi.stubEnv("QUANTILE_AI_GATEWAY_ENDPOINT", undefined);
   expect(setup()).not.toHaveBeenCalled();
 });
