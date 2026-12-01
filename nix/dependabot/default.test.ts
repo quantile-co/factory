@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import {
   mkdirSync,
   mkdtempSync,
@@ -9,6 +9,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
+import { parse } from "yaml";
 
 it("selects ecosystems from one native Dependabot policy", () => {
   const root = new URL("../../", import.meta.url);
@@ -48,12 +49,7 @@ it("selects ecosystems from one native Dependabot policy", () => {
   const selected = build(requested);
   expect(selected.status, selected.stderr).toBe(0);
   const parsePolicy = (input: string) =>
-    JSON.parse(
-      execFileSync("yq", ["--output-format=json", "."], {
-        input,
-        encoding: "utf8",
-      }),
-    ) as {
+    parse(input) as {
       version: number;
       updates: { "package-ecosystem": string }[];
     };

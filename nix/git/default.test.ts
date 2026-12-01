@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   chmodSync,
@@ -13,6 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
+import { parse } from "yaml";
 
 it("checks native Git hooks before an opt-in LFS upload without installing hooks", () => {
   const source = new URL("../../", import.meta.url);
@@ -453,12 +454,10 @@ it("generates an opt-in pre-push config without enabling fixes or changing other
   };
   type Hook = { id: string; entry: string; stages?: string[] };
   const hooks = (input: string) => {
-    const config = JSON.parse(
-      execFileSync("yq", ["--output-format=json", "."], {
-        input,
-        encoding: "utf8",
-      }),
-    ) as { default_stages: string[]; repos: { hooks: Hook[] }[] };
+    const config = parse(input) as {
+      default_stages: string[];
+      repos: { hooks: Hook[] }[];
+    };
     return (id: string) =>
       config.repos
         .flatMap((repo) => repo.hooks)

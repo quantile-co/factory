@@ -12,19 +12,11 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
+import { parse as parseWorkflow } from "yaml";
 
 const root = resolve(fileURLToPath(new URL("../../../", import.meta.url)));
 function workflow(path: string) {
   return parseWorkflow(readFileSync(path, "utf8"));
-}
-
-function parseWorkflow(source: string) {
-  return JSON.parse(
-    execFileSync("yq", ["--output-format=json", "."], {
-      input: source,
-      encoding: "utf8",
-    }),
-  );
 }
 
 // Run just the rendered task step; neither provisioning nor a real phase can execute.
