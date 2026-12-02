@@ -11,6 +11,8 @@ overrides:
   minimatch@11.0.3: 11.0.7
   # Pi 1.4 pins a release affected by CVE-2026-109869.
   undici@8.10.2: 8.12.2
+  # Patch the transitive release affected by CVE-2026-140009.
+  ws@8.22.0: 8.23.0
 packages:
   - apps/*
   - packages/*
