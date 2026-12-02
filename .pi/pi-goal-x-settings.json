@@ -1,3 +1,5 @@
 {
-  "maxAutonomousRuns": 10
+  "maxAutonomousRuns": 10,
+  "hideUnfocusedBanner": true,
+  "hideUnfocusedPrompt": true
 }
