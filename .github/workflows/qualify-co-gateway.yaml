@@ -12,7 +12,7 @@ jobs:
         shell: bash
         run: |
           python3 - <<'PY'
-          import ipaddress, json, os, pathlib, re, socket, subprocess
+          import ipaddress, json, os, pathlib, re, socket, struct, subprocess
 
           def command(*args):
               try:
@@ -40,10 +40,20 @@ jobs:
               dest = socket.getaddrinfo(host, 80, socket.AF_INET, socket.SOCK_STREAM)[0][4][0]
               assert ipaddress.ip_address(dest) in ipaddress.ip_network("100.64.0.0/10")
               for size in (1216, 1217, 1280):
-                  out = command("ping", "-4", "-I", "tailscale0", "-n", "-M", "do", "-c", "2",
-                                "-i", "0.25", "-W", "2", "-s", str(size - 28), dest)
-                  counts = re.search(r"(\d+) packets transmitted, (\d+) received", out)
-                  print("RESULT", service, size, (counts[2] + "/" + counts[1]) if counts else "unmeasured")
+                  replies = 0
+                  with socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_ICMP) as echo:
+                      echo.setsockopt(socket.SOL_SOCKET, socket.SO_BINDTODEVICE, b"tailscale0\0")
+                      echo.setsockopt(socket.IPPROTO_IP, 10, 2)  # IP_MTU_DISCOVER = IP_PMTUDISC_DO
+                      echo.settimeout(2)
+                      echo.connect((dest, 0))
+                      for seq in (1, 2):
+                          echo.send(struct.pack("!BBHHH", 8, 0, 0, 0, seq) + bytes(size - 28))
+                          try:
+                              reply = echo.recv(2048)
+                              replies += len(reply) == size - 20 and reply[0] == 0 and reply[6:8] == struct.pack("!H", seq)
+                          except TimeoutError:
+                              pass
+                  print("RESULT", service, size, str(replies) + "/2")
               peers = [p for p in status().get("Peer", {}).values() if p.get("Online") and
                         ("tag:" + service) in (p.get("Tags") or [])]
               endpoint = peers[0].get("CurAddr") if len(peers) == 1 else None
