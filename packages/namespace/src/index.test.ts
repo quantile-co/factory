@@ -1,3 +1,4 @@
+import { once } from "node:events";
 import {
   chmodSync,
   existsSync,
@@ -7,7 +8,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { createServer } from "node:net";
+import { connect, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
@@ -126,6 +127,14 @@ it("wraps the task, publishes restored paths, and always removes the key and sto
         await expect(result).rejects.toThrow(
           failure === "task" ? "Task failed" : "exit 17",
         );
+      const probe = connect(f.port, "127.0.0.1");
+      try {
+        await expect(
+          once(probe, "connect", { signal: AbortSignal.timeout(2_000) }),
+        ).rejects.toMatchObject({ code: "ECONNREFUSED" });
+      } finally {
+        probe.destroy();
+      }
       expect(existsSync(directory)).toBe(false);
       if (failure === "task") expect(existsSync(env.TEST_KEY_PATH)).toBe(false);
       else

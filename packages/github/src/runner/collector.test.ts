@@ -80,6 +80,15 @@ test("composes independent service origins without contacting remote services", 
       settings,
       /^QUANTILE_OTLP_ENDPOINT=https:\/\/otel\.test\.ts\.net$/m,
     );
+    assert.deepEqual(
+      settings.split("\n").filter((line) => line.startsWith("LANGFUSE_")),
+      [
+        "LANGFUSE_BASE_URL=http://otel.test.ts.net/langfuse",
+        "LANGFUSE_PUBLIC_KEY=quantile-relay",
+        "LANGFUSE_SECRET_KEY=quantile-relay",
+        "LANGFUSE_TRACING_ENABLED=true",
+      ],
+    );
     assert.equal(network.mock.calls.length, 0);
   } finally {
     vi.unstubAllGlobals();
@@ -157,7 +166,8 @@ test("failed state persistence terminates the untracked child", async () => {
       { code: "EISDIR" },
     );
     assert(child);
-    assert.equal(child.killed, true, "Untracked child must be terminated");
+    if (child.exitCode === null && child.signalCode === null)
+      await once(child, "exit", { signal: AbortSignal.timeout(2_000) });
   } finally {
     if (child && child.exitCode === null && child.signalCode === null) {
       child.ref(); // startCollector unrefs it; keep the test alive for cleanup.

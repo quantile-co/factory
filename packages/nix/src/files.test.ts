@@ -37,7 +37,11 @@ test("seed preserves edits, while copy restores changed regular files", () => {
     "copy.txt": { mode: "copy", source: copy },
   };
   manageFiles(root, entries, "write");
-  execFileSync("git", ["add", "seed.txt", "copy.txt"], { cwd: root });
+  execFileSync("git", ["add", "copy.txt"], { cwd: root });
+  expect(() => manageFiles(root, entries, "check")).toThrow(
+    /not checked in: seed\.txt/,
+  );
+  execFileSync("git", ["add", "seed.txt"], { cwd: root });
   writeFileSync(join(root, "seed.txt"), "user edit\n");
   writeFileSync(join(root, "copy.txt"), "manual edit\n");
   expect(() => manageFiles(root, entries, "check")).toThrow("copy.txt");
@@ -59,20 +63,6 @@ test("check catches indexed copy drift even after direnv refreshes the working t
   manageFiles(root, entries, "write");
   expect(readFileSync(join(root, "config.txt"), "utf8")).toBe("expected\n");
   expect(() => manageFiles(root, entries, "check")).toThrow("config.txt");
-});
-
-test("seed destinations must be committed, but may be customized", () => {
-  const { root, source } = fixture();
-  const template = join(source, "template");
-  writeFileSync(template, "original\n");
-  const entries: Record<string, FileEntry> = {
-    "config.txt": { mode: "seed", source: template },
-  };
-  manageFiles(root, entries, "write");
-  expect(() => manageFiles(root, entries, "check")).toThrow("not checked in");
-  execFileSync("git", ["add", "config.txt"], { cwd: root });
-  writeFileSync(join(root, "config.txt"), "customized\n");
-  manageFiles(root, entries, "check");
 });
 
 test("every copied directory member must be committed", () => {

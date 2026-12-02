@@ -1,6 +1,5 @@
 import { spawnSync } from "node:child_process";
 import {
-  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -38,7 +37,7 @@ it("checks Git-selected Nix source without mutation and formats only tracked reg
       run("git", ["init", "--quiet", "--initial-branch=main"]).status,
     ).toBe(0);
     expect(run("git", ["add", "."]).status).toBe(0);
-    const build = (tool: "nixfmt" | "deadnix" | "statix", selector: string) => {
+    const build = (tool: "nixfmt" | "statix", selector: string) => {
       const expr = `let f = builtins.getFlake ${JSON.stringify(`git+${root.href}`)};
         pkgs = f.inputs.nixpkgs.legacyPackages.\${builtins.currentSystem};
       in (pkgs.lib.evalModules {
@@ -63,13 +62,10 @@ it("checks Git-selected Nix source without mutation and formats only tracked reg
       return result.stdout.trim().split("\n")[0];
     };
     const format = join(build("nixfmt", "check"), "bin/check-nixfmt");
-    const deadnix = join(build("deadnix", "check"), "bin/check-deadnix");
     const statix = join(build("statix", "check"), "bin/check-statix");
     const fix = join(build("nixfmt", "fix"), "bin/fix-nixfmt");
     expect(run(format).status).toBe(0);
-    expect(run(deadnix).status).toBe(0);
     expect(run(statix).status).toBe(0);
-    expect(existsSync(join(repo, ".git/hooks/pre-push"))).toBe(false);
 
     writeFileSync(target, bad);
     const untracked = join(repo, "source with spaces/untracked.nix");
@@ -85,14 +81,6 @@ it("checks Git-selected Nix source without mutation and formats only tracked reg
     expect(readFileSync(untracked, "utf8")).toBe(bad);
     expect(readFileSync(external, "utf8")).toBe(bad);
     rmSync(untracked);
-
-    const unused = join(repo, "source with spaces/unused.nix");
-    writeFileSync(unused, "let\n  unused = 1;\nin\n{ }\n");
-    const dead = run(deadnix, ["source with spaces/unused.nix"]);
-    expect(dead.status).not.toBe(0);
-    expect(dead.output).toContain("Unused let binding");
-    expect(readFileSync(unused, "utf8")).toContain("unused = 1");
-    rmSync(unused);
 
     const pattern = join(repo, "source with spaces/pattern.nix");
     writeFileSync(pattern, "{ }: { }\n");

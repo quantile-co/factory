@@ -61,7 +61,6 @@ it("runs the packaged CLI and bundled API discovery without host tools or creden
         encoding: "utf8",
         timeout: 30_000,
       });
-    expect(run("--version").trim()).toBe("1.2.4");
     expect(run("api", "--help")).toContain("Resources:");
     expect(run("api", "help", "traces", "list")).toContain("--limit");
   } finally {

@@ -3,7 +3,12 @@ import type {
   ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
 
-import { gatewayOrigin, langfusePrefix, langfuseProvider } from "./gateway.ts";
+import {
+  gatewayOrigin,
+  langfusePrefix,
+  langfuseProvider,
+  quantileProvider,
+} from "./gateway.ts";
 
 const codexProvider = "openai-codex";
 const families = ["Sol", "Astra", "Luna"] as const;
@@ -36,11 +41,15 @@ export function resolveLatestParent<
 >(parent: T | undefined, models: T[]) {
   if (parent?.api !== "pi-virtual") return parent;
   const { provider } = parent;
-  if (provider !== codexProvider && provider !== langfuseProvider)
+  if (
+    provider !== codexProvider &&
+    provider !== langfuseProvider &&
+    provider !== quantileProvider
+  )
     return parent;
-  if (provider === langfuseProvider && !gatewayOrigin()) return parent;
+  if (provider === quantileProvider && !gatewayOrigin()) return parent;
   const family = families.find((entry) => aliasId(entry) === parent.id);
-  const prefix = provider === langfuseProvider ? langfusePrefix : "";
+  const prefix = provider === codexProvider ? "" : langfusePrefix;
   return family
     ? (latest(
         models.filter(
@@ -98,7 +107,7 @@ function registerProviderAliases(
       name: `GPT-6 ${family} (latest)`,
       thinkingLevels: ["low", "medium", "high", "xhigh", "max"],
       route(request, ctx) {
-        if (provider === langfuseProvider && !gatewayOrigin())
+        if (provider === quantileProvider && !gatewayOrigin())
           throw new Error(
             "QUANTILE_AI_GATEWAY_ENDPOINT is not set. Configure it or select Codex explicitly with /model.",
           );
@@ -118,6 +127,7 @@ function registerProviderAliases(
 export function registerLatest(api: ExtensionAPI) {
   registerProviderAliases(api, codexProvider);
   registerProviderAliases(api, langfuseProvider, langfusePrefix);
+  registerProviderAliases(api, quantileProvider, langfusePrefix);
 
   // Check Pi's public catalog without mutating the registry or delaying startup.
   let remote: { id: string }[] = [];
@@ -159,11 +169,21 @@ export function registerLatest(api: ExtensionAPI) {
       outdated ? ctx.ui.theme.fg("accent", "New models available.") : undefined,
     );
   }
-  const updateGatewayStatus = (ctx: ExtensionContext, provider?: string) => {
+  const updateGatewayStatus = (
+    ctx: ExtensionContext,
+    provider?: string,
+    failed = false,
+  ) => {
     if (!ctx.hasUI) return;
     ctx.ui.setStatus(
-      "langfuse-ai-gateway",
-      provider === langfuseProvider ? "langfuse-ai-gateway ✓" : undefined,
+      "factory-gateway",
+      failed
+        ? "Gateway: error"
+        : provider === langfuseProvider
+          ? "Gateway: Langfuse"
+          : provider === quantileProvider
+            ? "Gateway: Quantile"
+            : undefined,
     );
   };
   api.on("session_start", (_event, ctx) => {
@@ -177,7 +197,9 @@ export function registerLatest(api: ExtensionAPI) {
       !ctx.hasUI ||
       source === "restore" ||
       !(
-        model.provider === codexProvider || model.provider === langfuseProvider
+        model.provider === codexProvider ||
+        model.provider === langfuseProvider ||
+        model.provider === quantileProvider
       ) ||
       model.api !== "pi-virtual"
     )
@@ -193,6 +215,17 @@ export function registerLatest(api: ExtensionAPI) {
         "info",
       );
     });
+  });
+  api.on("message_end", ({ message }, ctx) => {
+    if (
+      message.role !== "assistant" ||
+      message.provider !== ctx.model?.provider ||
+      (message.provider !== langfuseProvider &&
+        message.provider !== quantileProvider) ||
+      message.stopReason === "aborted"
+    )
+      return;
+    updateGatewayStatus(ctx, message.provider, message.stopReason === "error");
   });
   api.on("before_agent_start", (_event, ctx) => {
     void updateStatus(ctx);

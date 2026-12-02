@@ -77,6 +77,16 @@ export const gatewayFetch: typeof fetch = async (input, init) => {
     const value = req.headers.get(key);
     if (value !== null) headers.set(key, value);
   }
+  const mode = process.env.QUANTILE_AI_GATEWAY_AUTH;
+  if (mode === "user") {
+    const key = process.env.LANGFUSE_GATEWAY_KEY?.trim();
+    if (!key || key === "tailnet")
+      throw new Error("LANGFUSE_GATEWAY_KEY required for user-key forwarding");
+    headers.set("x-quantile-gateway-auth", "user");
+    headers.set("authorization", `Bearer ${key}`);
+  } else if (mode !== undefined && mode !== "shared") {
+    throw new Error("Expected QUANTILE_AI_GATEWAY_AUTH=user or shared");
+  }
   const transport: RequestInit & { dispatcher: Agent } = {
     headers,
     redirect: "error",

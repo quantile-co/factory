@@ -1,9 +1,10 @@
 {
-  "defaultProvider": "langfuse-openai",
+  "defaultProvider": "quantile-openai",
   "defaultModel": "gpt-6-sol-latest",
   "defaultTools": ["+codemode", "+tool_search"],
   "showCacheMissNotices": true,
   "packages": [
+    "npm:@langfuse/pi-observability-plugin@0.1.2",
     {
       "source": "../node_modules/@quantile-co/factory-pi",
       "extensions": ["dist/index.js"],
@@ -27,7 +28,6 @@
       "themes": []
     },
     "npm:pi-web-access@0.42.0",
-    "npm:@langfuse/pi-observability-plugin@0.1.2",
     "npm:@langfuse/tracing@5.14.0",
     "npm:@opentelemetry/api@1.9.0"
   ],

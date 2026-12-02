@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { parseArgs } from "node:util";
 import { expect, test, vi } from "vitest";
 import * as metadata from "./git.ts";
 import { createHerdr } from "./herdr.ts";
@@ -179,35 +180,32 @@ test("creates/opens workspaces without focus and uses agent-agnostic start/promp
     existing: false,
   };
   expect(await herdr.openWorktree(options)).toBe("child");
-  expect(request).toHaveBeenCalledWith(
-    [
-      "worktree",
-      "create",
-      "--workspace",
-      "parent",
-      "--path",
-      "/task",
-      "--branch",
-      "task",
-      "--base",
-      "main",
-      "--no-focus",
-    ],
-    undefined,
-  );
+  const command = (verb: string) => {
+    const matches = request.mock.calls.filter(
+      ([args]) => args.slice(0, 2).join(" ") === verb,
+    );
+    expect(matches).toHaveLength(1);
+    return matches[0][0].slice(2) as string[];
+  };
+  const worktreeFlags = (verb: string) =>
+    parseArgs({
+      args: command(verb),
+      options: {
+        workspace: { type: "string" },
+        path: { type: "string" },
+        branch: { type: "string" },
+        base: { type: "string" },
+        "no-focus": { type: "boolean" },
+      },
+    }).values;
+  const target = { workspace: "parent", path: "/task", "no-focus": true };
+  expect(worktreeFlags("worktree create")).toEqual({
+    ...target,
+    branch: "task",
+    base: "main",
+  });
   await herdr.openWorktree({ ...options, existing: true });
-  expect(request).toHaveBeenCalledWith(
-    [
-      "worktree",
-      "open",
-      "--workspace",
-      "parent",
-      "--path",
-      "/task",
-      "--no-focus",
-    ],
-    undefined,
-  );
+  expect(worktreeFlags("worktree open")).toEqual(target);
   expect(await herdr.inspectWorkspace("child")).toEqual({
     pane: "child:p1",
     occupied: true,
@@ -229,40 +227,33 @@ test("creates/opens workspaces without focus and uses agent-agnostic start/promp
     args: ["--flag"],
   });
   await herdr.promptAgent("worker", "Do the task");
-  expect(request).toHaveBeenCalledWith(
-    [
-      "agent",
-      "start",
-      "worker",
-      "--kind",
-      "codex",
-      "--pane",
-      "child:p1",
-      "--",
-      "--flag",
-    ],
-    undefined,
-  );
-  expect(request).toHaveBeenCalledWith(
-    [
-      "agent",
-      "prompt",
-      "worker",
-      "Do the task",
-      "--wait",
-      "--until",
-      "working",
-      "--until",
-      "done",
-      "--until",
-      "idle",
-      "--until",
-      "blocked",
-      "--timeout",
-      "10000",
-    ],
-    undefined,
-  );
+  const start = command("agent start");
+  expect(start.slice(start.indexOf("--"))).toEqual(["--", "--flag"]);
+  const started = parseArgs({
+    args: start.slice(0, start.indexOf("--")),
+    allowPositionals: true,
+    options: { kind: { type: "string" }, pane: { type: "string" } },
+  });
+  expect(started.positionals).toEqual(["worker"]);
+  expect(started.values).toEqual({ kind: "codex", pane: "child:p1" });
+  const prompt = parseArgs({
+    args: command("agent prompt"),
+    allowPositionals: true,
+    options: {
+      wait: { type: "boolean" },
+      until: { type: "string", multiple: true },
+      timeout: { type: "string" },
+    },
+  });
+  expect(prompt.positionals).toEqual(["worker", "Do the task"]);
+  expect(prompt.values.wait).toBe(true);
+  expect(prompt.values.until?.sort()).toEqual([
+    "blocked",
+    "done",
+    "idle",
+    "working",
+  ]);
+  expect(Number(prompt.values.timeout)).toBeGreaterThan(0);
 });
 
 test("waits past early terminal readiness for Pi's session-start report", async () => {

@@ -110,8 +110,15 @@ run "overlapping_roles" {
 `,
     );
     mkdirSync(join(work, "providers"));
+    // Standalone consumer: only the providers needed for the GCP fixture can be installed.
+    const cliConfig = join(work, "tofurc");
+    writeFileSync(
+      cliConfig,
+      'provider_installation {\n  direct {\n    include = ["hashicorp/google", "hashicorp/random"]\n  }\n}\n',
+    );
     const env: NodeJS.ProcessEnv = {
       ...process.env,
+      TF_CLI_CONFIG_FILE: cliConfig,
       TF_DATA_DIR: join(work, "data"),
       TF_PLUGIN_CACHE_DIR: join(work, "providers"),
     };
@@ -133,18 +140,11 @@ run "overlapping_roles" {
       timeout: 120_000,
       stdio: "pipe",
     });
-    const providers = execFileSync("tofu", [`-chdir=${work}`, "providers"], {
-      env,
-      encoding: "utf8",
-      timeout: 120_000,
-    });
     execFileSync("tofu", [`-chdir=${work}`, "test", "-no-color"], {
       env,
       timeout: 120_000,
       stdio: "pipe",
     });
-    expect(providers).not.toContain("integrations/github");
-    expect(providers.toLowerCase()).not.toContain("mastercard/restapi");
   } finally {
     rmSync(work, { recursive: true, force: true });
   }

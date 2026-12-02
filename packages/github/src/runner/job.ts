@@ -54,6 +54,14 @@ export async function startRunnerJob(
   await startJobCollector(env, directory, collector, start);
   await appendFile(
     envFile,
-    `QUANTILE_OTLP_ENDPOINT=https://${collector}\nLANGFUSE_TRACING_ENABLED=true\n`,
+    [
+      `QUANTILE_OTLP_ENDPOINT=https://${collector}`,
+      `LANGFUSE_BASE_URL=http://${collector}/langfuse`,
+      // The stock plugin requires both fields. Only the relay has project keys.
+      "LANGFUSE_PUBLIC_KEY=quantile-relay",
+      "LANGFUSE_SECRET_KEY=quantile-relay",
+      "LANGFUSE_TRACING_ENABLED=true",
+      "",
+    ].join("\n"),
   );
 }

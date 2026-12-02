@@ -3,6 +3,7 @@ import type {
   ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { registerGateway } from "./gateway.ts";
 import { registerLatest, resolveLatestParent } from "./latest.ts";
 
 type Alias = Parameters<ExtensionAPI["registerVirtualModel"]>[0];
@@ -62,22 +63,26 @@ afterEach(() => vi.unstubAllEnvs());
 it("registers only provider-specific aliases, even without the Gateway endpoint", () => {
   vi.stubEnv("QUANTILE_AI_GATEWAY_ENDPOINT", undefined);
   const registerVirtualModel = vi.fn<ExtensionAPI["registerVirtualModel"]>();
-  registerLatest({
+  const registerProvider = vi.fn();
+  const api = {
+    registerProvider,
     registerVirtualModel,
     on: vi.fn(),
-  } as unknown as ExtensionAPI);
-  expect(
-    registerVirtualModel.mock.calls.map(([alias]) => [
-      alias.provider,
-      alias.id,
-    ]),
-  ).toEqual(
-    [codex, langfuse].flatMap((provider) =>
-      ["sol", "astra", "luna"].map((family) => [
-        provider,
-        `gpt-6-${family}-latest`,
-      ]),
-    ),
+  } as unknown as ExtensionAPI;
+  registerGateway(api);
+  registerLatest(api);
+  expect(registerProvider.mock.calls.map(([name]) => name)).toEqual([langfuse]);
+  const aliases = registerVirtualModel.mock.calls.map(
+    ([alias]) => `${alias.provider}/${alias.id}`,
+  );
+  expect(aliases.sort()).toEqual(
+    [codex, langfuse, "quantile-openai"]
+      .flatMap((provider) =>
+        ["sol", "astra", "luna"].map(
+          (family) => `${provider}/gpt-6-${family}-latest`,
+        ),
+      )
+      .sort(),
   );
 });
 
@@ -102,18 +107,25 @@ it("shows the gateway selection separately from trace status", () => {
   }
 
   emit("session_start", {});
+  for (const stopReason of ["error", "stop"]) {
+    emit("message_end", {
+      message: { role: "assistant", provider: langfuse, stopReason },
+    });
+  }
   emit("model_select", {
     source: "set",
     model: model(codex, "gpt-6-sol-latest"),
   });
   emit("model_select", {
     source: "restore",
-    model: model(langfuse, "openai:gpt-6.2-sol"),
+    model: model("quantile-openai", "openai:gpt-6.2-sol"),
   });
   expect(setStatus.mock.calls).toEqual([
-    ["langfuse-ai-gateway", "langfuse-ai-gateway ✓"],
-    ["langfuse-ai-gateway", undefined],
-    ["langfuse-ai-gateway", "langfuse-ai-gateway ✓"],
+    ["factory-gateway", "Gateway: Langfuse"],
+    ["factory-gateway", "Gateway: error"],
+    ["factory-gateway", "Gateway: Langfuse"],
+    ["factory-gateway", undefined],
+    ["factory-gateway", "Gateway: Quantile"],
   ]);
 });
 
@@ -134,7 +146,7 @@ it("fails with an actionable error when the Gateway endpoint is missing", () => 
   vi.stubEnv("QUANTILE_AI_GATEWAY_ENDPOINT", undefined);
   const codexSol = model(codex, "gpt-6.2-sol");
   const route = setup([codexSol]);
-  expect(() => route(langfuse)()).toThrow(
+  expect(() => route("quantile-openai")()).toThrow(
     "QUANTILE_AI_GATEWAY_ENDPOINT is not set",
   );
   expect(route(codex)()).toMatchObject({ model: codexSol });

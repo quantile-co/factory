@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 
-it("checks Go formatting without mutation and fixes selected tracked files", () => {
+it("gofumpt simplifies grouped declarations only in selected tracked files", () => {
   const root = new URL("../../", import.meta.url);
   const expr = `let f = builtins.getFlake ${JSON.stringify(`git+${root.href}`)};
     pkgs = f.inputs.nixpkgs.legacyPackages.\${builtins.currentSystem};
@@ -31,19 +31,20 @@ it("checks Go formatting without mutation and fixes selected tracked files", () 
   if (built.error) throw built.error;
   expect(built.status, built.stderr).toBe(0);
   const outputs = built.stdout.trim().split("\n");
-  const formatterPath = outputs.find((path) =>
-    existsSync(join(path, "bin/gofumpt")),
-  );
-  const checkPath = outputs.find((path) =>
-    existsSync(join(path, "bin/check-gofumpt")),
-  );
-  const fixPath = outputs.find((path) =>
-    existsSync(join(path, "bin/fix-gofumpt")),
-  );
-  if (!formatterPath || !checkPath || !fixPath) throw new Error(built.stdout);
+  const binary = (name: string) => {
+    const path = outputs
+      .map((output) => join(output, "bin", name))
+      .find((path) => existsSync(path));
+    if (!path) throw new Error(`Missing ${name} in ${built.stdout}`);
+    return path;
+  };
+  const check = binary("check-gofumpt");
+  const fix = binary("fix-gofumpt");
+  const formatter = binary("gofumpt");
   const temp = mkdtempSync(join(tmpdir(), "factory-gofumpt-"));
   const work = join(temp, "repo");
-  const bad = "package fixture\nfunc Answer()int{return 42}\n";
+  const bad = "package fixture\n\nvar (\n\tanswer = 42\n)\n";
+  const expected = "package fixture\n\nvar answer = 42\n";
   try {
     mkdirSync(work);
     const run = (command: string, args: string[] = [], env = {}) => {
@@ -71,22 +72,22 @@ it("checks Go formatting without mutation and fixes selected tracked files", () 
       run("git", ["add", "tracked.go", "code.gen.go", "linked.go"]).status,
     ).toBe(0);
     writeFileSync(untracked, bad);
-    const check = `${checkPath}/bin/check-gofumpt`;
-    const fix = `${fixPath}/bin/fix-gofumpt`;
-    expect(run(check).output).toContain("Go formatting differs");
+    const dirty = run(check, ["tracked.go"]);
+    expect(dirty.status).not.toBe(0);
+    expect(dirty.output).toContain("tracked.go");
     expect(readFileSync(tracked, "utf8")).toBe(bad);
     expect(run(fix).status).toBe(0);
-    expect(readFileSync(tracked, "utf8")).toContain(
-      "func Answer() int { return 42 }",
-    );
+    expect(readFileSync(tracked, "utf8")).toBe(expected);
     expect(readFileSync(untracked, "utf8")).toBe(bad);
     expect(readFileSync(generated, "utf8")).toBe(bad);
     expect(readFileSync(external, "utf8")).toBe(bad);
-    expect(run(check).output).toContain("untracked.go");
+    const remaining = run(check);
+    expect(remaining.status).not.toBe(0);
+    expect(remaining.output).toContain("untracked.go");
     expect(run(check, ["tracked.go"]).status).toBe(0);
     expect(run(check, [], { GOFUMPT_EXTRA: "invalid" }).status).toBe(2);
     expect(run(check, ["missing/**/*.go"]).status).not.toBe(0);
-    const direct = run(`${formatterPath}/bin/gofumpt`, ["-l", tracked]);
+    const direct = run(formatter, ["-l", tracked]);
     expect(direct.status).toBe(0);
     expect(direct.output).toBe("");
   } finally {
