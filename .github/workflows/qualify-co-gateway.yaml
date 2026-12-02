@@ -8,6 +8,62 @@ jobs:
     runs-on: namespace-profile-factory-4x8;tailscale.spec=quantile
     timeout-minutes: 3
     steps:
+      - name: Compare enrolled private service packet sizes
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import ipaddress, json, os, pathlib, re, socket, subprocess
+
+          def command(*args):
+              try:
+                  return subprocess.run(args, capture_output=True, text=True, timeout=8,
+                                        env={**os.environ, "LC_ALL": "C"}).stdout
+              except (OSError, subprocess.TimeoutExpired):
+                  return ""
+
+          def status():
+              raw = command("tailscale", "status", "--json") or command(
+                  "curl", "-qfsS", "--proxy", "", "--max-time", "3", "--unix-socket",
+                  "/var/run/tailscale/tailscaled.sock", "http://local-tailscaled.sock/localapi/v0/status")
+              return json.loads(raw) if raw.startswith("{") else {}
+
+          j = status()
+          ver = re.match(r"\d+\.\d+\.\d+", j.get("Version", ""))
+          print("RESULT daemon", ver.group() if ver else "unknown")
+          print("RESULT tunnel_mtu", int(pathlib.Path("/sys/class/net/tailscale0/mtu").read_text()))
+          suffixes = [word.rstrip(".") for line in pathlib.Path("/etc/resolv.conf").read_text().splitlines()
+                      if line.startswith("search ") for word in line.split()[1:]
+                      if re.fullmatch(r"[a-z0-9-]+\.ts\.net\.?", word)]
+          assert len(set(suffixes)) == 1, "Expected enrolled resolver"
+          for service in ("ai-gateway", "otel"):
+              host = service + "." + suffixes[0] + "."
+              dest = socket.getaddrinfo(host, 80, socket.AF_INET, socket.SOCK_STREAM)[0][4][0]
+              assert ipaddress.ip_address(dest) in ipaddress.ip_network("100.64.0.0/10")
+              for size in (1216, 1217, 1280):
+                  out = command("ping", "-4", "-I", "tailscale0", "-n", "-M", "do", "-c", "2",
+                                "-i", "0.25", "-W", "2", "-s", str(size - 28), dest)
+                  counts = re.search(r"(\d+) packets transmitted, (\d+) received", out)
+                  print("RESULT", service, size, (counts[2] + "/" + counts[1]) if counts else "unmeasured")
+              peers = [p for p in status().get("Peer", {}).values() if p.get("Online") and
+                        ("tag:" + service) in (p.get("Tags") or [])]
+              endpoint = peers[0].get("CurAddr") if len(peers) == 1 else None
+              mode, mtu = "unknown", "unknown"
+              if endpoint:
+                  addr, port = endpoint.rsplit(":", 1)
+                  ip = ipaddress.ip_address(addr.strip("[]"))
+                  mode = "direct-ipv" + str(ip.version)
+                  with socket.socket(socket.AF_INET if ip.version == 4 else socket.AF_INET6,
+                                      socket.SOCK_DGRAM) as udp:
+                      udp.connect((str(ip), int(port)))
+                      mtu = udp.getsockopt(socket.IPPROTO_IP, 14) if ip.version == 4 else udp.getsockopt(socket.IPPROTO_IPV6, 24)
+              elif len(peers) == 1:
+                  reply = command("tailscale", "ping", "--c=1", "--timeout=2s", peers[0]["TailscaleIPs"][0])
+                  if "via DERP" in reply:
+                      mode = "DERP"
+                  elif "peer-relay" in reply:
+                      mode = "peer-relay"
+              print("RESULT", service, "peer_path", mode, "outer_route_mtu", mtu)
+          PY
       - name: Use the enrolled Gateway and require incremental completion
         shell: bash
         run: |
