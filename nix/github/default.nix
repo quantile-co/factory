@@ -30,7 +30,7 @@ let
   };
   runnerCollector = pkgs.buildGoModule {
     pname = "runner-collector";
-    version = "0.155.0";
+    version = "0.165.0";
     src = lib.fileset.toSource {
       root = ../..;
       fileset = lib.fileset.unions [
@@ -41,7 +41,7 @@ let
     modRoot = "apps/runner-collector";
     subPackages = [ "." ];
     proxyVendor = true;
-    vendorHash = "sha256-UoUGKg2pP8xRpyfME4MXrt4SvdufzlFL4n+0GvVSkcM=";
+    vendorHash = "sha256-uviD8TNY78c0dRaJOORT62F/YPKe0uc5dWH5cCQxHrU=";
     env.CGO_ENABLED = "0";
     ldflags = [
       "-s"
