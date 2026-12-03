@@ -23,6 +23,18 @@ type HerdrWorktree = {
   is_bare: boolean;
   branch?: string | null;
 };
+type Workspace = {
+  workspace_id: string;
+  focused: boolean;
+  pane_count: number;
+  worktree?: {
+    checkout_path: string;
+    repo_key: string;
+    is_linked_worktree: boolean;
+  };
+};
+type WorkspaceList = { workspaces: Pick<Workspace, "workspace_id">[] };
+type AgentList = { agents: { workspace_id: string; pane_id: string }[] };
 type KnownWorktree = { workspaceId?: string; branch?: string | null };
 type WorktreeList = {
   source: {
@@ -39,14 +51,15 @@ type Repository = {
   knownWorktrees: Map<string, KnownWorktree>; // Preserve workspace IDs after Git stops listing a checkout.
 };
 
-// biome-ignore lint/suspicious/noExplicitAny: Herdr's JSON response varies by command.
+// oxlint-disable-next-line typescript/no-explicit-any -- Herdr's JSON response varies by command.
 async function request(args: string[], signal?: AbortSignal): Promise<any> {
   const { stdout } = await execFileAsync("herdr", args, {
     signal,
     timeout: 30000,
     maxBuffer: 8 * 1024 * 1024,
   });
-  const response = JSON.parse(stdout);
+  const response: { error?: { message?: string }; result: unknown } =
+    JSON.parse(stdout);
   if (response.error)
     throw new Error(response.error.message ?? "Herdr request failed");
   return response.result;
@@ -54,16 +67,15 @@ async function request(args: string[], signal?: AbortSignal): Promise<any> {
 
 function herdrErrorCode(error: unknown): string | undefined {
   try {
-    return JSON.parse((error as { stderr: string }).stderr).error?.code;
+    const code: unknown = JSON.parse((error as { stderr: string }).stderr).error
+      ?.code;
+    return typeof code === "string" ? code : undefined;
   } catch {
     return undefined;
   }
 }
 
-export function createHerdr({
-  git: { metadataDir, metadataStamp },
-  request: herdr = request,
-}: Dependencies) {
+export function createHerdr({ git, request: herdr = request }: Dependencies) {
   const repositories = new Map<string, Repository>();
   let workspaceIds = new Set<string>();
   // Callers may run operations concurrently; serialize sidebar inventory updates.
@@ -76,11 +88,9 @@ export function createHerdr({
   }
 
   async function refreshInventory(force = false): Promise<void> {
-    const list = await herdr(["workspace", "list"]);
+    const list: WorkspaceList = await herdr(["workspace", "list"]);
     const current = new Set<string>(
-      list.workspaces.map(
-        (workspace: { workspace_id: string }) => workspace.workspace_id,
-      ),
+      list.workspaces.map((workspace) => workspace.workspace_id),
     );
     if (
       !force &&
@@ -119,11 +129,11 @@ export function createHerdr({
         continue;
       if (repositories.has(source.repo_key)) continue;
       try {
-        const dir = await metadataDir(source.source_checkout_path);
+        const dir = await git.metadataDir(source.source_checkout_path);
         repositories.set(source.repo_key, {
           primaryWorkspace: source.source_workspace_id,
           metadataDir: dir,
-          stamp: metadataStamp(dir),
+          stamp: git.metadataStamp(dir),
           // Don't unexpectedly reopen previously parked worktrees on Pi startup.
           knownWorktrees: new Map(
             list.worktrees
@@ -150,15 +160,14 @@ export function createHerdr({
     primaryWorkspace: string,
   ): Promise<"closed" | "unsafe" | "absent"> {
     if (workspaceId === primaryWorkspace) return "absent";
-    const { workspaces } = await herdr(["workspace", "list"]);
-    if (
-      !workspaces.some(
-        (workspace: { workspace_id: string }) =>
-          workspace.workspace_id === workspaceId,
-      )
-    )
+    const { workspaces }: WorkspaceList = await herdr(["workspace", "list"]);
+    if (!workspaces.some((workspace) => workspace.workspace_id === workspaceId))
       return "absent";
-    const { workspace } = await herdr(["workspace", "get", workspaceId]);
+    const { workspace }: { workspace: Workspace } = await herdr([
+      "workspace",
+      "get",
+      workspaceId,
+    ]);
     if (
       workspace.worktree?.checkout_path !== path ||
       !workspace.worktree.is_linked_worktree
@@ -171,12 +180,8 @@ export function createHerdr({
       );
       return "unsafe";
     }
-    const { agents } = await herdr(["agent", "list"]);
-    if (
-      agents.some(
-        (agent: { workspace_id: string }) => agent.workspace_id === workspaceId,
-      )
-    ) {
+    const { agents }: AgentList = await herdr(["agent", "list"]);
+    if (agents.some((agent) => agent.workspace_id === workspaceId)) {
       report(
         ctx,
         `Worktree ${path} is no longer in Git, but its Herdr workspace has a running agent; close it manually.`,
@@ -191,7 +196,7 @@ export function createHerdr({
   async function openNewWorktrees(ctx: Context): Promise<void> {
     for (const repo of repositories.values()) {
       try {
-        const stamp = metadataStamp(repo.metadataDir);
+        const stamp = git.metadataStamp(repo.metadataDir);
         if (stamp === repo.stamp) continue; // No Git worktree add/remove in this repository.
 
         const list = (await herdr([
@@ -232,7 +237,8 @@ export function createHerdr({
             if (
               !latest.worktrees.some(
                 (entry) =>
-                  entry.path === worktree.path && entry.open_workspace_id,
+                  entry.path === worktree.path &&
+                  (entry.open_workspace_id ?? "") !== "",
               )
             )
               throw error;
@@ -249,17 +255,20 @@ export function createHerdr({
         );
         for (const [path, previous] of repo.knownWorktrees) {
           if (paths.has(path)) continue;
-          if (previous.branch && addedBranches.has(previous.branch)) continue; // Likely a move, not a removal.
-          const current = await herdr(["workspace", "list"]);
+          if (
+            previous.branch != null &&
+            previous.branch !== "" &&
+            addedBranches.has(previous.branch)
+          )
+            continue; // Likely a move, not a removal.
+          const current: WorkspaceList = await herdr(["workspace", "list"]);
           let spaceId = previous.workspaceId;
           // A checkout may have been opened from outside Pi after we indexed it.
           // Only search the sidebar on removal, never on ordinary Bash calls.
-          if (!spaceId) {
-            for (const item of current.workspaces as {
-              workspace_id: string;
-            }[]) {
+          if (spaceId === undefined || spaceId === "") {
+            for (const item of current.workspaces) {
               if (item.workspace_id === repo.primaryWorkspace) continue;
-              const details = await herdr([
+              const details: { workspace: Workspace } = await herdr([
                 "workspace",
                 "get",
                 item.workspace_id,
@@ -274,10 +283,10 @@ export function createHerdr({
             }
           }
           if (
-            spaceId &&
+            spaceId !== undefined &&
+            spaceId !== "" &&
             current.workspaces.some(
-              (workspace: { workspace_id: string }) =>
-                workspace.workspace_id === spaceId,
+              (workspace) => workspace.workspace_id === spaceId,
             )
           ) {
             await closeStaleWorkspace(
@@ -306,7 +315,7 @@ export function createHerdr({
               },
             ]),
         );
-        repo.stamp = metadataStamp(repo.metadataDir);
+        repo.stamp = git.metadataStamp(repo.metadataDir);
       } catch (error) {
         // One missing or untrusted repository must not prevent opening worktrees in other repos.
         report(ctx, error);
@@ -322,21 +331,21 @@ export function createHerdr({
     failed: number;
   }> {
     const counts = { repos: 0, opened: 0, closed: 0, skipped: 0, failed: 0 };
-    const { workspaces } = await herdr(["workspace", "list"]);
+    const { workspaces }: WorkspaceList = await herdr(["workspace", "list"]);
     const ids = new Set<string>(
-      workspaces.map(
-        (workspace: { workspace_id: string }) => workspace.workspace_id,
-      ),
+      workspaces.map((workspace) => workspace.workspace_id),
     );
     const linked: Array<{ id: string; repoKey: string; path: string }> = [];
     const sources = new Map<string, WorktreeList>();
 
-    for (const { workspace_id: id } of workspaces as {
-      workspace_id: string;
-    }[]) {
+    for (const { workspace_id: id } of workspaces) {
       try {
-        const { workspace } = await herdr(["workspace", "get", id]);
-        if (workspace.worktree?.is_linked_worktree) {
+        const { workspace }: { workspace: Workspace } = await herdr([
+          "workspace",
+          "get",
+          id,
+        ]);
+        if (workspace.worktree?.is_linked_worktree === true) {
           linked.push({
             id,
             repoKey: workspace.worktree.repo_key,
@@ -360,7 +369,7 @@ export function createHerdr({
           // A checkout can have vanished while its linked sidebar workspace remains.
           // Its primary workspace supplies the repository's Git worktree list.
           if (
-            !workspace.worktree?.is_linked_worktree &&
+            workspace.worktree?.is_linked_worktree !== true &&
             herdrErrorCode(error) !== "not_git_worktree"
           ) {
             counts.failed++;
@@ -391,7 +400,7 @@ export function createHerdr({
         );
         const validPaths = new Set(valid.map((worktree) => worktree.path));
         for (const worktree of valid) {
-          if (worktree.open_workspace_id) continue;
+          if ((worktree.open_workspace_id ?? "") !== "") continue;
           try {
             await herdr([
               "worktree",
@@ -414,7 +423,8 @@ export function createHerdr({
             if (
               latest.worktrees.some(
                 (entry) =>
-                  entry.path === worktree.path && entry.open_workspace_id,
+                  entry.path === worktree.path &&
+                  (entry.open_workspace_id ?? "") !== "",
               )
             )
               continue;
@@ -496,7 +506,7 @@ export function createHerdr({
       },
       signal?: AbortSignal,
     ): Promise<string> {
-      const inventory = await herdr(
+      const inventory: WorktreeList = await herdr(
         ["worktree", "list", "--cwd", options.primary],
         signal,
       );
@@ -505,31 +515,30 @@ export function createHerdr({
         throw new Error(
           "Open the repository's primary checkout as a Herdr workspace first.",
         );
-      const opened = await herdr(
-        [
-          "worktree",
-          options.existing ? "open" : "create",
-          "--workspace",
-          primaryWorkspace,
-          "--path",
-          options.path,
-          ...(options.existing
-            ? []
-            : ["--branch", options.branch, "--base", options.base]),
-          "--no-focus",
-        ],
-        signal,
-      );
+      const opened: { workspace: Pick<Workspace, "workspace_id"> } =
+        await herdr(
+          [
+            "worktree",
+            options.existing ? "open" : "create",
+            "--workspace",
+            primaryWorkspace,
+            "--path",
+            options.path,
+            ...(options.existing
+              ? []
+              : ["--branch", options.branch, "--base", options.base]),
+            "--no-focus",
+          ],
+          signal,
+        );
       return opened.workspace.workspace_id;
     },
     async inspectWorkspace(
       workspace: string,
       signal?: AbortSignal,
     ): Promise<{ pane: string; occupied: boolean }> {
-      const { agents } = await herdr(["agent", "list"], signal);
-      const occupied = agents.find(
-        (agent: { workspace_id: string }) => agent.workspace_id === workspace,
-      );
+      const { agents }: AgentList = await herdr(["agent", "list"], signal);
+      const occupied = agents.find((agent) => agent.workspace_id === workspace);
       if (occupied) return { pane: occupied.pane_id, occupied: true };
       const { panes } = await herdr(
         ["pane", "list", "--workspace", workspace],
@@ -582,7 +591,9 @@ export function createHerdr({
         // Pi advertises terminal readiness before enabling normal submission.
         // Its bundled Herdr integration reports the session from session_start,
         // after the editor's startup-only submission handler has been replaced.
-        const session = agent.agent_session;
+        const session:
+          | { source?: string; agent?: string; kind?: string; value?: unknown }
+          | undefined = agent.agent_session;
         if (
           ["idle", "done"].includes(agent.agent_status) &&
           session?.source === "herdr:pi" &&

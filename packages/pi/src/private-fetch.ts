@@ -47,7 +47,7 @@ const dispatcher = new Agent({
 
 export function gatewayOrigin() {
   const origin = process.env.QUANTILE_AI_GATEWAY_ENDPOINT;
-  if (!origin) return undefined;
+  if (origin === undefined || origin === "") return undefined;
   if (
     !/^http:\/\/ai-gateway\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.ts\.net$/.test(
       origin,
@@ -61,7 +61,7 @@ export const gatewayFetch: typeof fetch = async (input, init) => {
   const req = new Request(input, init);
   const origin = gatewayOrigin();
   if (
-    !origin ||
+    origin === undefined ||
     req.url !== origin + "/openai/v1/responses" ||
     req.method !== "POST"
   )
@@ -80,7 +80,7 @@ export const gatewayFetch: typeof fetch = async (input, init) => {
   const mode = process.env.QUANTILE_AI_GATEWAY_AUTH;
   if (mode === "user") {
     const key = process.env.LANGFUSE_GATEWAY_KEY?.trim();
-    if (!key || key === "tailnet")
+    if (key === undefined || key === "" || key === "tailnet")
       throw new Error("LANGFUSE_GATEWAY_KEY required for user-key forwarding");
     headers.set("x-quantile-gateway-auth", "user");
     headers.set("authorization", `Bearer ${key}`);

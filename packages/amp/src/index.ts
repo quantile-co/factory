@@ -85,8 +85,8 @@ export type Peer = {
 };
 
 export function orbPeers(status: { Peer?: Record<string, Peer> }): Peer[] {
-  return Object.values(status.Peer || {}).filter((peer) =>
-    peer.Tags?.includes("tag:amp-orb"),
+  return Object.values(status.Peer || {}).filter(
+    (peer) => peer.Tags?.includes("tag:amp-orb") === true,
   );
 }
 
@@ -135,7 +135,7 @@ export function pinHostKeys(
       throw new Error("Unable to check existing SSH host trust.");
     const existing = result.stdout
       .split("\n")
-      .filter((line) => line && !line.startsWith("#"));
+      .filter((line) => line !== "" && !line.startsWith("#"));
     if (existing.length) {
       if (
         existing.some((line) => {
@@ -167,14 +167,16 @@ export function connect(orb: Orb, user = "user"): void {
   const peers = orbPeers(
     JSON.parse(output("tailscale", ["status", "--json"])),
   ).filter((peer) => peer.HostName === hostname);
-  if (peers.length !== 1 || !peers[0].Online)
+  if (peers.length !== 1 || peers[0].Online !== true)
     throw new Error(
       `No unique online ${hostname}. Open the Amp thread to wake it and verify its resume hook; SSH cannot wake an orb.`,
     );
+  const dnsName = peers[0].DNSName?.replace(/\.$/, "") ?? "";
   const host =
-    peers[0].DNSName?.replace(/\.$/, "") ||
-    peers[0].TailscaleIPs?.find((ip) => /^100\./.test(ip));
-  if (!host || !/^[a-z0-9][a-z0-9.-]*$/i.test(host))
+    dnsName !== ""
+      ? dnsName
+      : (peers[0].TailscaleIPs?.find((ip) => ip.startsWith("100.")) ?? "");
+  if (host === "" || !/^[a-z0-9][a-z0-9.-]*$/i.test(host))
     throw new Error("Orb has no usable DNS name or IPv4 address.");
   const target = `${user}@${host}`;
   pinHostKeys(host, peers[0].sshHostKeys ?? []);
@@ -244,7 +246,7 @@ exec "$QUANTILE_OTELCOL_BINARY" --config="$QUANTILE_OTELCOL_CONFIG" "\${extra[@]
 
 // Caller installs pinned tools explicitly (e.g. its Nix shell/profile). Setup
 // writes only dormant service definitions; it never authenticates or starts them.
-export const setupScript: string = `set +x
+export const setupScript = `set +x
 unset QUANTILE_OTLP_ENDPOINT QUANTILE_OTELCOL_DOCKER_STATS
 [ "\${AMP_ORB:-}" = 1 ] || { echo 'Setup is only for an Amp orb.' >&2; exit 1; }
 [ ! -e "$HOME/.local/state/factory-amp" ] || { echo 'Refusing to snapshot an already activated Factory orb.' >&2; exit 1; }
@@ -351,7 +353,7 @@ fi
 sudo systemctl daemon-reload
 `;
 
-export const resumeGuardScript: string = `set +x
+export const resumeGuardScript = `set +x
 [ "\${AMP_ORB:-}" = 1 ] || { echo 'Resume is only for an Amp orb.' >&2; exit 1; }
 : "\${TAILSCALE_CLIENT_ID:?Set the workspace enrollment client ID}"
 : "\${TAILSCALE_AUDIENCE:?Set the workspace enrollment audience}"
@@ -410,7 +412,7 @@ export function resumeCollector(): void {
       timeout: 35_000,
       stdio: [input === undefined ? "ignore" : "pipe", "ignore", "ignore"],
     });
-  const disabled = !process.env.QUANTILE_OTLP_ENDPOINT;
+  const disabled = (process.env.QUANTILE_OTLP_ENDPOINT ?? "") === "";
   if (disabled) {
     try {
       run(["systemctl", "is-active", "--quiet", "factory-amp-otel.service"]);
@@ -433,7 +435,7 @@ export function resumeCollector(): void {
     mkdirSync(cursorDirectory, { recursive: true, mode: 0o700 });
     const values = {
       AMP_ORB: process.env.AMP_ORB,
-      ...(process.env.OTEL_RESOURCE_ATTRIBUTES
+      ...((process.env.OTEL_RESOURCE_ATTRIBUTES ?? "") !== ""
         ? { OTEL_RESOURCE_ATTRIBUTES: process.env.OTEL_RESOURCE_ATTRIBUTES }
         : {}),
       QUANTILE_OTELCOL_LOG_DIRECTORY: logDirectory,
@@ -470,7 +472,11 @@ export async function resume(
   if (process.env.AMP_ORB !== "1")
     throw new Error("Resume is only for an Amp orb.");
   const audience = process.env.TAILSCALE_AUDIENCE;
-  if (!audience || !process.env.TAILSCALE_CLIENT_ID)
+  if (
+    audience === undefined ||
+    audience === "" ||
+    (process.env.TAILSCALE_CLIENT_ID ?? "") === ""
+  )
     throw new Error(
       "Set the approved workspace TAILSCALE_CLIENT_ID and TAILSCALE_AUDIENCE first.",
     );

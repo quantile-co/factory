@@ -145,7 +145,7 @@ export async function fetchPlan(
         "fields=bucket,name,generation,size,timeCreated",
         "No saved object at the verified key",
       )
-    ).json();
+    ).json() as Promise<Record<string, string>>;
   const object = await metadata();
   const created = Date.parse(object.timeCreated);
   // Actions step timestamps have second precision, GCS creation has fractions.

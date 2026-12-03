@@ -645,7 +645,8 @@ it.each(["legacy", "wrong-thread"])(
         const tool = process.env.PATH?.split(":")
           .map((dir) => join(dir, name))
           .find(existsSync);
-        if (!tool) throw new Error(`Missing fixture executable: ${name}`);
+        if (tool === undefined || tool === "")
+          throw new Error(`Missing fixture executable: ${name}`);
         symlinkSync(tool, join(bin, name));
       }
       const claims = Buffer.from(

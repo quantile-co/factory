@@ -94,7 +94,7 @@ export async function repository(
       prunable: fields.some((field) => field.startsWith("prunable")),
     };
   });
-  if (!checkouts[0])
+  if (checkouts.length === 0)
     throw new Error("Git did not identify a primary checkout.");
   return { primary: checkouts[0].path, common, checkouts };
 }
@@ -105,7 +105,8 @@ export function disposableOrb(repo: Repository): boolean {
   const root = process.env.FACTORY_AMP_REPOSITORY;
   return (
     process.env.AMP_ORB === "1" &&
-    !!root &&
+    root !== undefined &&
+    root !== "" &&
     isAbsolute(root) &&
     canonical(root) === repo.primary
   );
@@ -136,7 +137,7 @@ export async function destination(
   branch: string,
 ): Promise<string> {
   let configured = process.env.PI_HERDR_WORKTREE_ROOT;
-  if (!configured) {
+  if (configured === undefined || configured === "") {
     // --default makes an unset key a successful read, not an ignored Git failure.
     configured = (
       await git(
@@ -222,7 +223,7 @@ function word(node: Node): string | undefined {
     node.Type === "Lit" ||
     (node.Type === "SglQuoted" && node.Dollar !== true)
   ) {
-    return node.Value?.includes("\\") ? undefined : node.Value;
+    return node.Value?.includes("\\") === true ? undefined : node.Value;
   }
   if (!node.Parts) return undefined;
   const parts = node.Parts.map(word);
@@ -286,11 +287,11 @@ export async function guardCommand(
     assigned: boolean,
   ): Promise<void> {
     const name = args.shift();
-    if (!name || assigned) return;
+    if (name === undefined || name === "" || assigned) return;
     const executable = basename(name);
     if (executable !== "git" && executable !== "gh") return;
     if (executable === "git") {
-      while (args[0]?.startsWith("-")) {
+      while (args[0]?.startsWith("-") === true) {
         const option = args.shift();
         if (option === "-C") {
           const dir = args.shift();
@@ -315,7 +316,7 @@ export async function guardCommand(
       while (
         args[0] === "-R" ||
         args[0] === "--repo" ||
-        args[0]?.startsWith("--repo=")
+        args[0]?.startsWith("--repo=") === true
       ) {
         args.splice(0, args[0]?.startsWith("--repo=") ? 1 : 2);
       }

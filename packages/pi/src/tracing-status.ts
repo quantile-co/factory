@@ -25,16 +25,16 @@ function tracingSelection():
   }
   const field = (key: string) => {
     const value = file[key];
-    return typeof value === "string" ? value.trim() : undefined;
+    return typeof value === "string" ? value.trim() : "";
   };
   if (
-    !(process.env.LANGFUSE_PUBLIC_KEY?.trim() || field("publicKey")) ||
-    !(process.env.LANGFUSE_SECRET_KEY?.trim() || field("secretKey"))
+    !((process.env.LANGFUSE_PUBLIC_KEY?.trim() ?? "") || field("publicKey")) ||
+    !((process.env.LANGFUSE_SECRET_KEY?.trim() ?? "") || field("secretKey"))
   )
     return enabled === "true" ? { route: "error" } : undefined;
   const base =
-    process.env.LANGFUSE_BASE_URL?.trim() ||
-    process.env.LANGFUSE_HOST?.trim() ||
+    (process.env.LANGFUSE_BASE_URL?.trim() ?? "") ||
+    (process.env.LANGFUSE_HOST?.trim() ?? "") ||
     field("baseUrl") ||
     "https://cloud.langfuse.com";
   try {

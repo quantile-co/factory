@@ -196,7 +196,7 @@ it("keeps internal checks and tests unprivileged and reserves signing for protec
     const files = namespaceWorkflows("internal");
     for (const [name, source] of Object.entries(files)) {
       const path = join(temporary, `${name}.yaml`);
-      writeFileSync(path, source as string);
+      writeFileSync(path, source);
       const data = workflow(path);
       const ordinary = name === "check" || name === "test";
       if (!ordinary) {
@@ -280,7 +280,9 @@ it("keeps internal checks and tests unprivileged and reserves signing for protec
         );
         verifyTaskScope(tasks[0].run ?? "", name);
         expect(
-          job.steps.filter((step) => step.env?.NIX_CACHE_PRIVATE_KEY),
+          job.steps.filter(
+            (step) => (step.env?.NIX_CACHE_PRIVATE_KEY ?? "") !== "",
+          ),
         ).toHaveLength(1);
         expect(
           job.steps.some((step) => step.name === "Publish Namespace Nix cache"),
@@ -311,7 +313,9 @@ it("isolates protected Hindsight credentials during setup", () => {
         steps: Array<{ env?: Record<string, string>; run?: string }>;
       }>) {
         expectProtected(job);
-        const tasks = job.steps.filter((step) => step.env?.HINDSIGHT_API_TOKEN);
+        const tasks = job.steps.filter(
+          (step) => (step.env?.HINDSIGHT_API_TOKEN ?? "") !== "",
+        );
         expect(tasks).toHaveLength(1);
         expect(tasks[0].env?.HINDSIGHT_API_TOKEN).toBe(
           `\${{ secrets.HINDSIGHT_API_TOKEN }}`,

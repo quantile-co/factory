@@ -77,7 +77,7 @@ export function registerHindsightStatus(api: ExtensionAPI) {
       return;
 
     const path = resolve(
-      process.env.HINDSIGHT_DIAG_FILE ||
+      (process.env.HINDSIGHT_DIAG_FILE ?? "") ||
         join(homedir(), ".hindsight", "coding-agents-logs", "diag.jsonl"),
     );
     const session = ctx.sessionManager.getSessionId();

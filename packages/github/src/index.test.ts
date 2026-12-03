@@ -50,7 +50,7 @@ it.each([undefined, "application"])(
     const upload = vi
       .spyOn(globalThis, "fetch")
       .mockImplementation(async (input, init) => {
-        const url = new URL(String(input));
+        const url = new URL(input instanceof Request ? input.url : input);
         expect(url.origin + url.pathname).toBe(
           "https://storage.googleapis.com/upload/storage/v1/b/example-tf-state/o",
         );
@@ -65,7 +65,9 @@ it.each([undefined, "application"])(
         expect(new Headers(init?.headers).get("authorization")).toBe(
           "Bearer fixture-token",
         );
-        expect(JSON.parse(String(init?.body))).toEqual({
+        if (typeof init?.body !== "string")
+          throw new Error("Expected JSON body");
+        expect(JSON.parse(init.body)).toEqual({
           ...(layer === undefined ? {} : { layer }),
           repositoryId: "123",
           runId: "456",

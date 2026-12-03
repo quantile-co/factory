@@ -510,15 +510,19 @@ it.each([
         expect(readFileSync(receipt, "utf8")).not.toContain("private error");
       }
     });
-    deps.herdr.waitForSession = vi.fn(async (_name, confirm) => {
-      if (
-        !confirm(caseName === "session" ? "/different/session.jsonl" : reported)
-      )
-        throw new Error(
-          "Child must load compatible Factory startup verification; no task prompt was sent.",
-        );
-      return reported;
-    });
+    deps.herdr.waitForSession = vi.fn<Dependencies["herdr"]["waitForSession"]>(
+      async (_name, confirm) => {
+        if (
+          !confirm(
+            caseName === "session" ? "/different/session.jsonl" : reported,
+          )
+        )
+          throw new Error(
+            "Child must load compatible Factory startup verification; no task prompt was sent.",
+          );
+        return reported;
+      },
+    );
     deps.herdr.promptAgent = vi.fn(async () => {});
     const run = startWorktree(
       {

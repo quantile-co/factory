@@ -2,7 +2,6 @@ import type {
   ExtensionAPI,
   ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
-
 import {
   gatewayOrigin,
   langfusePrefix,
@@ -47,7 +46,8 @@ export function resolveLatestParent<
     provider !== quantileProvider
   )
     return parent;
-  if (provider === quantileProvider && !gatewayOrigin()) return parent;
+  if (provider === quantileProvider && gatewayOrigin() === undefined)
+    return parent;
   const family = families.find((entry) => aliasId(entry) === parent.id);
   const prefix = provider === codexProvider ? "" : langfusePrefix;
   return family
@@ -107,7 +107,7 @@ function registerProviderAliases(
       name: `GPT-6 ${family} (latest)`,
       thinkingLevels: ["low", "medium", "high", "xhigh", "max"],
       route(request, ctx) {
-        if (provider === quantileProvider && !gatewayOrigin())
+        if (provider === quantileProvider && gatewayOrigin() === undefined)
           throw new Error(
             "QUANTILE_AI_GATEWAY_ENDPOINT is not set. Configure it or select Codex explicitly with /model.",
           );
@@ -133,7 +133,7 @@ export function registerLatest(api: ExtensionAPI) {
   let remote: { id: string }[] = [];
   let checked = 0;
   async function updateStatus(ctx: ExtensionContext) {
-    if (!ctx.hasUI || process.env.PI_OFFLINE) return;
+    if (!ctx.hasUI || (process.env.PI_OFFLINE ?? "") !== "") return;
     if (Date.now() - checked > 4 * 60 * 60 * 1000) {
       checked = Date.now();
       try {
@@ -159,10 +159,12 @@ export function registerLatest(api: ExtensionAPI) {
     }
     const local = available(ctx, codexProvider);
     const outdated =
-      local.length &&
+      local.length > 0 &&
       families.some((family) => {
         const newest = latest(remote, family);
-        return newest && latest([...local, newest], family) === newest;
+        return (
+          newest !== undefined && latest([...local, newest], family) === newest
+        );
       });
     ctx.ui.setStatus(
       "factory-model-updates",

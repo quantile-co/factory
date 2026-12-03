@@ -97,7 +97,8 @@ export async function startCollector({
   let started: string | undefined;
   try {
     started = await processIdentity(pid);
-    if (!started) throw new Error("Collector exited during startup");
+    if (started === undefined || started === "")
+      throw new Error("Collector exited during startup");
     await writeFile(
       join(directory, "process.json"),
       JSON.stringify({ pid, started }),

@@ -23,6 +23,34 @@ function run(
   }
   if (result.status !== 0) process.exit(result.status ?? 1);
 }
+function checkSources(fix: boolean) {
+  const directories = [
+    "nix",
+    "tf",
+    "apps",
+    "packages",
+    "etc/oxlint",
+    "etc/oxfmt",
+    "etc/pnpm",
+    "etc/turbo",
+  ];
+  run("pnpm", [
+    "exec",
+    "oxlint",
+    "--deny-warnings",
+    ...(fix ? ["--fix"] : []),
+    ...directories,
+  ]);
+  run("pnpm", [
+    "exec",
+    "oxfmt",
+    fix ? "--write" : "--check",
+    ...directories,
+    "package.json",
+    "tsconfig.json",
+    "turbo.json",
+  ]);
+}
 const [action, ...args] = process.argv.slice(2);
 if (args.length) throw new Error("Unexpected repository task arguments");
 switch (action) {
@@ -68,22 +96,7 @@ switch (action) {
         `${path}/main.tf`,
       ]);
     run("pnpm", ["exec", "tsc", "--noEmit"]);
-    run("pnpm", [
-      "exec",
-      "biome",
-      "check",
-      "--error-on-warnings",
-      "nix",
-      "tf",
-      "apps",
-      "packages",
-      "package.json",
-      "tsconfig.json",
-      "turbo.json",
-      "etc/biome",
-      "etc/pnpm",
-      "etc/turbo",
-    ]);
+    checkSources(false);
     run("check-sonarqube", [], { SONAR_HOST_URL, SONAR_TOKEN });
     break;
   case "test":
@@ -108,23 +121,7 @@ switch (action) {
       "fix-editorconfig-eof",
     ])
       run(fix);
-    run("pnpm", [
-      "exec",
-      "biome",
-      "check",
-      "--write",
-      "--error-on-warnings",
-      "nix",
-      "tf",
-      "apps",
-      "packages",
-      "package.json",
-      "tsconfig.json",
-      "turbo.json",
-      "etc/biome",
-      "etc/pnpm",
-      "etc/turbo",
-    ]);
+    checkSources(true);
     break;
   default:
     throw new Error("Expected check, fix or test");

@@ -51,6 +51,7 @@ interface Selection {
 
 export interface Dependencies {
   selectChild(
+    this: void,
     options: StartOptions,
     ctx: ExtensionContext,
     signal?: AbortSignal,
@@ -58,10 +59,13 @@ export interface Dependencies {
       | ((result: ClassifierResult | undefined, failure?: string) => void)
       | undefined,
   ): Promise<Selection>;
-  traceClassifier(options: {
-    sessionId: string;
-    toolCallId: string;
-  }):
+  traceClassifier(
+    this: void,
+    options: {
+      sessionId: string;
+      toolCallId: string;
+    },
+  ):
     | ((result: ClassifierResult | undefined, failure?: string) => void)
     | undefined;
   git: {
@@ -78,6 +82,7 @@ export interface Dependencies {
   };
   direnv: {
     trust(
+      this: void,
       primary: string,
       checkout: string,
       signal?: AbortSignal,
@@ -85,10 +90,13 @@ export interface Dependencies {
   };
   herdr: {
     available(): boolean;
-    inventory(ctx: Reporter): Promise<void>;
-    changed(ctx: Reporter): Promise<void>;
+    inventory(this: void, ctx: Reporter): Promise<void>;
+    changed(this: void, ctx: Reporter): Promise<void>;
     clear(): void;
-    reconcile(ctx: Reporter): Promise<{
+    reconcile(
+      this: void,
+      ctx: Reporter,
+    ): Promise<{
       repos: number;
       opened: number;
       closed: number;
@@ -110,15 +118,18 @@ export interface Dependencies {
       signal?: AbortSignal,
     ): Promise<{ pane: string; occupied: boolean }>;
     startAgent(
+      this: void,
       options: { name: string; kind: string; pane: string; args: string[] },
       signal?: AbortSignal,
     ): Promise<void>;
     waitForSession(
+      this: void,
       name: string,
       confirm: (session: string) => boolean,
       signal?: AbortSignal,
     ): Promise<string>;
     promptAgent(
+      this: void,
       name: string,
       prompt: string,
       signal?: AbortSignal,
@@ -126,6 +137,7 @@ export interface Dependencies {
   };
   terminal: {
     run(
+      this: void,
       command: string,
       options: {
         cwd: string;
@@ -165,7 +177,7 @@ function ancestorGuides(checkout: string): string[] {
       "CLAUDE.MD",
     ];
     const guide = names.map((name) => join(parent, name)).find(existsSync);
-    if (guide) guides.push(realpathSync(guide));
+    if (guide !== undefined) guides.push(realpathSync(guide));
     if (dirname(parent) === parent) return guides;
   }
 }
@@ -177,7 +189,7 @@ function forkSession(
   selection: Selection,
 ): string {
   const source = ctx.sessionManager.getSessionFile();
-  if (!source || !existsSync(source))
+  if (source === undefined || source === "" || !existsSync(source))
     throw new Error(
       "No persisted parent session to fork; choose context: fresh.",
     );
@@ -197,7 +209,7 @@ function forkSession(
       ? branch[launchingTurn - 1]?.id
       : ctx.sessionManager.getLeafId();
   const child = SessionManager.forkFrom(source, cwd);
-  if (leaf) child.branch(leaf);
+  if (leaf != null && leaf !== "") child.branch(leaf);
   else child.resetLeaf();
   // Persist the chosen branch without carrying the in-flight tool batch into it.
   child.appendCustomEntry("herdr-worktree-parent", { session: source });
@@ -205,7 +217,8 @@ function forkSession(
   child.appendThinkingLevelChange(selection.thinking);
   child.appendCustomEntry("herdr-worktree-selection", selection);
   const path = child.getSessionFile();
-  if (!path) throw new Error("Pi did not create a child session.");
+  if (path === undefined || path === "")
+    throw new Error("Pi did not create a child session.");
   chmodSync(path, 0o600);
   return path;
 }
@@ -254,7 +267,10 @@ export async function startWorktree(
   if (drift !== undefined) throw new Error(drift);
   const base = options.base ?? "main";
   await git.validateBranch(repo, branch, base);
-  if (options.context !== "fresh" && !ctx.sessionManager.getSessionFile())
+  if (
+    options.context !== "fresh" &&
+    (ctx.sessionManager.getSessionFile() ?? "") === ""
+  )
     throw new Error("No persisted parent session; choose context: fresh.");
 
   const lock = join(repo.common, "pi-herdr-worktree.lock");
@@ -281,7 +297,7 @@ export async function startWorktree(
     const existing = current.checkouts.find(
       (checkout) => checkout.branch === branch,
     );
-    if (existing?.prunable)
+    if (existing?.prunable === true)
       throw new Error(
         "The branch has a prunable worktree; inspect it before reopening.",
       );
@@ -360,7 +376,7 @@ export async function startWorktree(
         if (!existsSync(receipt)) return false;
         const actual = JSON.parse(readFileSync(receipt, "utf8"));
         if (
-          actual.error ||
+          Boolean(actual.error) ||
           actual.session !== reportedSession ||
           actual.id !== sessionId ||
           actual.cwd !== expectedCwd ||
@@ -419,7 +435,8 @@ export async function startWorktree(
       },
     );
   } finally {
-    if (receiptDir) rmSync(receiptDir, { recursive: true, force: true });
+    if (receiptDir !== undefined && receiptDir !== "")
+      rmSync(receiptDir, { recursive: true, force: true });
     rmdirSync(lock);
   }
 }
@@ -462,7 +479,7 @@ export function registerPi(pi: ExtensionAPI, deps: Dependencies) {
   pi.on("tool_execution_start", (event) => {
     roots.set(
       event.toolCallId,
-      event.parentToolCallId
+      event.parentToolCallId !== undefined && event.parentToolCallId !== ""
         ? (roots.get(event.parentToolCallId) ?? event.parentToolCallId)
         : event.toolCallId,
     );
@@ -770,17 +787,19 @@ export function registerPi(pi: ExtensionAPI, deps: Dependencies) {
           return { render: () => [], invalidate() {} };
         },
       );
-      const suffix = result.error
-        ? `failed: ${result.error}`
-        : result.signal
-          ? `terminated by ${result.signal}`
-          : `exited with code ${result.exitCode ?? "unknown"}`;
+      const suffix =
+        result.error !== undefined && result.error !== ""
+          ? `failed: ${result.error}`
+          : result.signal
+            ? `terminated by ${result.signal}`
+            : `exited with code ${result.exitCode ?? "unknown"}`;
       return {
         content: [{ type: "text", text: `Foreground command ${suffix}.` }],
         details: { command: params.command, cwd, ...result },
-        isError: Boolean(
-          result.error || result.signal || result.exitCode !== 0,
-        ),
+        isError:
+          (result.error ?? "") !== "" ||
+          result.signal !== null ||
+          result.exitCode !== 0,
       };
     },
   });

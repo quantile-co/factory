@@ -219,7 +219,7 @@ it.each(["create", "import"])(
           return;
         }
         const page: Page = { ...old, ...payload, id };
-        if (payload.trigger)
+        if (typeof payload.trigger === "object" && payload.trigger !== null)
           page.trigger = { ...old?.trigger, ...payload.trigger };
         pages.set(id, page);
         response.end(
@@ -237,7 +237,7 @@ it.each(["create", "import"])(
       server.listen(0, "127.0.0.1", resolve),
     );
     const address = server.address();
-    if (!address || typeof address === "string")
+    if (address === null || typeof address === "string")
       throw new Error("Missing fixture address");
     const env: NodeJS.ProcessEnv = {
       ...Object.fromEntries(

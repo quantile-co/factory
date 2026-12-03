@@ -21,7 +21,8 @@ async function fixture() {
   const server = createServer();
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   const address = server.address();
-  if (!address || typeof address === "string") throw new Error("No test port");
+  if (address === null || typeof address === "string")
+    throw new Error("No test port");
   const port = address.port;
   await new Promise<void>((done) => server.close(() => done()));
   const executable = (name: string, code: string) => {

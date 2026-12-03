@@ -2,7 +2,8 @@
 {
   imports = [
     ./actionlint
-    ./biome
+    ./oxfmt
+    ./oxlint
     ./checkov
     ./clang-format
     ./clang-tidy

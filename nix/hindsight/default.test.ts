@@ -80,9 +80,8 @@ it.each(["fresh", "resumed"])(
       const packageRoot = dirname(
         dirname(
           fileURLToPath(
-            import.meta.resolve(
-              "@vectorize-io/hindsight-coding-agents/dist/pi.js",
-            ),
+            import.meta
+              .resolve("@vectorize-io/hindsight-coding-agents/dist/pi.js"),
           ),
         ),
       );

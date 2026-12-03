@@ -55,8 +55,9 @@
               ".envrc" = copy tools.direnv.configFile;
               ".gitignore" = seed tools.git.ignoreFile;
               ".husky/pre-push" = copy tools.husky.prePushFile;
-              "biome.json" = copy tools.biome.configFile;
-              ".biome/no-literal-type-assertions.grit" = copy tools.biome.literalAssertionsPluginFile;
+              ".oxlintrc.json" = copy tools.oxlint.configFile;
+              ".oxlint/policy.mjs" = copy tools.oxlint.policyPluginFile;
+              ".oxfmtrc.json" = copy tools.oxfmt.configFile;
               "package.json" = seed tools.pnpm.packageJsonFile;
               "apps/repo/package.json" = seed tools.pnpm.repoPackageJsonFile;
               "apps/repo/cli.ts" = seed tools.pnpm.repoCliFile;

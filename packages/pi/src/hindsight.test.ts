@@ -57,12 +57,12 @@ function createSession({ hasUI = true, hasHindsight = true } = {}) {
     dir,
     log,
     setStatus,
-    emit(event: string) {
+    emit: (event: string) => {
       for (const [name, handler] of on.mock.calls) {
         if (name === event) handler({}, ctx);
       }
     },
-    append(event: string, extra: Record<string, unknown> = {}) {
+    append: (event: string, extra: Record<string, unknown> = {}) => {
       appendFileSync(
         log,
         `${JSON.stringify({

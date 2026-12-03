@@ -31,7 +31,6 @@
     "github:apply": "tsx apps/github/cli.ts apply"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.5",
     "@earendil-works/pi-ai": "1.5.2",
     "@earendil-works/pi-coding-agent": "1.5.2",
     "@langfuse/tracing": "6.1.1",
@@ -42,6 +41,9 @@
     "@vectorize-io/hindsight-coding-agents": "0.8.7",
     "fflate": "0.8.3",
     "husky": "9.1.7",
+    "oxfmt": "0.75.0",
+    "oxlint": "1.91.0",
+    "oxlint-tsgolint": "7.0.2005",
     "rolldown-plugin-dts": "0.30.2",
     "skills": "1.7.4",
     "tsx": "4.23.15",

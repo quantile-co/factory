@@ -93,7 +93,7 @@ it("registers physical models against the private Gateway", () => {
       apiKey: "$LANGFUSE_GATEWAY_KEY",
     }),
   ]);
-  const registration = registerProvider.mock.calls[1];
+  const registration = registerProvider.mock.calls.at(1);
   if (!registration) throw new Error("Missing Gateway registration");
   const [provider, config] = registration;
   expect(provider).toBe("quantile-openai");

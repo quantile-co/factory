@@ -21,7 +21,7 @@ export async function trust(
   )
     return;
   const regular = (path: string) => {
-    if (!lstatSync(path, { throwIfNoEntry: false })?.isFile())
+    if (lstatSync(path, { throwIfNoEntry: false })?.isFile() !== true)
       throw new Error(
         `Direnv trust requires a regular file at ${path}; inspect and approve it explicitly.`,
       );
@@ -31,8 +31,13 @@ export async function trust(
     (await execute(command, args, { cwd, signal, timeout: 30000 })).stdout;
   const status = async (cwd: string, path: string): Promise<number> => {
     const result = JSON.parse(await run("direnv", ["status", "--json"], cwd));
-    const found = result.state?.foundRC;
-    if (found?.path !== path || ![0, 1, 2].includes(found.allowed))
+    const found: { path?: string; allowed?: number } | undefined =
+      result.state?.foundRC;
+    if (
+      found?.path !== path ||
+      found.allowed === undefined ||
+      ![0, 1, 2].includes(found.allowed)
+    )
       throw new Error(`Cannot verify direnv approval for ${path}.`);
     return found.allowed;
   };

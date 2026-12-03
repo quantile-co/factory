@@ -13,8 +13,8 @@ export function createTracing(
   // The upstream HTTP exporter merges ambient headers. Only the collector may
   // authenticate upstream; never forward inherited credentials to the listener.
   if (
-    process.env.OTEL_EXPORTER_OTLP_HEADERS ||
-    process.env.OTEL_EXPORTER_OTLP_TRACES_HEADERS
+    (process.env.OTEL_EXPORTER_OTLP_HEADERS ?? "") !== "" ||
+    (process.env.OTEL_EXPORTER_OTLP_TRACES_HEADERS ?? "") !== ""
   )
     throw new Error("Local trace export does not accept exporter headers");
   return new NodeTracerProvider({

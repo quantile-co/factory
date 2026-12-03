@@ -50,7 +50,7 @@ function run(
   input?: string,
 ): Promise<string> {
   return new Promise((resolveOutput, reject) => {
-    if (context.signal?.aborted) {
+    if (context.signal?.aborted === true) {
       reject(new Error("Namespace cache command cancelled"));
       return;
     }
@@ -64,7 +64,7 @@ function run(
     let failed = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const kill = (signal: NodeJS.Signals) => {
-      if (!child.pid) return;
+      if (child.pid === undefined || child.pid === 0) return;
       try {
         process.kill(grouped ? -child.pid : child.pid, signal);
       } catch (error) {
@@ -89,7 +89,7 @@ function run(
     child.on("close", (code) => {
       context.signal?.removeEventListener("abort", cancel);
       if (timer) clearTimeout(timer);
-      if (context.signal?.aborted) {
+      if (context.signal?.aborted === true) {
         kill("SIGKILL");
         reject(new Error("Namespace cache command cancelled"));
       } else if (failed || code !== 0) {
@@ -105,8 +105,8 @@ function run(
 }
 
 function required(env: Environment, name: string): string {
-  const value = env[name];
-  if (!value) throw new Error(`Missing ${name}`);
+  const value = env[name] ?? "";
+  if (value === "") throw new Error(`Missing ${name}`);
   return value;
 }
 function executable(env: Environment, name: string): string {
@@ -176,9 +176,10 @@ async function start(
   const url = `http://127.0.0.1:${port}`;
   if (await ready(url))
     throw new Error(`Unmanaged proxy already listening at ${url}`);
+  const cachePath = context.env.NSC_CACHE_PATH ?? "";
   const cache =
-    mode === "persist" && context.env.NSC_CACHE_PATH
-      ? join(context.env.NSC_CACHE_PATH, "nixcache")
+    mode === "persist" && cachePath !== ""
+      ? join(cachePath, "nixcache")
       : join(directory, "archives");
   const log = join(directory, "proxy.log");
   const fd = openSync(log, "a", 0o600);
@@ -207,7 +208,8 @@ async function start(
     closeSync(fd);
   }
   child.unref();
-  if (!child.pid) throw new Error("No nixcache process ID");
+  if (child.pid === undefined || child.pid === 0)
+    throw new Error("No nixcache process ID");
   const proxy = { pid: child.pid, binary, url };
   try {
     const deadline = Date.now() + 15_000;
@@ -227,7 +229,8 @@ async function start(
 function state(
   env: Environment,
 ): { directory: string; record: State } | undefined {
-  if (!env.NIXCACHE_STATE) return undefined;
+  if (env.NIXCACHE_STATE === undefined || env.NIXCACHE_STATE === "")
+    return undefined;
   const scratch = resolve(required(env, "RUNNER_TEMP"));
   const directory = resolve(env.NIXCACHE_STATE);
   if (
@@ -406,7 +409,11 @@ export async function main(): Promise<void> {
     const output = await withWorkflowTrace("namespace.nixcache", () =>
       namespaceCli(process.argv.slice(2), process.env, abort.signal),
     );
-    if (process.argv[3] === "proxy" && process.env.GITHUB_ENV) {
+    if (
+      process.argv[3] === "proxy" &&
+      process.env.GITHUB_ENV !== undefined &&
+      process.env.GITHUB_ENV !== ""
+    ) {
       for (const name of ["NIXCACHE_STATE", "NIX_CONFIG"]) {
         const delimiter = `NIXCACHE_${randomBytes(16).toString("hex")}`;
         appendFileSync(

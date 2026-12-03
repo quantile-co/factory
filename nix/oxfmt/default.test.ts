@@ -20,8 +20,8 @@ it("lets callers replace formatting for independently selected native config ren
     render = name: select: let
       cfg = (pkgs.lib.evalModules {
         specialArgs = { inherit pkgs; };
-        modules = [ f.nixModules.\${name} f.nixModules.biome {
-          quantile-co.factory.biome.formatFile = filename: source:
+        modules = [ f.nixModules.\${name} f.nixModules.oxfmt {
+          quantile-co.factory.oxfmt.formatFile = filename: source:
             pkgs.writeText filename (builtins.toJSON {
               inherit filename;
               contents = builtins.fromJSON (builtins.readFile source);
@@ -69,17 +69,15 @@ it("lets callers replace formatting for independently selected native config ren
 
 it("enforces the default TypeScript rules without banning intentional assertions", () => {
   const root = fileURLToPath(new URL("../../", import.meta.url));
-  const work = mkdtempSync(
-    join(tmpdir(), "factory-biome-effective-typescript-"),
-  );
+  const work = mkdtempSync(join(tmpdir(), "factory-ox-effective-typescript-"));
   try {
-    copyFileSync(join(root, "biome.json"), join(work, "biome.json"));
-    mkdirSync(join(work, ".biome"));
+    copyFileSync(join(root, ".oxlintrc.json"), join(work, ".oxlintrc.json"));
+    mkdirSync(join(work, ".oxlint"));
     copyFileSync(
-      join(root, ".biome/no-literal-type-assertions.grit"),
-      join(work, ".biome/no-literal-type-assertions.grit"),
+      join(root, ".oxlint/policy.mjs"),
+      join(work, ".oxlint/policy.mjs"),
     );
-    expect(spawnSync("git", ["init", "-q"], { cwd: work }).status).toBe(0);
+    symlinkSync(join(root, "node_modules"), join(work, "node_modules"));
     writeFileSync(
       join(work, "tsconfig.json"),
       '{"compilerOptions":{"strict":true}}',
@@ -101,7 +99,8 @@ it("enforces the default TypeScript rules without banning intentional assertions
         if (value) return value;
         return 10;
       }
-      export const retries: 3 = 3;
+      export const retries: number = 3;
+      export const angle = <{ y: number }>({ y: 2 });
       export enum Code { Ready = "ready" }
     `,
     );
@@ -110,6 +109,7 @@ it("enforces the default TypeScript rules without banning intentional assertions
       `
       export const point = { x: 1 } satisfies { x: number };
       export const ids = [1, 2] as const;
+      export const tuple = <const>[1, 2];
       export const fallback = { x: 0 } as const;
       export function parse(s: string): unknown { return JSON.parse(s); }
       export function identity<T>(value: T) { return value; }
@@ -126,28 +126,29 @@ it("enforces the default TypeScript rules without banning intentional assertions
       "export const fixture = {} as { missing: string };",
     );
     const result = spawnSync(
-      join(root, "node_modules/.bin/biome"),
-      ["lint", "--reporter=json", "bad.ts", "good.ts", "fake.test.ts"],
+      join(root, "node_modules/.bin/oxlint"),
+      ["--format=json", "bad.ts", "good.ts", "fake.test.ts"],
       { cwd: work, encoding: "utf8", timeout: 15_000 },
     );
     if (result.error) throw result.error;
     expect(result.status, result.stdout + result.stderr).toBe(1);
     const report = JSON.parse(result.stdout) as {
-      diagnostics: { category: string; location: { path: string } }[];
+      diagnostics: { code: string; filename: string }[];
     };
+    expect(new Set(report.diagnostics.map(({ filename }) => filename))).toEqual(
+      new Set(["bad.ts"]),
+    );
+    const rules = report.diagnostics.map(({ code }) => code);
     expect(
-      new Set(report.diagnostics.map(({ location }) => location.path)),
-    ).toEqual(new Set(["bad.ts"]));
-    const rules = report.diagnostics.map(({ category }) => category);
-    expect(rules.filter((rule) => rule === "plugin")).toHaveLength(2);
+      rules.filter((rule) => rule === "factory(no-literal-type-assertions)"),
+    ).toHaveLength(3);
     expect(rules).toEqual(
       expect.arrayContaining([
-        "lint/nursery/noUnsafeReturn",
-        "lint/nursery/noMisleadingReturnType",
-        "lint/nursery/useExhaustiveSwitchCases",
-        "lint/nursery/useStrictBooleanExpressions",
-        "lint/style/noInferrableTypes",
-        "lint/style/noEnum",
+        "typescript(no-unsafe-return)",
+        "typescript(switch-exhaustiveness-check)",
+        "typescript(strict-boolean-expressions)",
+        "typescript(no-inferrable-types)",
+        "factory(no-enum)",
       ]),
     );
   } finally {
@@ -155,146 +156,63 @@ it("enforces the default TypeScript rules without banning intentional assertions
   }
 });
 
-it("checks without editing and safely fixes consumer files using the store-backed Biome template", () => {
+it("checks without writing and formats only selected source and JSON files", () => {
   const root = fileURLToPath(new URL("../../", import.meta.url));
-  const work = mkdtempSync(join(tmpdir(), "factory-biome-"));
-  const env = {
-    HOME: join(work, "home"),
-    PATH: process.env.PATH,
-    SSL_CERT_FILE: process.env.SSL_CERT_FILE,
-    NIX_SSL_CERT_FILE: process.env.NIX_SSL_CERT_FILE,
-    GIT_CONFIG_NOSYSTEM: "1",
-    GIT_TERMINAL_PROMPT: "0",
-    // Reuse the already-installed tools; this fixture must never reinstall shared dependencies.
-    pnpm_config_verify_deps_before_run: "false",
-  };
-  const run = (command: string, args: string[], success = true) => {
-    const result = spawnSync(command, args, {
-      cwd: work,
-      env,
-      encoding: "utf8",
-      timeout: 120_000,
-    });
+  const work = mkdtempSync(join(tmpdir(), "factory-oxfmt-check-fix-"));
+  const source =
+    'import {z} from "./z";\nimport {a} from "./a";\nexport const values=[z,a]\n';
+  const manifest = '{"version":"1.0.0","name":"fixture"}\n';
+  const jsonc = '// keep this comment\n{"count":1,"enabled":true,}\n';
+  const untouched = "deliberately unformatted\n";
+  const read = (name: string) => readFileSync(join(work, name), "utf8");
+  const run = (mode: string, status: number) => {
+    const result = spawnSync(
+      join(root, "node_modules/.bin/oxfmt"),
+      [mode, "."],
+      { cwd: work, encoding: "utf8", timeout: 15_000 },
+    );
     if (result.error) throw result.error;
-    if (success) expect(result.status, result.stdout + result.stderr).toBe(0);
-    else {
-      expect(result.status, result.stdout + result.stderr).not.toBe(0);
-      return result.stdout + result.stderr;
-    }
-    return result.stdout.trim();
+    expect(result.status, result.stdout + result.stderr).toBe(status);
   };
   try {
-    for (const dir of [
-      "home",
-      "nix",
-      "tf",
-      ".biome",
-      "etc/biome",
-      "etc/semgrep",
-    ]) {
-      mkdirSync(join(work, dir), { recursive: true });
-    }
-    const config = run("nix", [
-      "--extra-experimental-features",
-      "nix-command flakes",
-      "eval",
-      "--raw",
-      "--impure",
-      "--expr",
-      `
-        let
-          factory = builtins.getFlake ${JSON.stringify(`git+${new URL("../../", import.meta.url).href}`)};
-          pkgs = factory.inputs.nixpkgs.legacyPackages.\${builtins.currentSystem};
-          config = (pkgs.lib.evalModules {
-            modules = [ factory.nixModules.biome ];
-            specialArgs = { inherit pkgs; };
-          }).config;
-        in "\${config.quantile-co.factory.biome.configFile}"
-      `,
-    ]);
-    expect(config).toMatch(/^\/nix\/store\//);
-    symlinkSync(config, join(work, "biome.json"));
     copyFileSync(
-      join(root, "etc/biome/no-literal-type-assertions.grit"),
-      join(work, ".biome/no-literal-type-assertions.grit"),
+      join(root, "etc/oxfmt/default.json"),
+      join(work, ".oxfmtrc.json"),
     );
-    symlinkSync(join(root, "node_modules"), join(work, "node_modules"));
-    for (const file of [
-      "package.json",
-      "tsconfig.json",
-      "etc/biome/default.json",
-    ]) {
-      copyFileSync(join(root, file), join(work, file));
-    }
-    writeFileSync(join(work, ".gitignore"), "node_modules/\nignored.ts\n");
-    run("git", ["init", "--quiet", "--initial-branch=main"]);
-    mkdirSync(join(work, ".pi/skills/external"), { recursive: true });
-    writeFileSync(
-      join(work, ".pi/skills/external/example.ts"),
-      "export const answer=42\n",
+    for (const [name, contents] of Object.entries({
+      ".gitignore": "ignored.ts\n",
+      "values.ts": source,
+      "package.json": manifest,
+      "settings.jsonc": jsonc,
+      "ignored.ts": untouched,
+      "README.md": untouched,
+    }))
+      writeFileSync(join(work, name), contents);
+    run("--check", 1);
+    expect(read("values.ts")).toBe(source);
+    expect(read("package.json")).toBe(manifest);
+    expect(read("settings.jsonc")).toBe(jsonc);
+    run("--write", 0);
+    expect(read("values.ts")).toBe(
+      'import { a } from "./a";\nimport { z } from "./z";\nexport const values = [z, a];\n',
     );
-    expect(
-      run("pnpm", ["exec", "biome", "check", ".pi/skills"], false),
-    ).toContain("format");
-    const untouched = [
-      "README.md",
-      "tf/README.md",
-      "ignored.ts",
-      "etc/semgrep/fixture.jsonc",
-    ];
-    for (const file of untouched)
-      writeFileSync(join(work, file), "deliberately unformatted fixture\n");
-    const selected = [
-      "nix",
-      "tf",
-      "package.json",
-      "tsconfig.json",
-      "etc/biome",
-    ];
-    const check = (success = true) =>
-      run(
-        "pnpm",
-        ["exec", "biome", "check", "--error-on-warnings", ...selected],
-        success,
-      );
-    const fix = () =>
-      run("pnpm", [
-        "exec",
-        "biome",
-        "check",
-        "--write",
-        "--error-on-warnings",
-        ...selected,
-      ]);
-    const source = join(work, "nix", "probe.test.ts");
-    const original = "export const answer=42\n";
-    writeFileSync(source, original);
-    expect(check(false)).toContain("format");
-    expect(readFileSync(source, "utf8")).toBe(original);
-    fix();
-    const fixed = readFileSync(source, "utf8");
-    expect(fixed).not.toBe(original);
-    check();
-    fix();
-    expect(readFileSync(source, "utf8")).toBe(fixed);
-    for (const file of untouched) {
-      expect(readFileSync(join(work, file), "utf8")).toBe(
-        "deliberately unformatted fixture\n",
-      );
-    }
-    // A formatted, type-correct lint violation must still fail the read-only command.
-    writeFileSync(source, "export const answer: any = 42;\n");
-    expect(check(false)).toContain("noExplicitAny");
-    expect(readFileSync(source, "utf8")).toBe(
-      "export const answer: any = 42;\n",
+    expect(Object.keys(JSON.parse(read("package.json")))).toEqual([
+      "version",
+      "name",
+    ]);
+    expect(read("settings.jsonc")).toBe(
+      '// keep this comment\n{ "count": 1, "enabled": true }\n',
     );
+    expect(read("ignored.ts")).toBe(untouched);
+    expect(read("README.md")).toBe(untouched);
+    run("--check", 0);
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
-}, 150_000);
+});
 
 it("formats a native file for consumer placement without changing its source or import base", () => {
-  const work = mkdtempSync(join(tmpdir(), "factory-biome-format-"));
+  const work = mkdtempSync(join(tmpdir(), "factory-ox-format-"));
   try {
     const source = join(work, "template.cjs");
     const original = "module.exports=require('./value.cjs')\n";
@@ -311,8 +229,8 @@ it("formats a native file for consumer placement without changing its source or 
         f = builtins.getFlake ${JSON.stringify(`git+${new URL("../../", import.meta.url).href}`)};
         pkgs = f.inputs.nixpkgs.legacyPackages.\${builtins.currentSystem};
         cfg = (pkgs.lib.evalModules {
-          modules = [ f.nixModules.biome ]; specialArgs = { inherit pkgs; };
-        }).config.quantile-co.factory.biome;
+          modules = [ f.nixModules.oxfmt ]; specialArgs = { inherit pkgs; };
+        }).config.quantile-co.factory.oxfmt;
       in cfg.formatFile "postcss.config.cjs" (builtins.path { path = ${JSON.stringify(source)}; name = "template.cjs"; })`,
       ],
       { encoding: "utf8", timeout: 120_000 },

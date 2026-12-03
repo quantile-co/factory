@@ -35,7 +35,8 @@ it("gates imports, stable retries, corrections and explicit recovery replays", a
         ? Response.json(document)
         : new Response("", { status: 404 });
     if (path.includes("/operations/")) return Response.json({ status });
-    const body = JSON.parse(String(init.body));
+    if (typeof init.body !== "string") throw new Error("Expected a JSON body");
+    const body = JSON.parse(init.body);
     expect(body.items).toHaveLength(1);
     expect(body.items[0].update_mode).toBe("replace");
     expect(body.items[0].tags).toEqual(["source:factory-import"]);

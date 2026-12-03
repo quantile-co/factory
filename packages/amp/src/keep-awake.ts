@@ -37,9 +37,10 @@ async function piWorking(): Promise<boolean> {
     { env, timeout: 3_000, maxBuffer: 1_048_576, encoding: "utf8" },
   );
   const result = JSON.parse(stdout).result;
-  if (result?.type !== "agent_list" || !Array.isArray(result.agents))
+  const agents: unknown = result?.agents;
+  if (result?.type !== "agent_list" || !Array.isArray(agents))
     throw new Error("Unexpected Herdr agent inventory.");
-  return result.agents.some(
+  return agents.some(
     (agent: { agent: string; agent_status: string }) =>
       agent.agent === "pi" && agent.agent_status === "working",
   );

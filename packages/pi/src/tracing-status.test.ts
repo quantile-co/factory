@@ -76,7 +76,7 @@ async function setup() {
   return {
     statuses,
     ctx,
-    async emit(name: string, event: object = {}) {
+    emit: async (name: string, event: object = {}) => {
       for (const run of extensions[0].handlers.get(name) ?? [])
         await run(event, ctx);
       for (const [type, run] of on.mock.calls)

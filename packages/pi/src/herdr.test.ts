@@ -74,7 +74,7 @@ function sidebar(state: Sidebar) {
       const [path, space] = entry;
       return {
         workspace: {
-          focused: !!space.focused,
+          focused: space.focused === true,
           pane_count: space.paneCount ?? 1,
           worktree: {
             checkout_path: path,
@@ -97,7 +97,7 @@ function sidebar(state: Sidebar) {
     if (action === "agent list") {
       return {
         agents: Object.values(state.spaces)
-          .filter((space) => space.agent)
+          .filter((space) => space.agent === true)
           .map((space) => ({ workspace_id: space.id })),
       };
     }
@@ -107,8 +107,8 @@ function sidebar(state: Sidebar) {
         ? id
         : Object.values(state.spaces).find((space) => space.id === id)
             ?.workspace;
-      const root = rootId && state.repos[rootId];
-      if (!root) throw new Error("No repository");
+      const root = rootId === undefined ? undefined : state.repos[rootId];
+      if (root === undefined || root === "") throw new Error("No repository");
       const records = git(root, "worktree", "list", "--porcelain", "-z")
         .split("\0\0")
         .filter(Boolean)
@@ -473,8 +473,8 @@ test("reconciles sidebar repositories without reopening parked or closing occupi
       path: manualStale,
     });
     assert.equal(state.spaces[manualStale], undefined);
-    assert.ok(state.spaces[newOther]);
-    assert.ok(state.spaces[retry]);
+    assert.ok(Object.hasOwn(state.spaces, newOther));
+    assert.ok(Object.hasOwn(state.spaces, retry));
     assert.deepEqual(await reconcile(), {
       repos: 3,
       opened: 0,

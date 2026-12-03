@@ -7,8 +7,9 @@ import {
 } from "./collector.ts";
 
 function jobDirectory(env: NodeJS.ProcessEnv) {
-  if (!env.RUNNER_TEMP) throw new Error("Missing runner temporary directory");
-  return join(env.RUNNER_TEMP, "factory-otel");
+  const root = env.RUNNER_TEMP ?? "";
+  if (root === "") throw new Error("Missing runner temporary directory");
+  return join(root, "factory-otel");
 }
 
 export function completeRunnerJob(env: NodeJS.ProcessEnv) {
@@ -41,8 +42,8 @@ export async function startRunnerJob(
   } = {},
 ) {
   const directory = jobDirectory(env);
-  const envFile = env.GITHUB_ENV;
-  if (!envFile) throw new Error("Missing job environment file");
+  const envFile = env.GITHUB_ENV ?? "";
+  if (envFile === "") throw new Error("Missing job environment file");
 
   // Namespace enrolls the runner and installs the MagicDNS search suffix.
   const suffix = runnerTailnetSuffix(await loadNetwork());

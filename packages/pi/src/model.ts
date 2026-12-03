@@ -341,15 +341,16 @@ export async function selectChild(
           }
         }
       } catch (error) {
-        failure = signal?.aborted
-          ? "aborted"
-          : deadline.signal.aborted
-            ? "timeout"
-            : result?.stopReason === "aborted"
-              ? "aborted"
-              : "error";
+        failure =
+          signal?.aborted === true
+            ? "aborted"
+            : deadline.signal.aborted
+              ? "timeout"
+              : result?.stopReason === "aborted"
+                ? "aborted"
+                : "error";
         if (
-          signal?.aborted ||
+          signal?.aborted === true ||
           (!deadline.signal.aborted &&
             (result?.stopReason === "aborted" ||
               (error instanceof Error && error.name === "AbortError")))

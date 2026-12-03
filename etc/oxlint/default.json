@@ -1,0 +1,43 @@
+{
+  "ignorePatterns": ["**/*.{vue,svelte,astro}"],
+  "plugins": ["typescript", "oxc", "unicorn", "react", "jsx-a11y"],
+  "jsPlugins": ["./.oxlint/policy.mjs"],
+  "categories": {
+    "correctness": "error"
+  },
+  "options": {
+    "typeAware": true
+  },
+  "overrides": [
+    {
+      "files": ["**/*.{ts,tsx,mts,cts}"],
+      "rules": {
+        "typescript/no-empty-object-type": "error",
+        "typescript/no-wrapper-object-types": "error",
+        "typescript/no-unsafe-function-type": "error",
+        "typescript/no-inferrable-types": "error",
+        "typescript/no-namespace": "error",
+        "typescript/parameter-properties": "error",
+        "typescript/prefer-as-const": "error",
+        "typescript/prefer-readonly": "error",
+        "typescript/prefer-reduce-type-parameter": "error",
+        "typescript/no-explicit-any": "error",
+        "typescript/no-extra-non-null-assertion": "error",
+        "typescript/no-non-null-asserted-optional-chain": "error",
+        "typescript/no-unnecessary-type-assertion": "error",
+        "typescript/switch-exhaustiveness-check": "error",
+        "typescript/strict-boolean-expressions": "error",
+        "typescript/no-unsafe-return": "error",
+        "factory/no-enum": "error",
+        "factory/no-literal-type-assertions": "error"
+      }
+    },
+    {
+      "files": ["**/*.{test,spec}.{ts,tsx,mts,cts}"],
+      "rules": {
+        "factory/no-literal-type-assertions": "off",
+        "typescript/no-unsafe-return": "off"
+      }
+    }
+  ]
+}

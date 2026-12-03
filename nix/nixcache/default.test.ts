@@ -17,7 +17,8 @@ it("manages an authenticated reader proxy and honors native Nix trust without re
   const server = createServer();
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const address = server.address();
-  if (!address || typeof address === "string") throw new Error("No test port");
+  if (address === null || typeof address === "string")
+    throw new Error("No test port");
   const port = address.port;
   await new Promise<void>((resolve) => server.close(() => resolve()));
   const temporary = mkdtempSync(join(tmpdir(), "factory-nixcache-hook-"));

@@ -65,7 +65,9 @@ export async function main(
   const operationBytes = createHash("sha256")
     .update(
       JSON.stringify(
-        values.replay ? [documentId, hash, values.replay] : [documentId, hash],
+        values.replay !== undefined && values.replay !== ""
+          ? [documentId, hash, values.replay]
+          : [documentId, hash],
       ),
     )
     .digest()
@@ -82,7 +84,9 @@ export async function main(
     bytes: bytes.length,
     operation_id: operationId,
     observation_scopes: "shared" as const,
-    ...(values.replay ? { replay: values.replay } : {}),
+    ...(values.replay !== undefined && values.replay !== ""
+      ? { replay: values.replay }
+      : {}),
   };
   if (action === "plan") return plan;
   if (values.approve !== hash)
@@ -90,7 +94,8 @@ export async function main(
       "Approval digest is missing or does not match the current file. Review a fresh plan.",
     );
   const token = env.HINDSIGHT_API_TOKEN?.trim();
-  if (!token) throw new Error("A runtime HINDSIGHT_API_TOKEN is required.");
+  if (token === undefined || token === "")
+    throw new Error("A runtime HINDSIGHT_API_TOKEN is required.");
   const base = `https://api.hindsight.vectorize.io/v1/default/banks/${encodeURIComponent(bank)}`;
   async function api(
     path: string,
@@ -114,7 +119,7 @@ export async function main(
         `Hindsight ${method} failed (HTTP ${response.status}); no response content logged.`,
       );
     try {
-      return await response.json();
+      return (await response.json()) as Record<string, unknown>;
     } catch {
       throw new Error("Hindsight returned invalid JSON.");
     }
@@ -161,7 +166,7 @@ export async function main(
     };
   if (
     document !== undefined &&
-    (!remoteHash || values.replace !== remoteHash)
+    (remoteHash === undefined || values.replace !== remoteHash)
   ) {
     throw new Error(
       "Remote document differs. Review its content and supply its current SHA256 with --replace; no overwrite performed.",

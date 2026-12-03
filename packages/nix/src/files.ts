@@ -89,7 +89,7 @@ function copy(source: string, target: string, root: string): void {
   try {
     const staged = join(temporary, "copy");
     writableCopy(source, staged);
-    if (old?.isDirectory()) rmSync(target, { recursive: true });
+    if (old?.isDirectory() === true) rmSync(target, { recursive: true });
     renameSync(staged, target);
   } finally {
     rmSync(temporary, { recursive: true, force: true });
@@ -159,7 +159,8 @@ export function manageFiles(
     statSync(source);
     const target = resolve(root, name);
     const old = exists(target);
-    if (old?.isSymbolicLink()) throw new Error(`Refusing symlink: ${target}`);
+    if (old?.isSymbolicLink() === true)
+      throw new Error(`Refusing symlink: ${target}`);
     if (action === "check") {
       const tracked = trackedFiles(root, name);
       if (tracked.length === 0) untracked.push(name);

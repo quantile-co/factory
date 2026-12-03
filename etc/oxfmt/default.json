@@ -1,0 +1,16 @@
+{
+  "ignorePatterns": [
+    "*",
+    "!*/",
+    "!*.{js,jsx,ts,tsx,mjs,cjs,mts,cts,json,jsonc}"
+  ],
+  "printWidth": 80,
+  "tabWidth": 2,
+  "sortImports": {
+    "newlinesBetween": false
+  },
+  "sortPackageJson": false,
+  "overrides": [
+    { "files": ["**/*.jsonc"], "options": { "trailingComma": "none" } }
+  ]
+}

@@ -18,7 +18,7 @@ it("checks selected nested TypeScript with a hoisted project compiler and no emi
   try {
     const expr = `let f = builtins.getFlake ${JSON.stringify(`git+${root.href}`)};
       pkgs = f.inputs.nixpkgs.legacyPackages.\${builtins.currentSystem};
-      config = (pkgs.lib.evalModules { modules = [ f.nixModules.typescript f.nixModules.biome ]; specialArgs = { inherit pkgs; }; }).config;
+      config = (pkgs.lib.evalModules { modules = [ f.nixModules.typescript f.nixModules.oxfmt ]; specialArgs = { inherit pkgs; }; }).config;
       rendered = config.quantile-co.factory.typescript.withOverrides {
         compilerOptions = { composite = true; incremental = true; outDir = "dist"; tsBuildInfoFile = "build info.tsbuildinfo"; };
         include = [ "source with spaces/*.ts" ];
@@ -40,9 +40,11 @@ it("checks selected nested TypeScript with a hoisted project compiler and no emi
       "bin/check-typescript",
     );
     const typescript = paths.find((path) => /-typescript-\d/.test(path));
-    if (!typescript) throw new Error("Nix did not build TypeScript");
+    if (typescript === undefined)
+      throw new Error("Nix did not build TypeScript");
     const baseConfig = paths.find((path) => path.endsWith("-tsconfig.json"));
-    if (!baseConfig) throw new Error("Nix did not render TypeScript config");
+    if (baseConfig === undefined)
+      throw new Error("Nix did not render TypeScript config");
     const run = (args: string[] = []) => {
       const result = spawnSync(check, args, {
         cwd: work,

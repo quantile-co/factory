@@ -13,10 +13,13 @@ it("keeps one issue in sync through new, changed, cleared and returning findings
   let issue: { number: number; body: string; state: string } | undefined;
   const writes: string[] = [];
   const request: typeof fetch = async (input, init) => {
-    const path = new URL(String(input)).pathname;
+    const { pathname: path } = new URL(
+      input instanceof Request ? input.url : input,
+    );
     if (path.endsWith("/code-quality/findings")) return Response.json(findings);
     if (init?.method === "GET") return Response.json(issue ? [issue] : []);
-    const { body, state } = JSON.parse(String(init?.body));
+    if (typeof init?.body !== "string") throw new Error("Expected JSON body");
+    const { body, state } = JSON.parse(init.body);
     writes.push(`${init?.method} ${path}`);
     issue = { number: 42, body, state: state ?? "open" };
     return Response.json(issue);
@@ -41,7 +44,7 @@ it("keeps one issue in sync through new, changed, cleared and returning findings
 it("does not touch issues when a later findings page fails", async () => {
   const requests: string[] = [];
   const request: typeof fetch = async (input) => {
-    const url = new URL(String(input));
+    const url = new URL(input instanceof Request ? input.url : input);
     requests.push(url.pathname);
     if (url.searchParams.has("after"))
       return new Response(null, { status: 503 });

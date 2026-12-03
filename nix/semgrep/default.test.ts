@@ -58,7 +58,8 @@ it("tests selected Semgrep fixtures and scans source without modifying it", () =
     const checkPackage = packages.find((path) =>
       path.endsWith("-check-semgrep"),
     );
-    if (!testPackage || !checkPackage) throw new Error(built.stdout);
+    if (testPackage === undefined || checkPackage === undefined)
+      throw new Error(built.stdout);
     const run = (
       command: string,
       env: NodeJS.ProcessEnv = {},

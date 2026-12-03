@@ -28,9 +28,9 @@ export async function withWorkflowTrace<T>(
   } = process.env;
   if (
     GITHUB_ACTIONS !== "true" ||
-    !GITHUB_REPOSITORY_ID ||
-    !GITHUB_RUN_ID ||
-    !GITHUB_RUN_ATTEMPT ||
+    GITHUB_REPOSITORY_ID === undefined ||
+    GITHUB_RUN_ID === undefined ||
+    GITHUB_RUN_ATTEMPT === undefined ||
     ![GITHUB_REPOSITORY_ID, GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT].every((id) =>
       /^[1-9][0-9]{0,19}$/.test(id),
     )
@@ -95,13 +95,15 @@ export class CommandFailure extends Error {
 export function processRunner(environment: NodeJS.ProcessEnv): Execute {
   return (program, args, options = {}) =>
     new Promise((resolve, reject) => {
-      if (options.signal?.aborted) {
+      if (options.signal?.aborted === true) {
         reject(new CommandFailure(130, "Command cancelled"));
         return;
       }
-      const fd = options.logFile
-        ? openSync(options.logFile, options.append ? "a" : "w", 0o600)
-        : undefined;
+      const logFile = options.logFile ?? "";
+      const fd =
+        logFile === ""
+          ? undefined
+          : openSync(logFile, options.append === true ? "a" : "w", 0o600);
       // A separate process group owns descendants of wrappers such as pnpm, too.
       const grouped = process.platform !== "win32";
       const child = spawn(program, [...args], {
@@ -118,7 +120,7 @@ export function processRunner(environment: NodeJS.ProcessEnv): Execute {
       let failedToWriteInput = false;
       let killTimer: ReturnType<typeof setTimeout> | undefined;
       const terminate = (signal: NodeJS.Signals) => {
-        if (!child.pid) return;
+        if (child.pid === undefined || child.pid === 0) return;
         try {
           if (grouped) process.kill(-child.pid, signal);
           else child.kill(signal);
@@ -151,7 +153,7 @@ export function processRunner(environment: NodeJS.ProcessEnv): Execute {
         if (cancelled) terminate("SIGKILL");
         if (fd !== undefined) closeSync(fd);
         const status =
-          code && code > 0
+          code !== null && code > 0
             ? code
             : signal
               ? 128 + constants.signals[signal]
@@ -377,7 +379,7 @@ function privatePaths(options: TransportOptions, phase: string) {
 }
 function requirePlan(path: string) {
   const info = lstatSync(path, { throwIfNoEntry: false });
-  if (!info?.isFile() || info.size === 0)
+  if (info?.isFile() !== true || info.size === 0)
     throw new Error("No regular saved plan produced");
   chmodSync(path, 0o600);
 }

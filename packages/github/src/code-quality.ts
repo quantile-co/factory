@@ -91,7 +91,7 @@ export async function syncCodeQuality({
       const next = response.headers
         .get("link")
         ?.match(/<([^>]+)>;\s*rel="next"/)?.[1];
-      url = next ? new URL(next, url) : undefined;
+      url = next === undefined || next === "" ? undefined : new URL(next, url);
     }
   }
 
@@ -120,7 +120,7 @@ export async function syncCodeQuality({
   for await (const issue of list<Issue>(
     "/issues?state=all&per_page=100&creator=github-actions%5Bbot%5D",
   )) {
-    if (issue.pull_request || !issue.body?.startsWith(marker)) continue;
+    if (issue.pull_request || issue.body?.startsWith(marker) !== true) continue;
     if (issue.body === body && issue.state === state) return "unchanged";
     await send(new URL(`${issues}/${issue.number}`), "PATCH", { body, state });
     if (issue.state === state) return "updated";

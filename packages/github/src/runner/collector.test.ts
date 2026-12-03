@@ -28,7 +28,10 @@ test("collector receives only runtime observations, not job credentials", () => 
     },
     "otel.test.ts.net",
   );
-  assert(env.QUANTILE_OTELCOL_METADATA);
+  assert(
+    env.QUANTILE_OTELCOL_METADATA !== undefined &&
+      env.QUANTILE_OTELCOL_METADATA !== "",
+  );
   assert.deepEqual(
     JSON.parse(Buffer.from(env.QUANTILE_OTELCOL_METADATA, "base64").toString()),
     { GITHUB_RUN_ID: "123", GITHUB_ACTOR: "alice" },
@@ -101,7 +104,7 @@ test("native process becomes ready, survives start, and flushes on post shutdown
   const server = createServer();
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const address = server.address();
-  assert(address && typeof address !== "string");
+  assert(address !== null && typeof address !== "string");
   const port = address.port;
   await new Promise<void>((resolve, reject) =>
     server.close((error) => (error ? reject(error) : resolve())),

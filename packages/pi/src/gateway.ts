@@ -12,7 +12,7 @@ export { gatewayOrigin };
 const hostedUrl = "https://gateway.us.cloud.langfuse.com/openai/v1";
 export const gatewayBaseUrl = () => {
   const origin = gatewayOrigin();
-  return origin && `${origin}/openai/v1`;
+  return origin === undefined ? undefined : `${origin}/openai/v1`;
 };
 export const isBundledGatewayModel = (model: {
   id: string;
@@ -37,7 +37,7 @@ export function registerGateway(api: ExtensionAPI) {
   for (const provider of [langfuseProvider, quantileProvider]) {
     const privateRoute = provider === quantileProvider;
     const baseUrl = privateRoute ? gatewayBaseUrl() : hostedUrl;
-    if (!baseUrl) continue;
+    if (baseUrl === undefined) continue;
     api.registerProvider(provider, {
       name: privateRoute ? "Quantile" : "Langfuse",
       baseUrl,
@@ -47,7 +47,11 @@ export function registerGateway(api: ExtensionAPI) {
         const apiKey = privateRoute
           ? gatewayAuth
           : process.env.LANGFUSE_GATEWAY_KEY?.trim();
-        if (!apiKey || (!privateRoute && apiKey === gatewayAuth))
+        if (
+          apiKey === undefined ||
+          apiKey === "" ||
+          (!privateRoute && apiKey === gatewayAuth)
+        )
           throw new Error("LANGFUSE_GATEWAY_KEY required for hosted inference");
         return openAIResponsesApi().streamSimple(
           { ...model, api: "openai-responses", baseUrl },
@@ -56,7 +60,7 @@ export function registerGateway(api: ExtensionAPI) {
             ...options,
             headers: {
               ...options?.headers,
-              ...(options?.sessionId
+              ...(options?.sessionId !== undefined && options.sessionId !== ""
                 ? { "langfuse-session-id": options.sessionId }
                 : {}),
             },

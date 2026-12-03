@@ -37,7 +37,7 @@ interface Options {
 }
 function requiredEnvironment(name: string): string {
   const value = process.env[name];
-  if (!value) throw new Error(`Missing ${name}`);
+  if (value === undefined || value === "") throw new Error(`Missing ${name}`);
   return value;
 }
 // Do not inherit ambient TF_VAR_* or backend configuration. Credentials stay out of Nix.
