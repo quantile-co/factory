@@ -46,11 +46,3 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           "$RUNNER_TEMP/github-code-quality/bin/github-code-quality"
-
-  reject-ref:
-    if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
-    permissions: {}
-    runs-on: namespace-profile-factory-4x8;tailscale.spec=quantile
-    steps:
-      - name: Refuse non-main dispatch
-        run: exit 1
