@@ -163,20 +163,6 @@ let
           "          export HINDSIGHT_API_TOKEN\n          pnpm run github:"
         ]
         (loadTaskShell source);
-  # Reject non-main dispatches without checkout or credentials. Only deploy
-  # workflows request the deployment environment.
-  rejectRef =
-    protected:
-    "\n"
-    + indent 2 ''
-      reject-ref:
-        if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
-        ${lib.optionalString protected "environment: prod\n  "}permissions: {}
-        runs-on: namespace-profile-factory-4x8;tailscale.spec=quantile
-        steps:
-          - name: Refuse non-main dispatch
-            run: exit 1
-    '';
   render =
     name: source: layers:
     let
@@ -219,7 +205,6 @@ let
           withInternalCollector (hindsightJob phase (cacheJob jobs.${layer}))
         ) layers
       )
-      + rejectRef true
     );
 in
 {
@@ -236,7 +221,6 @@ in
       type = lib.types.path;
       default = builtins.toFile "github-code-quality.yaml" (
         withInternalCollector (builtins.readFile ../../../etc/github/workflows/github-code-quality.yaml)
-        + rejectRef false
       );
       description = "Scheduled workflow for synchronizing open Standard findings to one issue.";
     };

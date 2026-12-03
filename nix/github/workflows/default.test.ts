@@ -144,9 +144,7 @@ it("renders selected workflows as readable data without building for the target 
     ["plan", "infrastructure"],
     ["apply", "infrastructure"],
   ]) {
-    expect(Object.keys(parseWorkflow(files[phase]).jobs).sort()).toEqual(
-      [layer, "reject-ref"].sort(),
-    );
+    expect(Object.keys(parseWorkflow(files[phase]).jobs)).toEqual([layer]);
   }
   expect(
     parseWorkflow(files.apply).on.workflow_dispatch.inputs.gh_plan_ref.required,
@@ -199,20 +197,6 @@ it("keeps internal checks and tests unprivileged and reserves signing for protec
       writeFileSync(path, source as string);
       const data = workflow(path);
       const ordinary = name === "check" || name === "test";
-      if (!ordinary) {
-        const rejection = data.jobs["reject-ref"];
-        expect(rejection.environment).toBe(
-          name === "codeQuality" ? undefined : "prod",
-        );
-        expect(rejection.if).toBe(
-          "github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'",
-        );
-        expect(rejection.permissions).toEqual({});
-        expect(rejection.steps).toEqual([
-          { name: "Refuse non-main dispatch", run: "exit 1" },
-        ]);
-        delete data.jobs["reject-ref"];
-      }
       for (const job of Object.values(data.jobs) as Array<{
         environment: string;
         permissions?: Record<string, string>;
@@ -303,8 +287,7 @@ it("isolates protected Hindsight credentials during setup", () => {
       }
       const path = join(temporary, `${name}.yaml`);
       writeFileSync(path, source);
-      const { "reject-ref": rejection, ...tasksByLayer } = workflow(path).jobs;
-      expect(rejection.environment).toBe("prod");
+      const tasksByLayer = workflow(path).jobs;
       for (const job of Object.values(tasksByLayer) as Array<{
         if: string;
         environment: string;
@@ -457,11 +440,6 @@ it("keeps protected deployment gates and signed Nix substitutions", () => {
       const data = workflow(join(root, directory, `${name}.yaml`));
       for (const layer of Object.keys(data.jobs)) {
         const job = data.jobs[layer];
-        if (layer === "reject-ref") {
-          expect(job.environment).toBe("prod");
-          expect(job.steps[0].run).toBe("exit 1");
-          continue;
-        }
         const installer = job.steps.find((step: { uses?: string }) =>
           step.uses?.startsWith("cachix/install-nix-action@"),
         );
