@@ -41,13 +41,12 @@ valid_repository if {
 
 valid_environments if {
 	environment := input.resource.github_repository_environment.main[0]
-	branch := environment.dynamic.deployment_branch_policy[0]
-	branch.for_each == "${var.internal_ci && each.key == \"nonprod\" ? [] : [true]}"
-	branch.content[0].protected_branches == false
-	branch.content[0].custom_branch_policies == true
+	branch := environment.deployment_branch_policy[0]
+	branch.protected_branches == false
+	branch.custom_branch_policies == true
 	policy := input.resource.github_repository_environment_deployment_policy.main[0]
 	policy.branch_pattern == "${var.main_branch}"
-	policy.for_each == "${var.internal_ci ? setsubtract(var.environments, [\"nonprod\"]) : var.environments}"
+	policy.for_each == "${var.environments}"
 }
 
 valid_fork_approval if {
@@ -82,6 +81,6 @@ valid_private_fork_policy if {
 
 deny contains "Internal CI must disable private fork PR workflows" if not valid_private_fork_policy
 
-deny contains "Only explicitly selected internal nonprod may admit other branches" if not valid_environments
+deny contains "Every deployment environment must permit only the protected branch" if not valid_environments
 
 deny contains "Fork workflow approval must require all external contributors and preserve the policy on removal" if not valid_fork_approval

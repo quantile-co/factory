@@ -67,7 +67,7 @@ function verifyTaskScope(script: string, phase: string) {
 function expectProtected(job: { if: string; environment: string }) {
   expect(job.if).toContain("github.event_name == 'workflow_dispatch'");
   expect(job.if).toContain("github.ref == 'refs/heads/main'");
-  expect(job.environment).toBe("prod");
+  expect(job.environment).toBe("main");
 }
 
 function namespaceWorkflows(
@@ -239,7 +239,7 @@ it("keeps internal checks and tests unprivileged and reserves signing for protec
           ),
         ).toEqual([job.steps[0]]);
         expect(job.environment).toBe(
-          ordinary || name === "codeQuality" ? undefined : "prod",
+          ordinary || name === "codeQuality" ? undefined : "main",
         );
         if (ordinary) {
           expect(data.permissions).toEqual({ contents: "read" });

@@ -99,7 +99,7 @@ gh run list -R "$GH_REPO" --limit 10 \
 
 Check may have run on the source branch before fast-forwarding main. Confirm its
 exact SHA, not just the branch label. Inspect current production activity; never
-cancel another operator's job. Verify main/prod restrictions, WIF and IAM,
+cancel another operator's job. Verify the branch and environment restrictions, WIF and IAM,
 the effective state bucket and backend prefix, including caller inputs and runtime
 environment overrides. New prefixes use
 `<repository-name>/<environment>/<tf-layer>`; Factory's source target is

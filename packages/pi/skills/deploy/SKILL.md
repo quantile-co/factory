@@ -24,7 +24,7 @@ access or replace resources, so inspect those effects rather than copying defaul
 
 Skill invocation, a source merge, a green Check or a successful Plan is not
 authorization to Apply. Obtain separate approval for each dispatch, credential
-operation, state repair or retry. Preserve main/prod restrictions, WIF,
+operation, state repair or retry. Preserve protected branch and environment restrictions, WIF,
 backend locks, shared production concurrency and deletion protection.
 
 For an explicitly authorized recovery operation, use [break-glass](../break-glass/SKILL.md).

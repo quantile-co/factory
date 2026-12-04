@@ -31,7 +31,7 @@ the layer internally to its directory and existing backend prefix. Shared YAML
 contains neither directory nor backend-prefix arguments. Set
 `github.workflows.layers` to the supported subset. Factory selects Infrastructure
 only, mapped by its app to `tf/infrastructure`, with the source target
-`factory/prod/infrastructure`. Backend prefixes follow
+`factory/prod/infrastructure`. Existing backend prefixes are independent of the GitHub environment. The historical prefixes follow
 `<repository-name>/<environment>/<tf-layer>`, preserving dots in repository names.
 Changing an existing prefix requires a separately approved same-lineage state
 migration before activating its new source mapping; never initialize an empty
@@ -62,7 +62,7 @@ and CI WIF are distinct authentication contexts. Keep credentials out of Git,
 persistent Terraform inputs, Nix values and public logs.
 
 Factory additionally selects `github.workflows.hindsight = true`. Its separately
-approved `prod` secret `HINDSIGHT_API_TOKEN` is explicitly mapped by the repository
+approved `main` secret `HINDSIGHT_API_TOKEN` is explicitly mapped by the repository
 app to `TF_VAR_hindsight_api_token` only for provider subprocesses. This variable
 is sensitive **and ephemeral**, used only by `restful.hindsight`; it must be
 resupplied for every Plan and saved Apply and is never saved in plans or state.
@@ -94,10 +94,9 @@ Before enabling runners, enforce the following **outside workflow YAML**:
   cache access server-side; do not share writable storage between public checks
   and protected jobs. Omitting a mount or setting a client flag is not isolation.
 - Internal private repositories opt into `context = "internal"`. Pair it with
-  `internal_ci = true` and `environments = ["nonprod", "prod"]` in the GitHub
-  module. Disable fork PR workflows at the enforcing org/repo scope. Nonprod
-  permits internal branches and same-repo PRs without reviewers; prod permits
-  only the protected main **branch**, not a matching tag. Review effective
+  `internal_ci = true` in the GitHub module. Disable fork PR workflows at the
+  enforcing org/repo scope. Ordinary checks select no environment; the `main`
+  deployment environment permits only the protected main **branch**, not a tag. Review effective
   environment rules (including unmanaged patterns), runner access and secret
   visibility before adopting a pin. A workflow cannot enforce these by itself.
 - Move reusable credentials to the environments of their actual readers; remove
@@ -112,9 +111,9 @@ not a live secret listing):
 | Job | Token or secrets | Nonsecret Actions variables | Target scope |
 | --- | --- | --- | --- |
 | Check / All, Test | Ephemeral read-only checkout token; no Actions secrets | None | No environment |
-| Code Quality | Ephemeral GitHub token: read findings, write the tracking issue | None | Main-only `prod` |
-| Build | `NPM_TOKEN` (release), `TURBO_TOKEN` and `CACHIX_AUTH_TOKEN` (cache clients) | None | Main-only `prod` |
-| Plan, Apply | GitHub OIDC for cloud auth, `GH_REPO_TOKEN` and `HINDSIGHT_API_TOKEN` (providers), `CACHIX_AUTH_TOKEN` (cache client) | `GCP_PROJECT_ID`, `GCP_WIF_PROVIDER`, `GCP_TF_STATE_BUCKET`, `GCP_WIF_POOL` | Main-only `prod` |
+| Code Quality | Ephemeral GitHub token: read findings, write the tracking issue | None | Main branch; no environment |
+| Build | `NPM_TOKEN` (release), `TURBO_TOKEN` and `CACHIX_AUTH_TOKEN` (cache clients) | None | Protected `main` |
+| Plan, Apply | GitHub OIDC for cloud auth, `GH_REPO_TOKEN` and `HINDSIGHT_API_TOKEN` (providers), `CACHIX_AUTH_TOKEN` (cache client) | `GCP_PROJECT_ID`, `GCP_WIF_PROVIDER`, `GCP_TF_STATE_BUCKET`, `GCP_WIF_POOL` | Protected `main` |
 
 At migration, check **effective** organization visibility, repository duplicates
 and environment bindings by name. Restrict upstream cache grants as well as

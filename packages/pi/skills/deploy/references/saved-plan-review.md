@@ -10,14 +10,14 @@ not a CI job, traced shell or agent tool that captures plan output.
 
 1. Supply the approved full `SHA`, `GH_REPO` (`owner/repo`) and `TF_LAYER`.
     Read the caller and any pinned called workflow at that revision. Verify the
-    protected main/prod `plan.yaml`, selected layer job and its `Plan` step.
+    protected `main` branch and environment in `plan.yaml`, selected layer job and its `Plan` step.
     Trace the step through the consumer's actual task to the root (`TF_DIR`),
     backend prefix and Factory create-only upload. Another workflow, an
     unrecognized job layout or a non-create-only writer is not this procedure.
 2. Verify the **effective producing** `GCP_TF_STATE_BUCKET` from the caller,
-    task arguments and Actions configuration (including `prod` overrides).
+    task arguments and Actions configuration (including overrides on the producing environment).
     For a repository variable use `gh variable get GCP_TF_STATE_BUCKET -R
-    "$GH_REPO"`; for an environment variable add `--env prod`. Check for
+    "$GH_REPO"`; for an environment variable add `--env main` for a `main` producer. Check for
     overrides even if the repository value exists. A denied lookup is not an
     absent override. Compare with the approved backend identity; current
     variables alone are not proof if configuration has changed since the run.
