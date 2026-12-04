@@ -166,6 +166,14 @@ test("creates/opens workspaces without focus and uses agent-agnostic start/promp
           : [],
       };
     if (action === "pane list") return { panes };
+    if (action === "pane process-info")
+      return {
+        process_info: {
+          shell_pid: 42,
+          foreground_process_group_id: 42,
+          foreground_processes: [{ pid: 42 }],
+        },
+      };
     if (action === "agent start") return {};
     if (action === "agent prompt")
       return { agent: { agent_status: "working" } };
@@ -254,6 +262,76 @@ test("creates/opens workspaces without focus and uses agent-agnostic start/promp
     "working",
   ]);
   expect(Number(prompt.values.timeout)).toBeGreaterThan(0);
+});
+
+test("waits for a new pane's foreground shell and refuses a pane occupied while waiting", async () => {
+  const info = (pid: number) => ({
+    process_info: {
+      shell_pid: 42,
+      foreground_process_group_id: pid,
+      foreground_processes: [{ pid }],
+    },
+  });
+  const pane = { pane_id: "child:p1" };
+  const request = vi
+    .fn()
+    .mockResolvedValueOnce({ agents: [] })
+    .mockResolvedValueOnce({ panes: [] })
+    .mockResolvedValueOnce({ agents: [] })
+    .mockResolvedValueOnce({ panes: [pane] })
+    .mockResolvedValueOnce(info(19))
+    .mockResolvedValueOnce({ agents: [] })
+    .mockResolvedValueOnce({ panes: [pane] })
+    .mockResolvedValueOnce(info(42));
+  const herdr = createHerdr({ git: metadata, request });
+  expect(await herdr.inspectWorkspace("child")).toEqual({
+    pane: pane.pane_id,
+    occupied: false,
+  });
+  request
+    .mockResolvedValueOnce({ agents: [] })
+    .mockResolvedValueOnce({ panes: [pane] })
+    .mockResolvedValueOnce(info(19))
+    .mockResolvedValueOnce({ agents: [{ ...pane, workspace_id: "child" }] });
+  expect(await herdr.inspectWorkspace("child")).toEqual({
+    pane: pane.pane_id,
+    occupied: true,
+  });
+  expect(
+    request.mock.calls.every(([args]) =>
+      ["agent list", "pane list", "pane process-info"].includes(
+        args.slice(0, 2).join(" "),
+      ),
+    ),
+  ).toBe(true);
+});
+
+test("an unavailable shell times out without sending input and respects cancellation", async () => {
+  const request = vi.fn(async (args) =>
+    args[0] === "agent" ? { agents: [] } : { panes: [] },
+  );
+  const herdr = createHerdr({ git: metadata, request });
+  await expect(
+    herdr.inspectWorkspace("child", AbortSignal.abort()),
+  ).rejects.toThrow();
+  expect(request).not.toHaveBeenCalled();
+  await expect(herdr.inspectWorkspace("child")).rejects.toThrow(
+    /did not become an available shell.*No agent was started/,
+  );
+  expect(request.mock.calls.every(([args]) => args[1] === "list")).toBe(true);
+}, 8000);
+
+test("a missing child is a startup failure, not a replacement agent or a transcript", async () => {
+  const request = vi.fn().mockRejectedValue({
+    stderr: JSON.stringify({
+      error: { code: "agent_not_found", message: "sensitive terminal text" },
+    }),
+  });
+  const herdr = createHerdr({ git: metadata, request });
+  await expect(herdr.waitForSession("worker", () => true)).rejects.toThrow(
+    /^Child Pi is no longer registered;.*No task prompt was sent\.$/,
+  );
+  expect(request).toHaveBeenCalledOnce();
 });
 
 test("waits past early terminal readiness for Pi's session-start report", async () => {

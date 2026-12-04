@@ -7,7 +7,7 @@ import { registerHindsightStatus } from "./hindsight.ts";
 import { traceClassifier } from "./langfuse.ts";
 import { registerLatest } from "./latest.ts";
 import { selectChild } from "./model.ts";
-import { registerPi } from "./pi.ts";
+import { registerPi, verifyChildRuntime } from "./pi.ts";
 import * as terminal from "./terminal.ts";
 import { registerTracingStatus } from "./tracing-status.ts";
 
@@ -22,6 +22,7 @@ export default function (api: ExtensionAPI) {
     terminal,
     selectChild,
     traceClassifier,
+    verifyChildRuntime,
     herdr: createHerdr({ git }),
   });
 }

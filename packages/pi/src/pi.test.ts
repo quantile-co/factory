@@ -18,7 +18,12 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import * as repositories from "./git.ts";
-import { type Dependencies, registerPi, startWorktree } from "./pi.ts";
+import {
+  type Dependencies,
+  registerPi,
+  startWorktree,
+  verifyChildRuntime,
+} from "./pi.ts";
 
 let base: string;
 let primary: string;
@@ -69,6 +74,7 @@ function dependencies(): Dependencies {
     throw new Error("Unexpected dependency call");
   };
   return {
+    verifyChildRuntime: vi.fn(async () => {}),
     traceClassifier: () => undefined,
     selectChild: vi.fn(async () => ({
       provider: "openai-codex",
@@ -336,6 +342,58 @@ it("uses local placement, forks safely, and never replaces an occupied agent", a
       deps,
     ),
   ).rejects.toThrow(/loses local guidance/);
+});
+
+it("checks the target's offline Pi help before selection, fork or launch", async () => {
+  setupWorktree();
+  writeFileSync(join(child, ".envrc"), "");
+  // The parent Pi is compatible. Only the target environment lacks the flag.
+  writeFileSync(
+    join(base, "pi"),
+    '#!/bin/sh\necho "  --factory-child-receipt <value>"\n',
+    { mode: 0o755 },
+  );
+  const bin = join(child, "bin");
+  mkdirSync(bin);
+  writeFileSync(
+    join(base, "direnv"),
+    '#!/bin/sh\n[ "$1 $2" = "exec ." ] || exit 3\nshift 2\nPATH="$PWD/bin:$PATH" exec "$@"\n',
+    { mode: 0o755 },
+  );
+  writeFileSync(
+    join(bin, "pi"),
+    '#!/bin/sh\n[ "$PI_OFFLINE:$*" = "1:--no-session --help" ] || exit 3\necho "private diagnostic text" >&2\necho "Usage: pi"\n',
+    { mode: 0o755 },
+  );
+  vi.stubEnv("PATH", `${base}:${process.env.PATH}`);
+  const deps = dependencies();
+  deps.verifyChildRuntime = verifyChildRuntime;
+  deps.herdr.openWorktree = async () => "child";
+  deps.herdr.inspectWorkspace = async () => ({
+    pane: "child:p1",
+    occupied: false,
+  });
+  deps.herdr.startAgent = vi.fn();
+  deps.herdr.promptAgent = vi.fn();
+  await expect(
+    startWorktree(
+      { branch: "task", task: "Test", context: "fresh" },
+      { cwd: primary, mode: "tui" } as ExtensionContext,
+      "launch",
+      deps,
+    ),
+  ).rejects.toThrow(
+    /^Child Pi does not advertise --factory-child-receipt.*pinned Factory Pi.*Workspace child.*preserved.*No task prompt was sent\.$/,
+  );
+  expect(deps.selectChild).not.toHaveBeenCalled();
+  expect(deps.herdr.startAgent).not.toHaveBeenCalled();
+  expect(deps.herdr.promptAgent).not.toHaveBeenCalled();
+  expect(existsSync(child)).toBe(true);
+  writeFileSync(
+    join(bin, "pi"),
+    '#!/bin/sh\necho "  --factory-child-receipt <value>"\n',
+  );
+  await verifyChildRuntime(child);
 });
 
 it("preserves a worktree without starting Pi when environment trust fails", async () => {

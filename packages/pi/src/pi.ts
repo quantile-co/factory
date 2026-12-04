@@ -1,3 +1,4 @@
+import { execFile } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import {
   chmodSync,
@@ -12,6 +13,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { promisify, stripVTControlCharacters } from "node:util";
 import type { ClassifierResult, Usage } from "@earendil-works/pi-ai";
 import {
   type ExtensionAPI,
@@ -49,7 +51,59 @@ interface Selection {
   warning?: string;
 }
 
+// Run after direnv trust, before forking or selecting a model. Pi help loads
+// registered extension flags; offline mode leaves missing packages missing.
+export async function verifyChildRuntime(
+  checkout: string,
+  signal?: AbortSignal,
+) {
+  const command = existsSync(join(checkout, ".envrc"))
+    ? ["direnv", "exec", "."]
+    : existsSync(join(checkout, "flake.nix"))
+      ? ["nix", "develop", "--no-write-lock-file", "--command"]
+      : [];
+  const [file, ...args] = [
+    ...command,
+    "env",
+    "PI_OFFLINE=1",
+    "pi",
+    "--no-session",
+    "--help",
+  ];
+  let help: string;
+  try {
+    ({ stdout: help } = await promisify(execFile)(file, args, {
+      cwd: checkout,
+      signal,
+      timeout: 60_000,
+      maxBuffer: 1024 * 1024,
+    }));
+  } catch {
+    signal?.throwIfAborted();
+    throw new Error(
+      "Could not run pi --help in the child checkout's environment. Check its pinned shell and Pi setup.",
+    );
+  }
+  if (
+    !/^\s*--factory-child-receipt[ \t]+<value>/m.test(
+      stripVTControlCharacters(help),
+    )
+  ) {
+    const setup =
+      existsSync(join(checkout, "packages/pi/src/pi.ts")) &&
+      !existsSync(
+        join(checkout, "node_modules/@quantile-co/factory-pi/dist/index.js"),
+      )
+        ? "In the checkout's pinned shell, run pnpm install --frozen-lockfile and pnpm run build."
+        : "Check the repository's pinned Factory Pi package for compatibility and review Pi project trust.";
+    throw new Error(
+      `Child Pi does not advertise --factory-child-receipt. ${setup} Verify with pi --help before retrying.`,
+    );
+  }
+}
+
 export interface Dependencies {
+  verifyChildRuntime: typeof verifyChildRuntime;
   selectChild(
     options: StartOptions,
     ctx: ExtensionContext,
@@ -218,8 +272,12 @@ export async function startWorktree(
     git,
     herdr,
     direnv,
+    verifyChildRuntime,
     selectChild,
-  }: Pick<Dependencies, "git" | "herdr" | "direnv" | "selectChild">,
+  }: Pick<
+    Dependencies,
+    "git" | "herdr" | "direnv" | "verifyChildRuntime" | "selectChild"
+  >,
   signal?: AbortSignal,
   observe?: Parameters<Dependencies["selectChild"]>[3],
 ) {
@@ -270,6 +328,7 @@ export async function startWorktree(
   let path: string | undefined;
   let selection: Selection | undefined;
   let receiptDir: string | undefined;
+  let submitting = false;
   try {
     receiptDir = mkdtempSync(join(lock, "launch-"));
     const receipt = join(receiptDir, "selection.json");
@@ -320,6 +379,7 @@ export async function startWorktree(
           "An agent already occupies this worktree. It was not replaced or prompted.",
       };
     await direnv.trust(repo.primary, path, signal);
+    await verifyChildRuntime(path, signal);
     selection = await selectChild(options, ctx, signal, observe);
     signal?.throwIfAborted();
     const session =
@@ -388,6 +448,7 @@ export async function startWorktree(
       signal,
     );
     signal?.throwIfAborted();
+    submitting = true;
     await herdr.promptAgent(
       name,
       `Work in this linked checkout: ${path}. The parent Pi session remains open. Do not switch the primary checkout or create another worktree for this same task.\n\n${task}`,
@@ -406,7 +467,7 @@ export async function startWorktree(
   } catch (error) {
     throw Object.assign(
       new Error(
-        `${error instanceof Error ? error.message : String(error)}${workspace !== undefined && workspace !== "" ? ` Workspace ${workspace} at ${path} was preserved. Inspect it before retrying: startup or prompt delivery may already have happened.` : " No automatic cleanup or retry was attempted."}`,
+        `${error instanceof Error ? error.message : String(error)}${workspace !== undefined && workspace !== "" ? ` Workspace ${workspace} at ${path} was preserved. ${submitting ? "Inspect it before retrying: task delivery may already have happened." : "No task prompt was sent."}` : " No automatic cleanup or retry was attempted."}`,
         { cause: error },
       ),
       {

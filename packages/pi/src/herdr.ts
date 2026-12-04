@@ -41,23 +41,37 @@ type Repository = {
 
 // biome-ignore lint/suspicious/noExplicitAny: Herdr's JSON response varies by command.
 async function request(args: string[], signal?: AbortSignal): Promise<any> {
-  const { stdout } = await execFileAsync("herdr", args, {
-    signal,
-    timeout: 30000,
-    maxBuffer: 8 * 1024 * 1024,
-  });
-  const response = JSON.parse(stdout);
-  if (response.error)
-    throw new Error(response.error.message ?? "Herdr request failed");
-  return response.result;
+  try {
+    const { stdout } = await execFileAsync("herdr", args, {
+      signal,
+      timeout: 30000,
+      maxBuffer: 8 * 1024 * 1024,
+    });
+    const response = JSON.parse(stdout);
+    if (response.error)
+      throw Object.assign(new Error(), { code: response.error.code });
+    return response.result;
+  } catch (error) {
+    signal?.throwIfAborted();
+    // execFile errors embed argv (including prompts) and arbitrary stderr.
+    throw Object.assign(new Error(`Herdr ${args[0]} ${args[1]} failed.`), {
+      code: herdrErrorCode(error),
+    });
+  }
 }
 
 function herdrErrorCode(error: unknown): string | undefined {
-  try {
-    return JSON.parse((error as { stderr: string }).stderr).error?.code;
-  } catch {
-    return undefined;
+  const e = error as { stderr?: string; stdout?: string; code?: unknown };
+  for (const stream of [e?.stderr, e?.stdout]) {
+    if (typeof stream !== "string") continue;
+    try {
+      const code = JSON.parse(stream).error?.code;
+      if (typeof code === "string") return code;
+    } catch {
+      /* Not a structured Herdr error. */
+    }
   }
+  return typeof e?.code === "string" ? e.code : undefined;
 }
 
 export function createHerdr({
@@ -526,39 +540,81 @@ export function createHerdr({
       workspace: string,
       signal?: AbortSignal,
     ): Promise<{ pane: string; occupied: boolean }> {
-      const { agents } = await herdr(["agent", "list"], signal);
-      const occupied = agents.find(
-        (agent: { workspace_id: string }) => agent.workspace_id === workspace,
-      );
-      if (occupied) return { pane: occupied.pane_id, occupied: true };
-      const { panes } = await herdr(
-        ["pane", "list", "--workspace", workspace],
-        signal,
-      );
-      if (panes.length !== 1)
-        throw new Error(
-          "Existing workspace is not a single available shell pane; no pane was repurposed.",
-        );
-      return { pane: panes[0].pane_id, occupied: false };
+      const timeout = AbortSignal.timeout(3500);
+      const wait = signal ? AbortSignal.any([signal, timeout]) : timeout;
+      try {
+        while (true) {
+          wait.throwIfAborted();
+          const { agents } = await herdr(["agent", "list"], wait);
+          const occupied = agents.find(
+            (agent: { workspace_id: string }) =>
+              agent.workspace_id === workspace,
+          );
+          if (occupied) return { pane: occupied.pane_id, occupied: true };
+          const { panes } = await herdr(
+            ["pane", "list", "--workspace", workspace],
+            wait,
+          );
+          if (panes.length > 1)
+            throw new Error(
+              "Existing workspace is not a single available shell pane; no pane was repurposed.",
+            );
+          if (panes.length === 1) {
+            const pane = panes[0].pane_id;
+            const { process_info: info } = await herdr(
+              ["pane", "process-info", "--pane", pane],
+              wait,
+            );
+            if (
+              info?.shell_pid > 0 &&
+              info.foreground_process_group_id === info.shell_pid &&
+              info.foreground_processes?.length === 1 &&
+              info.foreground_processes[0].pid === info.shell_pid
+            ) {
+              return { pane, occupied: false };
+            }
+          }
+          await delay(100, undefined, { signal: wait });
+        }
+      } catch (error) {
+        signal?.throwIfAborted();
+        if (timeout.aborted)
+          throw new Error(
+            "Child pane did not become an available shell within 3.5 seconds. No agent was started.",
+          );
+        throw error;
+      }
     },
     async startAgent(
       options: { name: string; kind: string; pane: string; args: string[] },
       signal?: AbortSignal,
     ): Promise<void> {
-      await herdr(
-        [
-          "agent",
-          "start",
-          options.name,
-          "--kind",
-          options.kind,
-          "--pane",
-          options.pane,
-          "--",
-          ...options.args,
-        ],
-        signal,
-      );
+      try {
+        await herdr(
+          [
+            "agent",
+            "start",
+            options.name,
+            "--kind",
+            options.kind,
+            "--pane",
+            options.pane,
+            "--",
+            ...options.args,
+          ],
+          signal,
+        );
+      } catch (error) {
+        if (herdrErrorCode(error) === "agent_pane_busy")
+          throw new Error(
+            "Child pane is not an available shell. No agent was started.",
+          );
+        if (herdrErrorCode(error) === "agent_name_not_found")
+          throw new Error(
+            "Child Pi exited or lost its terminal during startup. Inspect the preserved pane before retrying.",
+          );
+        throw error;
+      }
     },
     async waitForSession(
       name: string,
@@ -568,10 +624,24 @@ export function createHerdr({
       const deadline = Date.now() + 30000;
       while (Date.now() < deadline) {
         signal?.throwIfAborted();
-        const { agent } = await herdr(["agent", "get", name], signal);
+        const { agent } = await herdr(["agent", "get", name], signal).catch(
+          (error: unknown) => {
+            if (
+              ["agent_not_found", "agent_name_not_found"].includes(
+                herdrErrorCode(error) ?? "",
+              )
+            )
+              return { agent: undefined };
+            throw error;
+          },
+        );
+        if (!agent?.agent || !agent.name)
+          throw new Error(
+            "Child Pi is no longer registered; it may have exited during startup. Inspect the preserved pane for the startup error. No task prompt was sent.",
+          );
         if (agent.agent !== "pi" || agent.name !== name)
           throw new Error(
-            "The launched Pi agent changed before task submission.",
+            "Herdr reports a different agent identity. No task prompt was sent.",
           );
         if (agent.agent_status === "blocked")
           throw new Error(
