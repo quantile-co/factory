@@ -78,7 +78,11 @@ run "owners_with_members" {
       google_project_iam_member.pipeline_owner["fixture-operator"].role == "roles/owner" &&
       google_project_iam_member.pipeline_owner["fixture-operator"].member == output.workflow_principals.apply["fixture-operator"] &&
       google_project_iam_member.plan_viewer["fixture-operator"].member == output.workflow_principals.plan["fixture-operator"] &&
+      google_project_iam_member.plan_viewer["fixture-operator/retry"].member == "\${output.workflow_principals.plan["fixture-operator"]}:retry" &&
+      google_storage_bucket_iam_member.plan_backend_reader["fixture-operator/retry"].member == output.workflow_principals.plan["fixture-operator/retry"] &&
       google_artifact_registry_repository_iam_member.build_publisher["fixture-operator"].member == output.workflow_principals.build["fixture-operator"] &&
+      google_artifact_registry_repository_iam_member.build_publisher["fixture-operator/retry"].member == "\${output.workflow_principals.build["fixture-operator"]}:retry" &&
+      google_storage_bucket_iam_member.build_receipt_creator["fixture-operator/retry"].member == output.workflow_principals.build["fixture-operator/retry"] &&
       google_storage_bucket_iam_member.build_receipt_creator["fixture-operator"].role == "roles/storage.objectCreator" &&
       google_storage_bucket_iam_member.plan_backend_reader["fixture-operator"].role == "roles/storage.objectViewer" &&
       google_project_iam_custom_role.backend_policy_reader.permissions == toset(["storage.buckets.getIamPolicy"]) &&

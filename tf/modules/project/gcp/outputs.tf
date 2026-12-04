@@ -1,5 +1,5 @@
 output "workflow_principals" {
-  description = "Build, Plan and Apply WIF principals keyed by project owner login."
+  description = "Build, Plan and Apply WIF principals keyed by project owner login; Build and Plan also include later attempts under login/retry keys."
   value       = local.workflow_principals
 }
 

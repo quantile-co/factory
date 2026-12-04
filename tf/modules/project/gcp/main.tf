@@ -112,7 +112,7 @@ resource "google_storage_bucket_iam_member" "plan_reader" {
 
 # Match the entire signed GitHub run tuple emitted by Q0, as one IAM selector.
 locals {
-  workflow_principals = {
+  first_attempt_principals = {
     for phase in ["build", "plan", "apply"] : phase => {
       for login, actor in var.gh_owner_ids : login =>
       "principalSet://iam.googleapis.com/${var.wif_pool}/attribute.context/${replace(join(":", [
@@ -121,6 +121,15 @@ locals {
         "refs/heads/main", "workflow_dispatch", "prod",
       ]), "/", "~")}"
     }
+  }
+
+  # The shared context preserves the seven-field value for attempt 1 and
+  # appends :retry for later attempts. Never grant that value Apply access.
+  workflow_principals = {
+    for phase, members in local.first_attempt_principals : phase => merge(members, {
+      for login, member in members : "${login}/retry" => "${member}:retry"
+      if phase != "apply"
+    })
   }
 }
 
