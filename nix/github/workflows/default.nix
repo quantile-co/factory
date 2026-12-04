@@ -1,6 +1,7 @@
 {
   config,
   lib,
+  options,
   ...
 }:
 let
@@ -147,7 +148,13 @@ let
       );
   hindsightJob =
     phase: source:
-    if phase != "plan" && phase != "apply" then
+    if
+      !(options.quantile-co.factory.hindsight.bankId.isDefined or false)
+      || !(builtins.elem phase [
+        "plan"
+        "apply"
+      ])
+    then
       source
     else
       let

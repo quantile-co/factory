@@ -72,6 +72,7 @@ function expectProtected(job: { if: string; environment: string }) {
 
 function namespaceWorkflows(
   context: "public" | "internal",
+  bank = true,
 ): Record<string, string> {
   return JSON.parse(
     execFileSync(
@@ -91,6 +92,8 @@ function namespaceWorkflows(
         specialArgs = { inherit pkgs; };
         modules = [
           ${root}/nix/github/workflows
+          ${root}/nix/hindsight
+          ${bank ? '{ quantile-co.factory.hindsight.bankId = "example--repo"; }' : "{}"}
           { quantile-co.factory.github.workflows = {
               context = "${context}";
               nixCache = "namespace";
@@ -274,6 +277,11 @@ it("keeps internal checks and tests unprivileged and reserves signing for protec
   } finally {
     rmSync(temporary, { recursive: true, force: true });
   }
+});
+
+it("omits the bank credential when no bank is configured", () => {
+  const { plan, apply } = namespaceWorkflows("public", false);
+  expect(plan + apply).not.toContain("HINDSIGHT_API_TOKEN");
 });
 
 it("isolates protected Hindsight credentials during setup", () => {
