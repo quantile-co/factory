@@ -460,6 +460,9 @@ it("keeps protected deployment gates and signed Nix substitutions", () => {
         ).toEqual(["require-sigs = true"]);
         if (!["build", "plan", "apply"].includes(name)) continue;
         expectProtected(job);
+        expect(job.if.includes("github.run_attempt == '1'")).toBe(
+          name === "apply",
+        );
         expect(data.concurrency["cancel-in-progress"]).toBe(false);
         expect(
           job.steps.some((step: { uses?: string }) =>

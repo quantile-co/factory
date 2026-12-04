@@ -33,6 +33,7 @@ jobs:
     name: Infrastructure
     if: >-
       github.event_name == 'workflow_dispatch' &&
+      github.run_attempt == '1' &&
       github.ref == 'refs/heads/main' &&
       inputs.tf_layer == 'infrastructure'
     runs-on: namespace-profile-factory-4x8;tailscale.spec=quantile
@@ -92,6 +93,7 @@ jobs:
     name: Application
     if: >-
       github.event_name == 'workflow_dispatch' &&
+      github.run_attempt == '1' &&
       github.ref == 'refs/heads/main' &&
       inputs.tf_layer == 'application'
     runs-on: namespace-profile-factory-4x8;tailscale.spec=quantile
