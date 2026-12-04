@@ -1,6 +1,8 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import {
   chmodSync,
+  copyFileSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -14,12 +16,21 @@ import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 
 it("manages an authenticated reader proxy and honors native Nix trust without removing public caches", async () => {
-  const server = createServer();
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const address = server.address();
-  if (!address || typeof address === "string") throw new Error("No test port");
-  const port = address.port;
-  await new Promise<void>((resolve) => server.close(() => resolve()));
+  async function unusedPort() {
+    const server = createServer();
+    await new Promise<void>((resolve) =>
+      server.listen(0, "127.0.0.1", resolve),
+    );
+    const address = server.address();
+    if (!address || typeof address === "string")
+      throw new Error("No test port");
+    const port = address.port;
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    return port;
+  }
+  const port = await unusedPort();
+  let alternatePort = await unusedPort();
+  while (alternatePort === port) alternatePort = await unusedPort();
   const temporary = mkdtempSync(join(tmpdir(), "factory-nixcache-hook-"));
   const bin = join(temporary, "bin");
   mkdirSync(bin);
@@ -84,6 +95,7 @@ require("node:http").createServer((request, response) => {
           workspace = "private-workspace";
           publicKey = "fixture-cache:public";
           port = ${port};
+          alternatePort = ${alternatePort};
           package = fixture // { meta.mainProgram = "nixcache"; };
         };
       } ];
@@ -111,18 +123,25 @@ require("node:http").createServer((request, response) => {
     TEST_TRUSTED: "yes",
     TEST_ALLOWED: `http://127.0.0.1:${port}`,
   };
-  const run = (overrides = {}, repetitions = 1) =>
+  const run = (overrides = {}, repetitions = 1, selectedBinary = binary) =>
     spawnSync(
       "bash",
       [
         "-euo",
         "pipefail",
         "-c",
-        `${hook.repeat(repetitions)}\nprintf '%s' "$NIX_CONFIG"`,
+        `${hook.replaceAll(`NIXCACHE_BINARY=${binary}`, `NIXCACHE_BINARY=${selectedBinary}`).repeat(repetitions)}\nprintf '%s' "$NIX_CONFIG"`,
       ],
       { env: { ...env, ...overrides }, encoding: "utf8", timeout: 15_000 },
     );
   let pid: number | undefined;
+  const alternateState = join(
+    temporary,
+    "nixcache",
+    "tenant_test",
+    String(alternatePort),
+    "proxy",
+  );
   try {
     for (const overrides of [
       { CI: "true" },
@@ -168,6 +187,43 @@ require("node:http").createServer((request, response) => {
       expect(result.stdout).toBe(overrides.NIX_CONFIG ?? base);
       expect(result.stderr).toContain("ask your Nix administrator");
     }
+    const same = join(bin, "identical-nixcache");
+    copyFileSync(binary, same);
+    expect(run({}, 1, same).stdout).toBe(trusted.stdout);
+    expect(readFileSync(state, "utf8")).toBe(record);
+    expect(existsSync(alternateState)).toBe(false);
+
+    const different = join(bin, "different-nixcache");
+    writeFileSync(
+      different,
+      `${readFileSync(binary, "utf8")}\n// other build\n`,
+      { mode: 0o755 },
+    );
+    const alternateUrl = `http://127.0.0.1:${alternatePort}`;
+    const denied = run({ TEST_TRUSTED: "no", NIX_CONFIG: admin }, 1, different);
+    expect(denied.stdout).toBe(admin);
+    expect(denied.stderr).toContain("administrator");
+    expect(existsSync(alternateState)).toBe(false);
+    const approved = {
+      TEST_TRUSTED: "no",
+      TEST_ALLOWED: alternateUrl,
+      NIX_CONFIG: admin,
+    };
+    const missingKey = run({ ...approved, NIX_CONFIG: base }, 1, different);
+    expect(missingKey.stdout).toBe(base);
+    expect(missingKey.stderr).toContain("administrator");
+    expect(existsSync(alternateState)).toBe(false);
+    expect(run(approved, 1, different).stdout).toContain(alternateUrl);
+    const alternateRecord = readFileSync(alternateState, "utf8");
+    expect(alternateRecord).toContain(different);
+    expect(run({}, 1, different).stdout).toContain(alternateUrl);
+    const third = executable("third-nixcache", "process.exit(99);");
+    const full = run({}, 1, third);
+    expect(full.stdout).toBe(base);
+    expect(full.stderr).toContain("both ports");
+    expect(readFileSync(alternateState, "utf8")).toBe(alternateRecord);
+    expect(readFileSync(state, "utf8")).toBe(record);
+    expect(run().stdout).toBe(trusted.stdout);
     const otherTenant = run({ TEST_TENANT: "tenant_other" });
     expect(otherTenant.stdout).toBe(base);
     expect(otherTenant.stderr).toContain("unmanaged proxy");
@@ -183,7 +239,12 @@ require("node:http").createServer((request, response) => {
       }),
     ).toBe("");
   } finally {
+    if (existsSync(alternateState))
+      process.kill(
+        Number(readFileSync(alternateState, "utf8").split(" ")[0]),
+        "SIGTERM",
+      );
     if (pid !== undefined && pid > 0) process.kill(pid, "SIGTERM");
     rmSync(temporary, { recursive: true, force: true });
   }
-});
+}, 30_000);

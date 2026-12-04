@@ -37,6 +37,11 @@ in
       default = 18765;
       description = "Loopback port for the local proxy; use distinct ports for different workspaces.";
     };
+    alternatePort = lib.mkOption {
+      type = lib.types.nullOr lib.types.port;
+      default = if cfg.port < 65535 then cfg.port + 1 else null;
+      description = "Second loopback port for a different managed executable in the same workspace. Reserve distinct ports per workspace; null disables it. Untrusted clients require administrator approval for this URL and the signing key.";
+    };
     shellHook = lib.mkOption {
       type = lib.types.lines;
       default = ''
@@ -50,13 +55,15 @@ in
                   pkgs.jq
                   pkgs.curl
                   pkgs.coreutils
+                  pkgs.diffutils
                 ]
                 ++ lib.optionals pkgs.stdenv.hostPlatform.isLinux [ pkgs.procps ]
               )
             }:"$PATH"
             export NIXCACHE_BINARY=${lib.getExe cfg.package}
             workspace=$1
-            port=$2
+            primary=$2
+            alternate=$3
             if ! nsc auth check-login >/dev/null 2>&1; then
                 echo "Namespace Nix cache: run nsc login for $workspace, then reload the shell." >&2
                 exit 0
@@ -79,59 +86,96 @@ in
                 cache_root=$HOME/.cache
             fi
             umask 077
-            state="$cache_root/nixcache/$tenant/$port"
-            mkdir -p "$state"
-            locked=false
-            for _ in {1..100}; do
-                if mkdir "$state/start.lock" 2>/dev/null; then
-                    locked=true
-                    break
-                fi
-                sleep 0.1
-            done
-            if [[ $locked != true ]]; then
-                echo "Namespace Nix cache: startup is locked at $state/start.lock; leaving caches unchanged." >&2
+            _factory_nixcache_port() (
+              port=$1
+              state="$cache_root/nixcache/$tenant/$port"
+              mkdir -p "$state" || exit 1
+              locked=false
+              for _ in {1..100}; do
+                  if mkdir "$state/start.lock" 2>/dev/null; then
+                      locked=true
+                      break
+                  fi
+                  sleep 0.1
+              done
+              if [[ $locked != true ]]; then
+                  echo "Namespace Nix cache: startup is locked at $state/start.lock; leaving caches unchanged." >&2
+                  exit 0
+              fi
+              trap 'rmdir "$state/start.lock"' EXIT
+              url="http://127.0.0.1:$port"
+              ready() {
+                  curl --silent --fail --connect-timeout 1 --max-time 1 "$url/nix-cache-info" >/dev/null
+              }
+              if [[ -f $state/proxy ]]; then
+                  read -r pid binary <"$state/proxy"
+                  if [[ $pid =~ ^[0-9]+$ ]] && process=$(ps -ww -p "$pid" -o command=) &&
+                      [[ " $process " == *" $binary -foreground -listen 127.0.0.1:$port -cache_dir $state/archives "* ]]; then
+                      if ! ready; then
+                          echo "Namespace Nix cache: managed proxy $pid is not ready; inspect $state/cacheproxy.log." >&2
+                          exit 0
+                      fi
+                      # The managed command names an immutable Nix package file. Different
+                      # store paths can contain the same upstream executable.
+                      if [[ $binary != "$NIXCACHE_BINARY" ]]; then
+                          comparison=0
+                          cmp -s -- "$binary" "$NIXCACHE_BINARY" || comparison=$?
+                          case $comparison in
+                              0) ;;
+                              1) exit "$different_binary" ;;
+                              *) echo "Namespace Nix cache: cannot compare managed proxy $pid with the pinned executable." >&2; exit 1 ;;
+                          esac
+                      fi
+                      printf '%s\n' "$url"
+                      exit 0
+                  fi
+              fi
+              if ready; then
+                  echo "Namespace Nix cache: $url is already in use by an unmanaged proxy; leaving caches unchanged." >&2
+                  exit 0
+              fi
+              "$NIXCACHE_BINARY" -foreground -listen "127.0.0.1:$port" \
+                  -cache_dir "$state/archives" -cache-upstream=local-only \
+                  -log_file "$state/cacheproxy.log" >"$state/process.log" 2>&1 </dev/null &
+              pid=$!
+              for _ in {1..100}; do
+                  if ! kill -0 "$pid" 2>/dev/null; then break; fi
+                  if ready; then
+                      printf '%s %s\n' "$pid" "$NIXCACHE_BINARY" >"$state/proxy"
+                      printf '%s\n' "$url"
+                      exit 0
+                  fi
+                  sleep 0.1
+              done
+              kill -TERM "$pid" 2>/dev/null || true
+              wait "$pid" 2>/dev/null || true
+              echo "Namespace Nix cache: proxy did not start; inspect $state/process.log. Leaving caches unchanged." >&2
+            )
+            # Only a confirmed binary mismatch may select the alternate port.
+            different_binary=42
+            if _factory_nixcache_port "$primary"; then exit 0; else status=$?; fi
+            if [[ $status != "$different_binary" ]]; then exit "$status"; fi
+            if [[ -z $alternate || $alternate == "$primary" ]]; then
+              echo 'Namespace Nix cache: another binary is running and no alternate port is configured.' >&2
+              exit 0
+            fi
+            if ! ${lib.getExe pkgs.nix} store info --json | jq -e '.trusted == true' >/dev/null; then
+              allowed=$(${lib.getExe pkgs.nix} config show trusted-substituters) || exit 1
+              keys=$(${lib.getExe pkgs.nix} config show trusted-public-keys) || exit 1
+              key=${lib.escapeShellArg cfg.publicKey}
+              if [[ " $allowed " != *" http://127.0.0.1:$alternate "* ||
+                    ( -n $key && " $keys " != *" $key "* ) ]]; then
+                echo 'Namespace Nix cache: ask your Nix administrator to approve the alternate substituter and signing key.' >&2
                 exit 0
+              fi
             fi
-            trap 'rmdir "$state/start.lock"' EXIT
-            url="http://127.0.0.1:$port"
-            ready() {
-                curl --silent --fail --connect-timeout 1 --max-time 1 "$url/nix-cache-info" >/dev/null
-            }
-            if [[ -f $state/proxy ]]; then
-                read -r pid binary <"$state/proxy"
-                if [[ $pid =~ ^[0-9]+$ ]] && process=$(ps -ww -p "$pid" -o command=) &&
-                    [[ " $process " == *" $binary -foreground -listen 127.0.0.1:$port "* ]]; then
-                    if [[ $binary == "$NIXCACHE_BINARY" ]] && ready; then
-                        printf '%s\n' "$url"
-                    else
-                        echo "Namespace Nix cache: managed proxy $pid needs attention; inspect $state/cacheproxy.log." >&2
-                    fi
-                    exit 0
-                fi
+            if _factory_nixcache_port "$alternate"; then exit 0; else status=$?; fi
+            if [[ $status == "$different_binary" ]]; then
+              echo 'Namespace Nix cache: both ports are running other managed binaries; leaving them unchanged.' >&2
             fi
-            if ready; then
-                echo "Namespace Nix cache: $url is already in use by an unmanaged proxy; leaving caches unchanged." >&2
-                exit 0
-            fi
-            "$NIXCACHE_BINARY" -foreground -listen "127.0.0.1:$port" \
-                -cache_dir "$state/archives" -cache-upstream=local-only \
-                -log_file "$state/cacheproxy.log" >"$state/process.log" 2>&1 </dev/null &
-            pid=$!
-            for _ in {1..100}; do
-                if ! kill -0 "$pid" 2>/dev/null; then break; fi
-                if ready; then
-                    printf '%s %s\n' "$pid" "$NIXCACHE_BINARY" >"$state/proxy"
-                    printf '%s\n' "$url"
-                    exit 0
-                fi
-                sleep 0.1
-            done
-            kill -TERM "$pid" 2>/dev/null || true
-            wait "$pid" 2>/dev/null || true
-            echo "Namespace Nix cache: proxy did not start; inspect $state/process.log. Leaving caches unchanged." >&2
+            exit "$status"
           )
-          if _nixcache_url=$(_factory_nixcache_setup ${lib.escapeShellArg cfg.workspace} ${toString cfg.port}); then
+          if _nixcache_url=$(_factory_nixcache_setup ${lib.escapeShellArg cfg.workspace} ${toString cfg.port} ${lib.escapeShellArg (toString cfg.alternatePort)}); then
             if [ -n "$_nixcache_url" ]; then
               _nixcache_substituters=$(${lib.getExe pkgs.nix} config show substituters)
               _nixcache_keys=$(${lib.getExe pkgs.nix} config show trusted-public-keys)
