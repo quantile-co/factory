@@ -5,8 +5,8 @@ allowBuilds:
 minimumReleaseAgeExclude:
   - '@vectorize-io/hindsight-coding-agents@0.8.7'
 overrides:
-  # Pi pins the release affected by CVE-2026-137199.
-  cross-spawn@7.0.6: 7.1.0
+  # Pi pins 7.0.6; 7.1.1 also fixes CVE-2026-137197 in the prior override.
+  cross-spawn@7.0.6: 7.1.1
   # Pi 1.5.2 pins the release affected by CVE-2026-140008.
   minimatch@11.0.3: 11.0.7
   # Pi 1.4 pins a release affected by CVE-2026-109869.
