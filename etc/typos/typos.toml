@@ -4,6 +4,10 @@ extend-ignore-re = [
   "[0-9a-fA-F]{32,}",
 ]
 
+[default.extend-words]
+# Python package name in the Experiential wheel lock.
+certifi = "certifi"
+
 [files]
 # Git selects tracked and nonignored untracked files, including hidden source.
 extend-exclude = [
