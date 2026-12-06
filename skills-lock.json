@@ -45,7 +45,7 @@
       "source": "@quantile-co/factory-pi",
       "sourceType": "node_modules",
       "skillPath": "skills/break-glass/SKILL.md",
-      "version": "0.1.12",
+      "version": "0.1.14",
       "computedHash": "ba3f2e012250d479b81a91e5e25f240bda0c10d3200cc1a30a7cca17c4cfb831"
     },
     "clean-architecture": {
@@ -124,15 +124,15 @@
       "source": "@quantile-co/factory-pi",
       "sourceType": "node_modules",
       "skillPath": "skills/day-zero-deploy/SKILL.md",
-      "version": "0.1.12",
-      "computedHash": "1caf78230b8034b76478b0c70db52e2fd6007957fb9327b76d63d6fdd863422c"
+      "version": "0.1.14",
+      "computedHash": "6aca341e9a2e079b8ffdb41670a33158a506f85d1b753bce1d18738136ad884c"
     },
     "deploy": {
       "source": "@quantile-co/factory-pi",
       "sourceType": "node_modules",
       "skillPath": "skills/deploy/SKILL.md",
-      "version": "0.1.12",
-      "computedHash": "a32a4a6f4f8b479ad5db763964da95187f481f6e5fe5e76f27411eeca7725b79"
+      "version": "0.1.14",
+      "computedHash": "9467418510355a1cbe91906c30210e828367b0830b3443a804f982e4ed253c5d"
     },
     "diagnosing-bugs": {
       "source": "mattpocock/skills",
@@ -290,8 +290,8 @@
       "source": "@quantile-co/factory-pi",
       "sourceType": "node_modules",
       "skillPath": "skills/hindsight/SKILL.md",
-      "version": "0.1.12",
-      "computedHash": "dea65b8c0b282058c9b3aacaec26df2625a120bfae96e0957d40219f456b886e"
+      "version": "0.1.14",
+      "computedHash": "385105619ea5a6975b1ae7d114c441d8d9eb16f58b7091e0fa3e2414c8c25b17"
     },
     "hunk-review": {
       "source": "modem-dev/hunk",
