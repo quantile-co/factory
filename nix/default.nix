@@ -14,6 +14,7 @@
     ./direnv
     ./editorconfig
     ./emscripten
+    ./experiential
     ./files
     ./firebase
     ./flake

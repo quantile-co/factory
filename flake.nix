@@ -165,6 +165,7 @@
               inherit tailscale;
               clickhousectl = factory.clickhousectl.package;
               langfuse = factory.langfuse.package;
+              experiential = factory.experiential.package;
             };
 
             # Development tools and ordered shell initialization.
@@ -215,6 +216,7 @@
                 pkgs.openssh
                 factory.clickhousectl.package
                 factory.langfuse.package
+                factory.experiential.package
                 factory.pi.package
                 factory.hindsight.package
                 factory.prek.package
