@@ -110,11 +110,10 @@ it("lifecycle scripts parse but refuse execution outside an orb before service c
 function hookFixture(home: string, name: string) {
   const agents = join(home, ".agents");
   mkdirSync(agents);
-  for (const file of [name, "nix-env"])
-    copyFileSync(
-      new URL(`../../../.agents/${file}`, import.meta.url),
-      join(agents, file),
-    );
+  copyFileSync(
+    new URL(`../../../.agents/${name}`, import.meta.url),
+    join(agents, name),
+  );
   return (env: NodeJS.ProcessEnv = {}) =>
     spawnSync("bash", [join(agents, name)], {
       env: {
@@ -135,8 +134,9 @@ it.each(["setup", "resume"])(
     try {
       const run = hookFixture(home, hookName);
       writeFileSync(
-        join(home, ".agents/nix-env"),
-        "printf 'early stdout\\n'; printf 'early stderr\\n' >&2; return 17\n",
+        join(home, "direnv"),
+        "#!/bin/sh\nprintf 'early stdout\\n'; printf 'early stderr\\n' >&2; exit 17\n",
+        { mode: 0o755 },
       );
       for (let attempt = 0; attempt < 2; attempt++) {
         const result = run();
@@ -165,11 +165,12 @@ it("installs skills before building the orb runtime and stops on provisioning fa
     try {
       const run = hookFixture(home, "setup");
       writeFileSync(
-        join(home, "nix"),
+        join(home, "direnv"),
         `#!/bin/sh
 case "$1" in
-  store) echo '{}' ;;
-  develop) shift 2; exec "$@" ;;
+  allow) ;;
+  # Nix evaluation must never see runtime credentials.
+  exec) test -z "\${QUANTILE_OTLP_ENDPOINT+x}" || exit 93; shift 2; exec "$@" ;;
   *) exit 91 ;;
 esac\n`,
         { mode: 0o755 },
@@ -192,7 +193,10 @@ esac\n`,
       const previous = ["factory-orb-awake.js", "factory-observability.js"];
       for (const name of [...previous, "unrelated.js"])
         writeFileSync(join(plugins, name), "original");
-      const result = run({ FAIL: failure });
+      const result = run({
+        FAIL: failure,
+        QUANTILE_OTLP_ENDPOINT: "https://example.invalid",
+      });
       expect(result.status, result.stdout + result.stderr).toBe(
         failure === "" ? 0 : 17,
       );

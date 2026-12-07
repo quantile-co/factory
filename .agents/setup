@@ -15,10 +15,13 @@ exec > >(tee -a "$amp_logs/setup.log") 2>&1
 amp_log_pid=$!
 trap 'exec 1>&- 2>&-; wait "$amp_log_pid"' EXIT
 unset amp_logs
-source .agents/nix-env
+# direnv loads .envrc, which configures the Nix caches before the dev shell.
+command -v direnv >/dev/null ||
+    nix --extra-experimental-features 'nix-command flakes' profile add --inputs-from . nixpkgs#direnv
+direnv allow .
 # Expand runtime paths inside the pinned shell, not the outer hook.
 # shellcheck disable=SC2016
-nix develop --command bash -euo pipefail -c '
+direnv exec . bash -euo pipefail -c '
   pnpm install --frozen-lockfile
   pnpm run skills:sync
   pnpm run build

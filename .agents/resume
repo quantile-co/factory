@@ -16,9 +16,19 @@ exec > >(tee -a "$amp_logs/resume.log") 2>&1
 amp_log_pid=$!
 trap 'exec 1>&- 2>&-; wait "$amp_log_pid"' EXIT
 unset amp_logs
-source .agents/nix-env
-shell=$(nix print-dev-env)
-eval "$shell"
-unset shell
+# Amp starts the agent with `bash -lc`, so this login-profile block puts the
+# agent and every command it runs in the dev shell. Amp's gh stays first.
+direnv allow .
+profile=$HOME/.bash_profile
+touch "$profile"
+sed -i '/^# >>> factory dev shell$/,/^# <<< factory dev shell$/d' "$profile"
+cat >>"$profile" <<EOF
+# >>> factory dev shell
+eval "\$(cd '$PWD' && DIRENV_LOG_FORMAT= env -u QUANTILE_OTLP_ENDPOINT -u QUANTILE_OTELCOL_DOCKER_STATS direnv export bash)"
+PATH="\$HOME/.amp/bin:\${PATH//"\$HOME/.amp/bin:"/}"
+# <<< factory dev shell
+EOF
+unset profile
+eval "$(direnv export bash)"
 export QUANTILE_OTLP_ENDPOINT QUANTILE_OTELCOL_DOCKER_STATS
 pnpm amp resume --repo quantile-co/factory --directory "$PWD"
