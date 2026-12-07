@@ -236,15 +236,6 @@ importers:
         specifier: 2.9.0
         version: 2.9.0
 
-  apps/amp:
-    dependencies:
-      '@quantile-co/factory-amp':
-        specifier: workspace:*
-        version: link:../../packages/amp
-      commander:
-        specifier: 15.1.0
-        version: 15.1.0
-
   apps/github:
     dependencies:
       '@quantile-co/factory-github':
@@ -273,15 +264,6 @@ importers:
         version: link:../../packages/nix
 
   apps/repo: {}
-
-  packages/amp:
-    dependencies:
-      '@opentelemetry/api':
-        specifier: 1.9.1
-        version: 1.9.1
-      '@quantile-co/factory-otel':
-        specifier: workspace:*
-        version: link:../otel
 
   packages/github:
     dependencies:

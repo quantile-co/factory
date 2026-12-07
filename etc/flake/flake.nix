@@ -53,6 +53,8 @@
             };
             files.entries = {
               ".envrc" = copy tools.direnv.configFile;
+              ".agents/setup" = copy tools.amp.setupFile;
+              ".agents/resume" = copy tools.amp.resumeFile;
               ".gitignore" = seed tools.git.ignoreFile;
               ".husky/pre-push" = copy tools.husky.prePushFile;
               "biome.json" = copy tools.biome.configFile;

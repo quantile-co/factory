@@ -4,11 +4,6 @@
   # Pinned upstream sources; exact revisions live in flake.lock.
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
-    # Scope the SSH security update to Tailscale and its build dependencies.
-    tailscale-nixpkgs = {
-      url = "github:NixOS/nixpkgs/nixos-unstable";
-      flake = false;
-    };
     llm-agents.url = "github:numtide/llm-agents.nix/main";
     semgrep-rules = {
       url = "github:semgrep/semgrep-rules/develop";
@@ -32,10 +27,6 @@
         let
           factory = config.quantile-co.factory;
           agents = inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system};
-          tailscale =
-            (import inputs.tailscale-nixpkgs {
-              inherit (pkgs.stdenv.hostPlatform) system;
-            }).tailscale;
           copy = source: {
             inherit source;
             mode = "copy";
@@ -77,7 +68,6 @@
                     + "          - github\n"
                     + "          - namespace\n"
                     + "          - otel\n"
-                    + "          - amp\n"
                     + "          - pi\n"
                   )
                 ]
@@ -97,7 +87,6 @@
             # Public package outputs.
             flake.packages = {
               amp = agents.amp;
-              herdr = agents.herdr;
               hunk = agents.hunk;
               bash = pkgs.bash;
               coreutils = pkgs.coreutils;
@@ -122,7 +111,6 @@
               factory-github = factory.github.package;
               github-code-quality = factory.github.codeQuality.package;
               nixcache = factory.nixcache.package;
-              otelcol-contrib = factory.otelcol-contrib.package;
               shfmt = pkgs.shfmt;
               age = pkgs.age;
               gh = pkgs.gh;
@@ -161,8 +149,6 @@
               duckdb = pkgs.duckdb;
               postgresql = pkgs.postgresql;
               clickhouse = pkgs.clickhouse;
-              openssh = pkgs.openssh;
-              inherit tailscale;
               clickhousectl = factory.clickhousectl.package;
               langfuse = factory.langfuse.package;
               experiential = factory.experiential.package;
@@ -175,7 +161,6 @@
                 factory.hindsight.shellHook
                 factory.uv.shellHook
                 factory.turbo.shellHook
-                factory.otelcol-contrib.shellHook
               ];
               packages = [
                 pkgs.bash
@@ -190,7 +175,6 @@
                 pkgs.nix
                 pkgs.namespace-cli
                 factory.nixcache.package
-                factory.otelcol-contrib.package
                 pkgs.nodejs_24
                 pkgs.pnpm
                 pkgs.conftest
@@ -208,12 +192,9 @@
                 pkgs.typos
                 pkgs.vale
                 pkgs.yamllint
-                agents.herdr
                 agents.amp
                 agents.hunk
                 pkgs.clickhouse
-                tailscale
-                pkgs.openssh
                 factory.clickhousectl.package
                 factory.langfuse.package
                 factory.experiential.package
@@ -277,6 +258,8 @@
               "LICENSE" = copy factory.license.mitFile;
               ".gitignore" = copy factory.git.ignoreFile;
               ".envrc" = copy factory.direnv.configFile;
+              ".agents/setup" = copy factory.amp.setupFile;
+              ".agents/resume" = copy factory.amp.resumeFile;
               ".husky/pre-push" = copy factory.husky.prePushFile;
               ".editorconfig" = copy factory.editorconfig.configFile;
               ".editorconfig-checker.json" = copy factory.editorconfig.checker.configFile;
@@ -388,6 +371,7 @@
       # Native module entry points for consumers.
       nixModules = {
         default = ./nix;
+        amp = ./nix/amp;
         actionlint = ./nix/actionlint;
         biome = ./nix/biome;
         checkov = ./nix/checkov;
@@ -423,7 +407,6 @@
         nixfmt = ./nix/nixfmt;
         opa = ./nix/opa;
         opentofu = ./nix/opentofu;
-        otelcol-contrib = ./nix/otelcol-contrib;
         pi = ./nix/pi;
         playwright = ./nix/playwright;
         pnpm = ./nix/pnpm;

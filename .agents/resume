@@ -7,8 +7,6 @@ set +x
 }
 cd -- "$(dirname -- "$0")/.."
 umask 077
-# Amp uses short-lived workload identity, never a shared ingestion token.
-export -n QUANTILE_OTLP_ENDPOINT QUANTILE_OTELCOL_DOCKER_STATS
 # Retain early output; close the writer and drain tee when the hook exits.
 amp_logs="$HOME/.local/share/factory-amp/logs"
 mkdir -p "$amp_logs"
@@ -24,11 +22,8 @@ touch "$profile"
 sed -i '/^# >>> factory dev shell$/,/^# <<< factory dev shell$/d' "$profile"
 cat >>"$profile" <<EOF
 # >>> factory dev shell
-eval "\$(cd '$PWD' && DIRENV_LOG_FORMAT= env -u QUANTILE_OTLP_ENDPOINT -u QUANTILE_OTELCOL_DOCKER_STATS direnv export bash)"
+eval "\$(cd '$PWD' && DIRENV_LOG_FORMAT= direnv export bash)"
 PATH="\$HOME/.amp/bin:\${PATH//"\$HOME/.amp/bin:"/}"
 # <<< factory dev shell
 EOF
 unset profile
-eval "$(direnv export bash)"
-export QUANTILE_OTLP_ENDPOINT QUANTILE_OTELCOL_DOCKER_STATS
-pnpm amp resume --repo quantile-co/factory --directory "$PWD"

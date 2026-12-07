@@ -244,13 +244,6 @@
       ]
     },
     {
-      "source": "herdrdev/herdr/skills/herdr",
-      "ref": "2ecf19a92fc3a7fff75b6ce3655ef04f4625ec01",
-      "skills": [
-        "herdr"
-      ]
-    },
-    {
       "source": "modem-dev/hunk/packages/hunk/skills/hunk-review",
       "ref": "0c6feadb58f99ed9a4876d93168ba776e06a27ec",
       "skills": [
@@ -339,13 +332,6 @@
       "ref": "2ce8aa15d05bd57213e6f746f953aafb7ded7a8b",
       "skills": [
         "systematic-debugging"
-      ]
-    },
-    {
-      "source": "tailscale/tailscale-skill/skills/tailscale",
-      "ref": "4f05d353efc56962546aa26ccc59bb08ca699ad1",
-      "skills": [
-        "tailscale"
       ]
     },
     {

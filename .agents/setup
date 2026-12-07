@@ -5,7 +5,6 @@ set +x
     echo 'This hook is only for an Amp orb.' >&2
     exit 1
 }
-unset QUANTILE_OTLP_ENDPOINT QUANTILE_OTELCOL_DOCKER_STATS
 cd -- "$(dirname -- "$0")/.."
 umask 077
 # Retain early output; close the writer and drain tee when the hook exits.
@@ -15,18 +14,13 @@ exec > >(tee -a "$amp_logs/setup.log") 2>&1
 amp_log_pid=$!
 trap 'exec 1>&- 2>&-; wait "$amp_log_pid"' EXIT
 unset amp_logs
+# Snapshots keep files from earlier setups; retire the removed orb lifecycle plugin.
+rm -f "${XDG_CONFIG_HOME:-$HOME/.config}/amp/plugins/quantile-co-factory-amp.js"
 # direnv loads .envrc, which configures the Nix caches before the dev shell.
 command -v direnv >/dev/null ||
     nix --extra-experimental-features 'nix-command flakes' profile add --inputs-from . nixpkgs#direnv
 direnv allow .
-# Expand runtime paths inside the pinned shell, not the outer hook.
-# shellcheck disable=SC2016
 direnv exec . bash -euo pipefail -c '
   pnpm install --frozen-lockfile
-  pnpm run skills:sync
-  pnpm run build
-  pnpm amp setup
-  plugins="${XDG_CONFIG_HOME:-$HOME/.config}/amp/plugins"
-  install -D -m 0644 packages/amp/dist/plugin.js "$plugins/quantile-co-factory-amp.js"
-  rm -f "$plugins/factory-orb-awake.js" "$plugins/factory-observability.js"
+  pnpm run --if-present skills:sync
 '

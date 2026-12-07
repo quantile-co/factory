@@ -83,7 +83,7 @@ program
   )
   .addOption(
     new Option("--npm-package <package>", "Release selection")
-      .choices(["github", "namespace", "otel", "amp", "pi"])
+      .choices(["github", "namespace", "otel", "pi"])
       .env("NPM_PACKAGE")
       .default("github"),
   )

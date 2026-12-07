@@ -126,7 +126,6 @@ it("wires explicit packages and local/generated files without repository policy"
         modules = [ f.nixModules.uv ];
         specialArgs.pkgs = f.inputs.nixpkgs.legacyPackages.aarch64-darwin;
       }).config.quantile-co.factory.uv.shellHook;
-      herdrInShell = builtins.elem f.packages.\${system}.herdr f.devShells.\${system}.default.nativeBuildInputs;
       optionalTools = map (name: {
         exported = builtins.hasAttr name f.packages.\${system};
         selected = builtins.elem f.packages.\${system}.\${name} f.devShells.\${system}.default.nativeBuildInputs;
@@ -147,7 +146,6 @@ it("wires explicit packages and local/generated files without repository policy"
         },
       ),
     ).toBe("/consumer/library");
-    expect(wiring.herdrInShell).toBe(true);
     expect(
       wiring.optionalTools.every(
         (tool: { exported: boolean; selected: boolean }) =>

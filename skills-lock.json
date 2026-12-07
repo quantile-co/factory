@@ -278,14 +278,6 @@
       "computedHash": "e40cc1d348f6d935e28f1e24474302d7368f0a400429271a43b35fe154891dc5",
       "via": "@quantile-co/factory-pi"
     },
-    "herdr": {
-      "source": "herdrdev/herdr",
-      "ref": "2ecf19a92fc3a7fff75b6ce3655ef04f4625ec01",
-      "sourceType": "github",
-      "skillPath": "skills/herdr/SKILL.md",
-      "computedHash": "72177e911f55467de8737174072ec6bb08e30bbf62bceabcb69678e944398b18",
-      "via": "@quantile-co/factory-pi"
-    },
     "hindsight": {
       "source": "@quantile-co/factory-pi",
       "sourceType": "node_modules",
@@ -531,14 +523,6 @@
       "sourceType": "github",
       "skillPath": "skills/systematic-debugging/SKILL.md",
       "computedHash": "276fb0aadb002ab930cc2a56de89e16995a2e3e70b33587652bf0a5fb123148d",
-      "via": "@quantile-co/factory-pi"
-    },
-    "tailscale": {
-      "source": "tailscale/tailscale-skill",
-      "ref": "4f05d353efc56962546aa26ccc59bb08ca699ad1",
-      "sourceType": "github",
-      "skillPath": "skills/tailscale/SKILL.md",
-      "computedHash": "afc1aeb8729d5efd0ca3d9714dcfb6cea860b4ac7688d4ca6c6e8b384edf4ddd",
       "via": "@quantile-co/factory-pi"
     },
     "terraform-style-guide": {

@@ -2,6 +2,7 @@
 {
   imports = [
     ./actionlint
+    ./amp
     ./biome
     ./checkov
     ./clang-format
@@ -38,7 +39,6 @@
     ./nixfmt
     ./opa
     ./opentofu
-    ./otelcol-contrib
     ./pi
     ./playwright
     ./pnpm
