@@ -70,11 +70,16 @@ profile says nothing about Terraform state and never authorizes bootstrap.
     against this example. For an explicitly requested customization, draft the
     exact diff against the current profile ID and version. Preserve access,
     network, cache and other settings. Do not round-trip an incomplete describe
-    response into a full replacement spec. Get separate approval for the update.
+    response into a full replacement spec: it omits the custom image and
+    permissions, so `--spec_file` clears them. To change only the image, pass
+    `--dockerfile etc/namespace/factory-profile.Dockerfile` with the current
+    `--version`. Get separate approval for the update.
 3. Only for a **confirmed missing** profile, render one spec below. Verify the
     workspace's `quantile` Tailscale integration is already configured for
     nonprod enrollment and MagicDNS. Never put enrollment credentials in the
-    image or spec. Use a **published**, reviewed Factory commit that exports
+    image or spec. The image is
+    `etc/namespace/factory-profile.Dockerfile` in the Factory repository,
+    pinned to a **published**, reviewed Factory commit that exports
     `factory-github`. The examples correspond to
     `namespace-profile-factory-4x8;tailscale.spec=quantile` and `namespace-profile-factory-8x16;tailscale.spec=quantile`.
     Supply the approved access level for the workspace; never infer it from size.
@@ -82,8 +87,7 @@ profile says nothing about Terraform state and never authorizes bootstrap.
 ```bash
 set -euo pipefail
 umask 077
-: "${workspace:?verified nsc keychain}" "${FACTORY_REV:?published Factory commit}"
-[[ $FACTORY_REV =~ ^[0-9a-f]{40}$ ]] || exit 1
+: "${workspace:?verified nsc keychain}"
 case "${shape:?required runner size}" in 4x8|8x16) ;; *) exit 1 ;; esac
 case "${access:?approved access level}" in
   ACCESS_LEVEL_RESTRICTED|ACCESS_LEVEL_LIMITED|ACCESS_LEVEL_PERMISSIVE) ;;
@@ -91,20 +95,7 @@ case "${access:?approved access level}" in
 esac
 review=$(mktemp -d)
 spec="$review/factory-$shape.json"
-image=$(cat <<EOF
-ARG NAMESPACE_BASE_IMAGE_REF
-FROM node:24-bookworm-slim@sha256:dc26ae92c9fb15cf6b1d63e20f0944b2efe0f115b20e00be48fb23fceb061c54 AS node24
-FROM nixos/nix:2.28.3@sha256:e623d73af9cac82d1b50784c83e0cf2a4b83bfd2cfe8d5b67809a2fc94e043ac AS factory
-RUN nix --extra-experimental-features 'nix-command flakes' build 'github:quantile-co/factory/$FACTORY_REV#factory-github' --out-link /result && cp -a /result/. /runtime
-FROM \${NAMESPACE_BASE_IMAGE_REF}
-COPY --from=node24 /usr/local/bin/node /usr/local/bin/node
-COPY --from=factory /runtime/ /opt/factory-github/
-ENV ACTIONS_RUNNER_HOOK_JOB_COMPLETED=/opt/factory-github/bin/job-completed.sh
-USER root
-RUN node --version && node -e 'if (Number(process.versions.node.split(".")[0]) !== 24) process.exit(1)' && /opt/factory-github/packages/github/src/runner/runner-collector --version
-USER runner
-EOF
-)
+image=$(<etc/namespace/factory-profile.Dockerfile)
 jq -n --arg image "$image" --arg shape "$shape" --arg access "$access" \
   --argjson cpu "${shape%x*}" --argjson ram "${shape#*x}" '{
     tag: ("factory-" + $shape), os: "ubuntu-24.04", access_level: $access,

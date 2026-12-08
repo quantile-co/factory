@@ -38,7 +38,9 @@ interface State extends Proxy {
 
 function childEnvironment(env: Environment): Environment {
   const result = { ...env };
-  delete result.NIX_CACHE_PRIVATE_KEY;
+  // Only the publisher may request the OIDC token that reveals the signing key.
+  delete result.ACTIONS_ID_TOKEN_REQUEST_TOKEN;
+  delete result.ACTIONS_ID_TOKEN_REQUEST_URL;
   delete result.NIX_CACHE_PROVIDER;
   return result;
 }
@@ -292,6 +294,72 @@ async function ciStart(port: number, context: Context): Promise<void> {
     throw error;
   }
 }
+// Exchange the job's GitHub OIDC token for a short-lived Namespace token that
+// may reveal only the signing key, in a keychain removed before returning.
+async function signingKey(
+  directory: string,
+  context: Context,
+): Promise<string | undefined> {
+  const {
+    ACTIONS_ID_TOKEN_REQUEST_URL: url,
+    ACTIONS_ID_TOKEN_REQUEST_TOKEN: bearer,
+  } = context.env;
+  if (!url || !bearer) return undefined;
+  const tenant = required(context.env, "NIX_CACHE_TENANT");
+  const secret = required(context.env, "NIX_CACHE_SIGNING_SECRET");
+  const request = new URL(url);
+  request.searchParams.set("audience", "namespace-nix-signing");
+  const response = await fetch(request, {
+    headers: { Authorization: `bearer ${bearer}` },
+    signal: context.signal,
+  });
+  if (!response.ok)
+    throw new Error(`GitHub OIDC token request failed (${response.status})`);
+  const { value: jwt } = (await response.json()) as { value?: string };
+  if (jwt === undefined || jwt === "")
+    throw new Error("GitHub returned no OIDC token");
+  const home = mkdtempSync(join(directory, "signer-"));
+  try {
+    const signer = {
+      env: { ...context.env, XDG_CONFIG_HOME: home, TMPDIR: home },
+      signal: context.signal,
+    };
+    await run(
+      "nsc",
+      [
+        "auth",
+        "exchange-oidc-token",
+        "--keychain",
+        "signer",
+        "--tenant_id",
+        tenant,
+        "--token",
+        jwt,
+        "--duration",
+        "15m",
+      ],
+      signer,
+    );
+    const envdef = join(home, "envdef");
+    writeFileSync(envdef, `KEY=${secret}\n`, { mode: 0o600, flag: "wx" });
+    const exported = (
+      await run(
+        "nsc",
+        ["--keychain", "signer", "vault", "export", "--envdef", envdef],
+        signer,
+      )
+    )
+      .split("\n")
+      .at(-1);
+    if (!exported || dirname(resolve(exported)) !== home)
+      throw new Error("Unexpected Vault export path");
+    const key = /^KEY=(.+)$/m.exec(readFileSync(exported, "utf8"))?.[1];
+    if (!key) throw new Error("Vault export has no signing key");
+    return key.trim();
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+}
 async function ciFinish(context: Context): Promise<void> {
   const current = state(context.env);
   if (
@@ -300,17 +368,19 @@ async function ciFinish(context: Context): Promise<void> {
     !(await ready(current.record.url))
   )
     throw new Error("No managed Namespace cache is running");
-  const privateKey = required(context.env, "NIX_CACHE_PRIVATE_KEY").trim();
-  const publicKey = required(context.env, "NIX_CACHE_PUBLIC_KEY").trim();
-  if (publicKey !== current.record.publicKey)
-    throw new Error("Signing key differs from cache setup");
+  const privateKey = await signingKey(current.directory, context);
+  if (privateKey === undefined) {
+    // Fork and Dependabot jobs get no OIDC token, so they only read.
+    console.log("Namespace Nix cache: no GitHub OIDC token; not publishing.");
+    return;
+  }
   if (
     (await run(
       "nix",
       ["key", "convert-secret-to-public"],
       context,
       `${privateKey}\n`,
-    )) !== publicKey
+    )) !== current.record.publicKey
   )
     throw new Error("Nix cache signing keys do not match");
   const paths = await run("nix", ["path-info", "--all"], context);
@@ -370,8 +440,6 @@ export async function namespaceCli(
     await ciCleanup(context);
     return;
   }
-  if (environment.GITHUB_REF !== "refs/heads/main")
-    throw new Error("CI cache writes require main");
   if (action === "proxy")
     await withSpan("cache.setup", () => ciStart(port, context));
   else if (action === "publish")

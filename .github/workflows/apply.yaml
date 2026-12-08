@@ -75,6 +75,10 @@ jobs:
 
       - name: Apply
         env:
+          NIX_CACHE_PROVIDER: namespace
+          NIX_CACHE_PUBLIC_KEY: "quantile-co-nix-1:yta4fRrxneMltwNdE96I8yVACRYREZaP9qarCINA2HU="
+          NIX_CACHE_TENANT: "tenant_0e7ev46jjuep2"
+          NIX_CACHE_SIGNING_SECRET: "sec_hco98bu26c"
           GH_REPO_TOKEN: ${{ secrets.GH_REPO_TOKEN }}
           HINDSIGHT_API_TOKEN: ${{ secrets.HINDSIGHT_API_TOKEN }}
           GH_PLAN_REF: ${{ inputs.gh_plan_ref }} # Prevent shell injection from operator-controlled input.
@@ -83,7 +87,7 @@ jobs:
           direnv="$(nix build --no-link --print-out-paths '.#direnv')/bin/direnv"
           "$direnv" allow .
           "$direnv" exec . pnpm install --frozen-lockfile
-          shell=$(env -u NIX_CACHE_PRIVATE_KEY "$direnv" export bash)
+          shell=$("$direnv" export bash)
           eval "$shell"
           unset shell
           export HINDSIGHT_API_TOKEN

@@ -22,6 +22,7 @@
     "namespace:pack": "pnpm test && pnpm --filter @quantile-co/factory-namespace pack --out dist/npm/factory-namespace.tgz",
     "namespace:stage": "npm stage publish dist/npm/factory-namespace.tgz --access public",
     "github:build": "tsx apps/github/cli.ts build",
+    "github:check": "tsx apps/github/cli.ts check",
     "github:test": "tsx apps/github/cli.ts test",
     "github:code-quality": "tsx apps/github/cli.ts code-quality",
     "github:plan": "tsx apps/github/cli.ts plan",

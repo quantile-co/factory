@@ -8,11 +8,12 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
+import { createServer as createHttpServer } from "node:http";
 import { connect, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
-import { namespaceCli, withNixCache } from "./index.ts";
+import { withNixCache } from "./index.ts";
 
 async function fixture() {
   const root = mkdtempSync(join(tmpdir(), "factory-namespace-"));
@@ -32,7 +33,7 @@ async function fixture() {
   executable(
     "nixcache",
     `
-if (process.env.NIX_CACHE_PRIVATE_KEY) process.exit(80);
+if (process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN) process.exit(80);
 const args = process.argv.slice(2), [host, port] = args[args.indexOf("-listen") + 1].split(":");
 require("node:http").createServer((request, response) => response.end("StoreDir: /nix/store\\n")).listen(Number(port), host);
 `,
@@ -41,7 +42,7 @@ require("node:http").createServer((request, response) => response.end("StoreDir:
     "nix",
     `
 const fs = require("node:fs"), args = process.argv.slice(2);
-if (process.env.NIX_CACHE_PRIVATE_KEY) process.exit(80);
+if (process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN) process.exit(80);
 if (args[0] === "key") {
   if (fs.readFileSync(0, "utf8") !== "fixture-private\\n") process.exit(81);
   console.log("fixture:public");
@@ -56,6 +57,41 @@ else if (args[0] === "copy") {
 } else process.exit(85);
 `,
   );
+  // The signer keychain holds the exchanged token; Vault reveals the key only to it.
+  executable(
+    "nsc",
+    `
+const fs = require("node:fs"), path = require("node:path"), args = process.argv.slice(2);
+if (process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN) process.exit(80);
+const keychain = path.join(process.env.XDG_CONFIG_HOME, "ns/keychain/signer.json");
+if (args[0] === "auth") {
+  if (args.join(" ") !== "auth exchange-oidc-token --keychain signer --tenant_id tenant_fixture --token github-jwt --duration 15m") process.exit(81);
+  fs.mkdirSync(path.dirname(keychain), { recursive: true });
+  fs.writeFileSync(keychain, "{}");
+} else if (args.slice(0, 4).join(" ") === "--keychain signer vault export") {
+  if (!fs.existsSync(keychain)) process.exit(82);
+  if (fs.readFileSync(args[5], "utf8") !== "KEY=sec_fixture\\n") process.exit(83);
+  fs.appendFileSync(process.env.TEST_SIGNER_HOMES, process.env.XDG_CONFIG_HOME + "\\n");
+  const out = path.join(process.env.TMPDIR, "nsc-vault-export-1");
+  fs.writeFileSync(out, "KEY=fixture-private\\n", { mode: 0o600 });
+  console.log(out);
+} else process.exit(84);
+`,
+  );
+  const oidc = createHttpServer((request, response) => {
+    const url = new URL(request.url ?? "", "http://127.0.0.1");
+    if (
+      request.headers.authorization !== "bearer github-request" ||
+      url.searchParams.get("audience") !== "namespace-nix-signing"
+    ) {
+      response.statusCode = 403;
+      response.end();
+    } else response.end(JSON.stringify({ value: "github-jwt" }));
+  });
+  await new Promise<void>((done) => oidc.listen(0, "127.0.0.1", done));
+  const oidcAddress = oidc.address();
+  if (!oidcAddress || typeof oidcAddress === "string")
+    throw new Error("No OIDC port");
   const env = {
     ...process.env,
     PATH: `${bin}:${process.env.PATH}`,
@@ -67,49 +103,47 @@ else if (args[0] === "copy") {
       "substituters = https://quantile-co.cachix.org\ntrusted-public-keys = fixture:public upstream:public",
     RUNNER_TEMP: root,
     GITHUB_ENV: join(root, "environment"),
-    GITHUB_REF: "refs/heads/main",
     NIX_CACHE_PUBLIC_KEY: "fixture:public",
+    NIX_CACHE_TENANT: "tenant_fixture",
+    NIX_CACHE_SIGNING_SECRET: "sec_fixture",
+    ACTIONS_ID_TOKEN_REQUEST_URL: `http://127.0.0.1:${oidcAddress.port}/token?api-version=2.0`,
+    ACTIONS_ID_TOKEN_REQUEST_TOKEN: "github-request",
     TEST_KEY_PATH: join(root, "key-path"),
+    TEST_SIGNER_HOMES: join(root, "signer-homes"),
   };
-  return { root, port, env };
+  return { root, port, env, oidc };
 }
 
-it("does not start a cache for other backends and keeps signing secrets out of task environments", async () => {
+it("does not start a cache for other backends and keeps the signer's token request out of task environments", async () => {
   const task = vi.fn(async (env: NodeJS.ProcessEnv) => {
-    expect(env.NIX_CACHE_PRIVATE_KEY).toBeUndefined();
+    expect(env.ACTIONS_ID_TOKEN_REQUEST_TOKEN).toBeUndefined();
     expect(env.NIX_CONFIG).toBe("existing config");
     return "done";
   });
   expect(
     await withNixCache(task, {
       NIX_CONFIG: "existing config",
-      NIX_CACHE_PRIVATE_KEY: "private",
+      ACTIONS_ID_TOKEN_REQUEST_TOKEN: "github-request",
     }),
   ).toBe("done");
   expect(task).toHaveBeenCalledOnce();
 });
 
-it("wraps the task, publishes restored paths, and always removes the key and stops its proxy", async () => {
+it("wraps the task, publishes restored paths with the Vault key, and always removes the key and stops its proxy", async () => {
   const f = await fixture();
   const env = {
     ...f.env,
     NIX_CACHE_PROVIDER: "namespace",
     NIX_CACHE_PORT: String(f.port),
-    NIX_CACHE_PRIVATE_KEY: "fixture-private",
   };
   let directory = "";
   try {
-    await expect(
-      namespaceCli(["nixcache", "proxy"], {
-        ...env,
-        GITHUB_REF: "refs/heads/topic",
-      }),
-    ).rejects.toThrow("require main");
     for (const failure of ["task", "17", "0"]) {
       rmSync(env.TEST_KEY_PATH, { force: true });
       const result = withNixCache(
         async (taskEnv) => {
-          expect(taskEnv.NIX_CACHE_PRIVATE_KEY).toBeUndefined();
+          expect(taskEnv.ACTIONS_ID_TOKEN_REQUEST_TOKEN).toBeUndefined();
+          expect(taskEnv.ACTIONS_ID_TOKEN_REQUEST_URL).toBeUndefined();
           expect(taskEnv.NIX_CONFIG).toContain(
             "https://quantile-co.cachix.org",
           );
@@ -140,7 +174,32 @@ it("wraps the task, publishes restored paths, and always removes the key and sto
       else
         expect(existsSync(readFileSync(env.TEST_KEY_PATH, "utf8"))).toBe(false);
     }
+    const homes = readFileSync(env.TEST_SIGNER_HOMES, "utf8")
+      .trim()
+      .split("\n");
+    expect(homes).toHaveLength(2);
+    for (const home of homes) expect(existsSync(home)).toBe(false);
   } finally {
+    f.oidc.close();
+    rmSync(f.root, { recursive: true, force: true });
+  }
+});
+
+it("reads but does not publish when the job cannot request a GitHub OIDC token", async () => {
+  const f = await fixture();
+  const env: NodeJS.ProcessEnv = {
+    ...f.env,
+    NIX_CACHE_PROVIDER: "namespace",
+    NIX_CACHE_PORT: String(f.port),
+  };
+  delete env.ACTIONS_ID_TOKEN_REQUEST_URL;
+  delete env.ACTIONS_ID_TOKEN_REQUEST_TOKEN;
+  try {
+    expect(await withNixCache(async () => "done", env)).toBe("done");
+    expect(existsSync(env.TEST_KEY_PATH as string)).toBe(false);
+    expect(existsSync(env.TEST_SIGNER_HOMES as string)).toBe(false);
+  } finally {
+    f.oidc.close();
     rmSync(f.root, { recursive: true, force: true });
   }
 });

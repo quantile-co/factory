@@ -9,6 +9,7 @@ on:
 
 permissions:
   contents: read
+  id-token: write
 
 env:
   pnpm_config_store_dir: /home/runner/.cache/pnpm-store
@@ -40,6 +41,10 @@ jobs:
 
       - name: Run checks, then tests
         env:
+          NIX_CACHE_PROVIDER: namespace
+          NIX_CACHE_PUBLIC_KEY: "quantile-co-nix-1:yta4fRrxneMltwNdE96I8yVACRYREZaP9qarCINA2HU="
+          NIX_CACHE_TENANT: "tenant_0e7ev46jjuep2"
+          NIX_CACHE_SIGNING_SECRET: "sec_hco98bu26c"
           TURBO_CACHE: local:rw
         run: |
           direnv="$(nix build --no-link --print-out-paths '.#direnv')/bin/direnv"

@@ -73,8 +73,9 @@ mapping is unchanged; storage subprocesses receive neither credential.
 
 Factory selects `github.workflows.context = "public"` (the default). Check / All
 runs on ordinary PRs and pushes including main. Test is a manual main check.
-Neither requests an environment, reusable secrets, OIDC or a persistent volume.
-They use runner-local caches and signed public Nix substitutions. Approval is
+Neither requests an environment, reusable secrets or a persistent volume. With
+`nixCache = "namespace"` both request GitHub OIDC only to sign Nix cache
+uploads; fork and Dependabot jobs get no token and only read. Approval is
 permission to run the reviewed revision, not permission to release credentials.
 
 Before enabling runners, enforce the following **outside workflow YAML**:
@@ -111,7 +112,7 @@ not a live secret listing):
 
 | Job | Token or secrets | Nonsecret Actions variables | Target scope |
 | --- | --- | --- | --- |
-| Check / All, Test | Ephemeral read-only checkout token; no Actions secrets | None | No environment |
+| Check / All, Test | Ephemeral read-only checkout token; GitHub OIDC for the Nix signer; no Actions secrets | None | No environment |
 | Code Quality | Ephemeral GitHub token: read findings, write the tracking issue | None | Main-only `prod` |
 | Build | `NPM_TOKEN` (release), `TURBO_TOKEN` and `CACHIX_AUTH_TOKEN` (cache clients) | None | Main-only `prod` |
 | Plan, Apply | GitHub OIDC for cloud auth, `GH_REPO_TOKEN` and `HINDSIGHT_API_TOKEN` (providers), `CACHIX_AUTH_TOKEN` (cache client) | `GCP_PROJECT_ID`, `GCP_WIF_PROVIDER`, `GCP_TF_STATE_BUCKET`, `GCP_WIF_POOL` | Main-only `prod` |
@@ -135,49 +136,34 @@ of these platform outcomes from a local render or a green trusted-main check.
 
 ### Namespace Nix cache
 
-Select `github.workflows.nixCache = "namespace"` to replace Cachix in trusted
-main Build/Plan/Apply jobs. Export `nixcache` from the consumer flake and select
-`factory.nixcache.package` and Nixpkgs `namespace-cli` in its development shell.
-Check and Test never receive the Nix signing key.
-Public Factory continues to use Cachix by default.
-The consumer GitHub TypeScript app pins the published Namespace npm package.
-In `github:build`, `github:plan` and `github:apply`, `withNixCache` wraps
-the existing tasks: start the proxy after frozen dependency
-installation, publish on success and always clean up within the same job step.
-The inline local shell hook is independent of npm and retains local authentication,
-workspace and trust checks. No extra npm-artifact pin in Nix is required.
+Select `github.workflows.nixCache = "namespace"` to add the Namespace Nix cache
+to every Check, Test, Build, Plan and Apply task on every branch; Cachix stays.
+Set `nixcache.publicKey`, `nixcache.tenant` and `nixcache.signingSecret` (the
+Vault object ID of the signing key); the workflows embed these nonsecret values.
+Export `nixcache` from the consumer flake and select `factory.nixcache.package`
+and Nixpkgs `namespace-cli` in its development shell. `withNixCache` wraps the
+`github:check`, `github:test`, `github:build`, `github:plan` and `github:apply`
+tasks: start the proxy, run the task, publish on success and always clean up.
 Use `namespace:nixcache:proxy` and `namespace:nixcache:publish` for cache aliases.
 
-The proxy uses `nsc login` locally; CI needs credentials authorized for the blob
-namespace. Restricted instance credentials returned HTTP 403 in qualification,
-and Namespace rejected `blobs:read`/`blobs:write` in revokable tokens. Confirm a
-supported scoped-authentication flow before provisioning; never substitute broad
-tokens or widen runner profiles implicitly. Verify workspace identity before
-access. Keep runner profiles Restricted and
-existing main-only volume commits; blob-cache authorization is separate.
-Local client flags do not turn a broad credential into a server-enforced reader.
-Never expose a writer proxy or its local cache directory to untrusted jobs.
+The proxy uses the runner's own Namespace credentials for blob reads and writes;
+the profile must allow `blobs` on `nix-cache` (Restricted and Limited do not).
+Revokable tokens reject blob grants. Runner credentials cannot read Vault.
 
-Provision a native Nix signing key through approved secret administration, not
-Terraform or Nix values. Trusted publication reads `NIX_CACHE_PRIVATE_KEY` from
-an Actions secret; `NIX_CACHE_PUBLIC_KEY` is a nonsecret Actions variable.
-Consumers must also trust that public key locally, retain upstream public keys
-and `require-sigs = true`. Keep the private key outside the checkout, persisted
-volumes and Nix store. Rotate consumer trust if it is compromised.
-Source configuration does not authorize key provisioning or production dispatch.
-
-The workflow starts a loopback proxy before entering the shell and publishes
-the store with native signed `nix copy` after a successful task, including paths
-restored from the volume. Publish only closures safe for that private workspace:
-source and configuration paths can be included. Cache credentials, state,
-plans and provider data must never enter the Nix store. No management token or
-signing key is needed in the setup step. The signing key is supplied only to
-publication, checked against the public key, and its temporary file is removed
-on success or failure. Publication and key cleanup live in the GitHub TypeScript
-library/app, not a shell-script file. The CLI requires native main-ref metadata
-and removes the signing secret from the environment of native Nix subprocesses.
-Frozen dependency installation does not receive the signing secret. Cleanup stops
-the proxy even when the task fails.
+Store the native Nix signing key in Namespace Vault through approved secret
+administration, never as an Actions secret, Terraform or Nix value. A Namespace
+trust relationship for issuer `https://token.actions.githubusercontent.com`,
+the repository's immutable `repo:OWNER@ID/REPO@ID:*` subject and audience
+`namespace-nix-signing` grants only `describe`/`reveal` on that object. After
+a successful task, publication requests the job's GitHub OIDC token, exchanges
+it into a temporary `nsc` keychain, reveals the key, checks it against the public
+key and signs `nix copy` of the store, including paths restored from the volume.
+The keychain and key file are removed on success or failure. Task subprocesses
+never receive the OIDC request token. Publish only closures safe for that cache:
+credentials, state, plans and provider data must never enter the Nix store.
+Consumers trust the public key, retain upstream keys and `require-sigs = true`.
+Anyone who can change a branch workflow can sign; rotate the key and consumer
+trust if it is compromised.
 
 For automatic local use, set `nixcache.workspace` to the expected workspace and
 `nixcache.publicKey` to its public signing key, then explicitly compose

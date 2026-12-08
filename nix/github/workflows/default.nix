@@ -90,62 +90,64 @@ let
           )
         ]
         source;
-  cachixSetup = indent 6 ''
-    - name: Set up Cachix
-      uses: cachix/cachix-action@38b082610b782e7e93e209c35fd730d399dee866 # v17
-      with:
-        name: ''${{ github.repository_owner }}
-        authToken: ''${{ secrets.CACHIX_AUTH_TOKEN }}
-        useDaemon: false
-  '';
   loadTaskShell =
     builtins.replaceStrings
       [ "\"$direnv\" exec . pnpm run github:" ]
       [
         (
-          "shell=$(env -u NIX_CACHE_PRIVATE_KEY \"$direnv\" export bash)\n"
+          "shell=$(\"$direnv\" export bash)\n"
           + "          eval \"$shell\"\n          unset shell\n          pnpm run github:"
         )
       ];
+  # Each task's withNixCache wrapper reads the Namespace Nix cache with the
+  # runner's credentials and, when the job can request a GitHub OIDC token,
+  # reveals the Vault signing key just to sign and publish. Cachix stays.
+  nixcache = config.quantile-co.factory.nixcache;
   cacheJob =
     source:
     let
       marker = lib.findFirst (value: lib.hasInfix value source) null (
         map (name: "      - name: ${name}\n        env:\n") [
+          "Run checks"
+          "Run checks, then tests"
           "Build"
           "Plan"
           "Apply"
         ]
       );
+      value = builtins.toJSON;
     in
     if cfg.nixCache == "cachix" then
       source
     else
-      assert lib.assertMsg (lib.hasInfix cachixSetup source) "Workflow Cachix setup changed";
+      assert lib.assertMsg (
+        nixcache.publicKey != "" && nixcache.tenant != "" && nixcache.signingSecret != ""
+      ) "Namespace Nix cache needs nixcache.publicKey, tenant and signingSecret";
       assert lib.assertMsg (marker != null) "Workflow task environment changed";
-      loadTaskShell (
-        builtins.replaceStrings
-          [
-            cachixSetup
+      builtins.replaceStrings
+        [ marker "direnv exec . pnpm run check\n" ]
+        [
+          (
             marker
-            "nix build --no-link --print-out-paths"
-            "\"$direnv\" allow ."
-            "\"$direnv\" exec . pnpm install --frozen-lockfile"
-          ]
-          [
-            ""
-            (
-              marker
-              + "          NIX_CACHE_PROVIDER: namespace\n"
-              + "          NIX_CACHE_PUBLIC_KEY: \${{ vars.NIX_CACHE_PUBLIC_KEY }}\n"
-              + "          NIX_CACHE_PRIVATE_KEY: \${{ secrets.NIX_CACHE_PRIVATE_KEY }}\n"
-            )
-            "env -u NIX_CACHE_PRIVATE_KEY nix build --no-link --print-out-paths"
-            "env -u NIX_CACHE_PRIVATE_KEY \"$direnv\" allow ."
-            "env -u NIX_CACHE_PRIVATE_KEY \"$direnv\" exec . pnpm install --frozen-lockfile"
-          ]
-          source
-      );
+            + "          NIX_CACHE_PROVIDER: namespace\n"
+            + "          NIX_CACHE_PUBLIC_KEY: ${value nixcache.publicKey}\n"
+            + "          NIX_CACHE_TENANT: ${value nixcache.tenant}\n"
+            + "          NIX_CACHE_SIGNING_SECRET: ${value nixcache.signingSecret}\n"
+          )
+          "direnv exec . pnpm run github:check\n"
+        ]
+        source;
+  # Fork and Dependabot jobs receive no OIDC token whatever the request.
+  idToken =
+    source:
+    if cfg.nixCache == "cachix" || lib.hasInfix "  id-token: write\n" source then
+      source
+    else
+      let
+        permissions = "\npermissions:\n  contents: read\n";
+      in
+      assert lib.assertMsg (lib.hasInfix permissions source) "Workflow permissions changed";
+      builtins.replaceStrings [ permissions ] [ (permissions + "  id-token: write\n") ] source;
   hindsightJob =
     phase: source:
     if
@@ -201,7 +203,7 @@ let
       && lib.hasInfix "        default: infrastructure\n" header
     ) "Workflow template sections changed.";
     builtins.toFile name (
-      selectedHeader
+      idToken selectedHeader
       + "\njobs:\n"
       + lib.concatStringsSep "\n" (
         map (
@@ -237,7 +239,7 @@ in
         "namespace"
       ];
       default = "cachix";
-      description = "Remote cache for protected Build/Plan/Apply jobs only.";
+      description = "Remote Nix cache. namespace adds the Namespace cache to every Check/Test/Build/Plan/Apply job alongside Cachix; it needs nixcache.publicKey, tenant and signingSecret.";
     };
     layers = lib.mkOption {
       type = lib.types.listOf (
@@ -259,12 +261,12 @@ in
     };
     check.configFile = lib.mkOption {
       type = lib.types.path;
-      default = builtins.toFile "check.yaml" (ordinaryWorkflow "check");
+      default = builtins.toFile "check.yaml" (idToken (cacheJob (ordinaryWorkflow "check")));
       description = "Check workflow.";
     };
     test.configFile = lib.mkOption {
       type = lib.types.path;
-      default = builtins.toFile "test.yaml" (ordinaryWorkflow "test");
+      default = builtins.toFile "test.yaml" (idToken (cacheJob (ordinaryWorkflow "test")));
       description = "Test workflow.";
     };
     build.layers = lib.mkOption {

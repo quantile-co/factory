@@ -30,11 +30,11 @@ function verifyTaskScope(script: string, phase: string) {
       nix: 'observe nix; printf "%s\\n" "$HOME"',
       direnv:
         'observe "direnv-$1"; if [ "$1" = exec ]; then shift 2; exec "$@"; fi',
-      pnpm: `if [ "$1" = install ]; then observe install; else [ "$1:$2" = "run:github:$PHASE" ]; printf "%s:%s:%s\\n" "$2" "$NIX_CACHE_PRIVATE_KEY" "\${HINDSIGHT_API_TOKEN-}" >> "$HOME/observed"; fi`,
+      pnpm: `if [ "$1" = install ]; then observe install; else [ "$1:$2" = "run:github:$PHASE" ]; printf "%s:%s\\n" "$2" "\${HINDSIGHT_API_TOKEN-}" >> "$HOME/observed"; fi`,
     }))
       writeFileSync(
         join(bin, name),
-        `#!/bin/sh\nset -eu\nobserve() { [ -z "\${NIX_CACHE_PRIVATE_KEY+x}" ] && [ -z "\${HINDSIGHT_API_TOKEN+x}" ] || exit 91; echo "$1" >> "$HOME/observed"; }\n${body}\n`,
+        `#!/bin/sh\nset -eu\nobserve() { [ -z "\${HINDSIGHT_API_TOKEN+x}" ] || exit 91; echo "$1" >> "$HOME/observed"; }\n${body}\n`,
         { mode: 0o755 },
       );
     execFileSync("bash", ["-e", "-o", "pipefail", "-c", script], {
@@ -43,7 +43,6 @@ function verifyTaskScope(script: string, phase: string) {
         HOME: dir,
         PATH: `${bin}:${process.env.PATH}`,
         PHASE: phase,
-        NIX_CACHE_PRIVATE_KEY: "fixture-key",
         ...(memory ? { HINDSIGHT_API_TOKEN: "fixture-memory" } : {}),
       },
     });
@@ -56,7 +55,7 @@ function verifyTaskScope(script: string, phase: string) {
         "install",
         "direnv-allow",
         "direnv-export",
-        `github:${phase}:fixture-key:${memory ? "fixture-memory" : ""}`,
+        `github:${phase}:${memory ? "fixture-memory" : ""}`,
       ]),
     );
   } finally {
@@ -92,7 +91,13 @@ function namespaceWorkflows(
         specialArgs = { inherit pkgs; };
         modules = [
           ${root}/nix/github/workflows
+          ${root}/nix/nixcache
           ${root}/nix/hindsight
+          { quantile-co.factory.nixcache = {
+              publicKey = "fixture-cache:public";
+              tenant = "tenant_fixture";
+              signingSecret = "sec_fixture";
+          }; }
           ${bank ? '{ quantile-co.factory.hindsight.bankId = "example--repo"; }' : "{}"}
           { quantile-co.factory.github.workflows = {
               context = "${context}";
@@ -154,44 +159,66 @@ it("renders selected workflows as readable data without building for the target 
   ).toBe(true);
 });
 
-it("keeps public Check and Test isolated even when cache options are selected", () => {
+// Every runner job reads and writes the Namespace Nix cache; the only signing
+// capability is the job's own OIDC token, which forks and Dependabot never get.
+function expectCacheTask(step: { env?: Record<string, string> }) {
+  expect(step.env).toMatchObject({
+    NIX_CACHE_PROVIDER: "namespace",
+    NIX_CACHE_PUBLIC_KEY: "fixture-cache:public",
+    NIX_CACHE_TENANT: "tenant_fixture",
+    NIX_CACHE_SIGNING_SECRET: "sec_fixture",
+  });
+}
+
+it("keeps public Check and Test free of secrets and environments while they use the Nix cache", () => {
   const files = namespaceWorkflows("public");
   for (const [name, source] of Object.entries(files))
     if (name !== "check" && name !== "test")
       expect(source).not.toContain("/opt/factory-github/bin/job-started.sh");
-  for (const name of ["check", "test"]) {
-    const path = join(root, `.github/workflows/${name}.yaml`);
-    expect(files[name]).toBe(readFileSync(path, "utf8"));
-    const data = workflow(path);
-    expect(data.permissions).toEqual({ contents: "read" });
-    expect(data.jobs.all.environment).toBeUndefined();
-    const steps = data.jobs.all.steps;
-    expect(
-      steps.filter(
-        (s: { run?: string }) =>
-          s.run === "/opt/factory-github/bin/job-started.sh",
-      ),
-    ).toEqual([steps[0]]);
-    expect(steps[1].with["persist-credentials"]).toBe(false);
-    expect(files[name]).not.toMatch(
-      /secrets\.|nscloud-cache-action|cachix\/cachix-action|NIX_CACHE_|remote:|id-token|pull_request_target/,
-    );
-    expect(files[name]).toContain("TURBO_CACHE: local:rw");
-    if (name === "check") {
-      expect(data.name).toBe("Check");
-      expect(data.jobs.all.name).toBe("All");
-      expect(data.jobs.all.if).toBeUndefined();
-      expect(Object.keys(data.on).sort()).toEqual([
-        "pull_request",
-        "push",
-        "workflow_dispatch",
-      ]);
-      expect(data.on.push["branches-ignore"]).not.toContain("main");
+  const temporary = mkdtempSync(join(tmpdir(), "factory-public-workflow-"));
+  try {
+    for (const name of ["check", "test"]) {
+      const path = join(temporary, `${name}.yaml`);
+      writeFileSync(path, files[name]);
+      const data = workflow(path);
+      expect(data.permissions).toEqual({
+        contents: "read",
+        "id-token": "write",
+      });
+      expect(data.jobs.all.environment).toBeUndefined();
+      const steps = data.jobs.all.steps;
+      expect(
+        steps.filter(
+          (s: { run?: string }) =>
+            s.run === "/opt/factory-github/bin/job-started.sh",
+        ),
+      ).toEqual([steps[0]]);
+      expect(steps[1].with["persist-credentials"]).toBe(false);
+      expect(files[name]).not.toMatch(
+        /secrets\.|nscloud-cache-action|cachix\/cachix-action|NIX_CACHE_PRIVATE_KEY|remote:|pull_request_target/,
+      );
+      expect(files[name]).toContain("TURBO_CACHE: local:rw");
+      const task = steps.at(-1);
+      expectCacheTask(task);
+      expect(task.run).toContain(`pnpm run github:${name}\n`);
+      if (name === "check") {
+        expect(data.name).toBe("Check");
+        expect(data.jobs.all.name).toBe("All");
+        expect(data.jobs.all.if).toBeUndefined();
+        expect(Object.keys(data.on).sort()).toEqual([
+          "pull_request",
+          "push",
+          "workflow_dispatch",
+        ]);
+        expect(data.on.push["branches-ignore"]).not.toContain("main");
+      }
     }
+  } finally {
+    rmSync(temporary, { recursive: true, force: true });
   }
 });
 
-it("keeps internal checks and tests unprivileged and reserves signing for protected tasks", () => {
+it("gives internal checks and tests read-only Turbo and every task the Nix cache without stored signing secrets", () => {
   const temporary = mkdtempSync(join(tmpdir(), "factory-namespace-workflow-"));
   try {
     const files = namespaceWorkflows("internal");
@@ -226,9 +253,7 @@ it("keeps internal checks and tests unprivileged and reserves signing for protec
         expect(permissions).toEqual(
           name === "codeQuality"
             ? { contents: "read", "code-quality": "read", issues: "write" }
-            : ["plan", "apply"].includes(name)
-              ? { contents: "read", "id-token": "write" }
-              : { contents: "read" },
+            : { contents: "read", "id-token": "write" },
         );
         const tasks = job.steps.filter(
           (step) => step.env?.NIX_CACHE_PROVIDER === "namespace",
@@ -241,8 +266,14 @@ it("keeps internal checks and tests unprivileged and reserves signing for protec
         expect(job.environment).toBe(
           ordinary || name === "codeQuality" ? undefined : "prod",
         );
+        expect(source).not.toContain("NIX_CACHE_PRIVATE_KEY");
+        if (name === "codeQuality") {
+          expect(tasks).toHaveLength(0);
+          continue;
+        }
+        expect(tasks).toHaveLength(1);
+        expectCacheTask(tasks[0]);
         if (ordinary) {
-          expect(data.permissions).toEqual({ contents: "read" });
           expect(job.if).toBe(
             name === "check"
               ? "github.event_name != 'pull_request' || github.event.pull_request.head.repo.id == github.event.repository.id"
@@ -251,27 +282,10 @@ it("keeps internal checks and tests unprivileged and reserves signing for protec
           expect(source).toContain("secrets.TURBO_TOKEN");
           expect(source).toContain("local:rw,remote:r'");
           expect(source).not.toContain("remote:rw");
-          expect(tasks).toHaveLength(0);
-          expect(source).not.toContain("NIX_CACHE_PRIVATE_KEY");
           continue;
         }
         expect(job.if).toContain("github.ref == 'refs/heads/main'");
-        if (name === "codeQuality") continue;
-        expect(source).not.toContain("cachix/cachix-action@");
-        expect(tasks).toHaveLength(1);
-        expect(tasks[0].env?.NIX_CACHE_PUBLIC_KEY).toBe(
-          `\${{ vars.NIX_CACHE_PUBLIC_KEY }}`,
-        );
-        expect(tasks[0].env?.NIX_CACHE_PRIVATE_KEY).toBe(
-          `\${{ secrets.NIX_CACHE_PRIVATE_KEY }}`,
-        );
-        verifyTaskScope(tasks[0].run ?? "", name);
-        expect(
-          job.steps.filter((step) => step.env?.NIX_CACHE_PRIVATE_KEY),
-        ).toHaveLength(1);
-        expect(
-          job.steps.some((step) => step.name === "Publish Namespace Nix cache"),
-        ).toBe(false);
+        expect(source).toContain("cachix/cachix-action@");
       }
     }
   } finally {

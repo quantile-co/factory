@@ -32,6 +32,11 @@ in
       default = "tenant_0e7ev46jjuep2";
       description = "Namespace tenant ID of the cache workspace (quantile-co by default), for readers that cannot look it up; empty disables them.";
     };
+    signingSecret = lib.mkOption {
+      type = lib.types.str;
+      default = "";
+      description = "Namespace Vault object ID of the CI signing key. Only a GitHub OIDC trust relationship may reveal it; never a key or credential.";
+    };
     publicKey = lib.mkOption {
       type = lib.types.str;
       default = "";

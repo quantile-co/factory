@@ -290,29 +290,34 @@ const runner = program
   .description("Manage the self-hosted runner collector");
 runner.command("job-started").action(() => startRunnerJob(process.env));
 runner.command("job-completed").action(() => completeRunnerJob(process.env));
-program.command("test").action(() =>
-  withNixCache(
-    async (environment) => {
-      await new Promise<void>((resolve, reject) => {
-        const child = spawn("pnpm", ["test"], {
-          env: environment,
-          stdio: "inherit",
-          signal: abort.signal,
+// Check and Test share the Nix cache wrapper; Test runs the checks first.
+for (const task of ["check", "test"])
+  program.command(task).action(() =>
+    withNixCache(
+      async (environment) => {
+        await new Promise<void>((resolve, reject) => {
+          const child = spawn("pnpm", ["run", task], {
+            env: environment,
+            stdio: "inherit",
+            signal: abort.signal,
+          });
+          let failure: Error | undefined;
+          child.on("error", (error) => {
+            failure = error;
+          });
+          child.on("close", (code) => {
+            if (code === 0 && !failure) resolve();
+            else
+              reject(
+                failure ?? new CommandFailure(code ?? 1, `${task} failed`),
+              );
+          });
         });
-        let failure: Error | undefined;
-        child.on("error", (error) => {
-          failure = error;
-        });
-        child.on("close", (code) => {
-          if (code === 0 && !failure) resolve();
-          else reject(failure ?? new CommandFailure(code ?? 1, "Tests failed"));
-        });
-      });
-    },
-    process.env,
-    abort.signal,
-  ),
-);
+      },
+      process.env,
+      abort.signal,
+    ),
+  );
 
 try {
   await withWorkflowTrace("factory.github", () => program.parseAsync());

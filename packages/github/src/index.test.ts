@@ -154,13 +154,13 @@ it("identifies the failed registry operation without exposing its arguments or o
   }
 });
 
-it("GitHub Test runs the ordinary test task without a signing secret and forwards failure", () => {
+it("GitHub Test runs the ordinary test task without the signer's token request and forwards failure", () => {
   const root = mkdtempSync(join(tmpdir(), "factory-github-test-"));
   try {
     const pnpm = join(root, "pnpm");
     writeFileSync(
       pnpm,
-      `#!${process.execPath}\nif (process.env.NIX_CACHE_PRIVATE_KEY) process.exit(80);\nprocess.exit(process.argv[2] === "test" ? 17 : 81);\n`,
+      `#!${process.execPath}\nif (process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN) process.exit(80);\nprocess.exit(process.argv.slice(2).join(" ") === "run test" ? 17 : 81);\n`,
     );
     chmodSync(pnpm, 0o755);
     const result = spawnSync(
@@ -177,7 +177,7 @@ it("GitHub Test runs the ordinary test task without a signing secret and forward
           ...process.env,
           PATH: `${root}:${process.env.PATH}`,
           NIX_CACHE_PROVIDER: "cachix",
-          NIX_CACHE_PRIVATE_KEY: "fixture-private",
+          ACTIONS_ID_TOKEN_REQUEST_TOKEN: "fixture-private",
         },
       },
     );
