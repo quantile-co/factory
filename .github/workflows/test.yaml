@@ -36,6 +36,15 @@ jobs:
             require-sigs = true
             build-dir = ${{ runner.temp }}
 
+      - name: Set up Cachix
+        uses: cachix/cachix-action@38b082610b782e7e93e209c35fd730d399dee866 # v17
+        with:
+          name: ${{ github.repository_owner }}
+          # The runner profile's egress policy injects the Cachix writer token
+          # for cachix.org; the action pushes only when authToken is set.
+          authToken: injected-by-namespace-egress
+          useDaemon: false
+
       - name: Run checks, then tests
         env:
           NIX_CACHE_PROVIDER: namespace

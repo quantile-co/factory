@@ -83,7 +83,8 @@ let
       ];
   # Each task's withNixCache wrapper reads the Namespace Nix cache with the
   # runner's credentials and, when the job can request a GitHub OIDC token,
-  # reveals the Vault signing key just to sign and publish. Cachix stays.
+  # reveals the Vault signing key just to sign and publish. Cachix stays; the
+  # runner profile's egress policy injects its writer token.
   nixcache = config.quantile-co.factory.nixcache;
   cacheJob =
     source:

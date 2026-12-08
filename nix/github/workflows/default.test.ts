@@ -186,7 +186,7 @@ it("keeps public Check and Test free of secrets and environments while they use 
       const steps = data.jobs.all.steps;
       expect(steps[0].with["persist-credentials"]).toBe(false);
       expect(files[name]).not.toMatch(
-        /secrets\.|nscloud-cache-action|cachix\/cachix-action|NIX_CACHE_PRIVATE_KEY|TURBO_|pull_request_target/,
+        /secrets\.|nscloud-cache-action|NIX_CACHE_PRIVATE_KEY|TURBO_|pull_request_target/,
       );
       const task = steps.at(-1);
       expectCacheTask(task);
@@ -458,6 +458,12 @@ it("keeps protected deployment gates and signed Nix substitutions", () => {
             .map((line: string) => line.trim())
             .filter((line: string) => /^require-sigs\s*=/.test(line)),
         ).toEqual(["require-sigs = true"]);
+        // The runner profile's egress policy injects the Cachix writer token;
+        // no job holds it.
+        const cachix = job.steps.find((step: { uses?: string }) =>
+          step.uses?.startsWith("cachix/cachix-action@"),
+        );
+        expect(cachix.with.authToken).toBe("injected-by-namespace-egress");
         if (!["build", "plan", "apply"].includes(name)) continue;
         expectProtected(job);
         expect(data.concurrency["cancel-in-progress"]).toBe(false);
