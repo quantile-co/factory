@@ -81,12 +81,7 @@ jobs:
           NIX_CACHE_PUBLIC_KEY: "quantile-co-nix-1:yta4fRrxneMltwNdE96I8yVACRYREZaP9qarCINA2HU="
           NIX_CACHE_TENANT: "tenant_0e7ev46jjuep2"
           NIX_CACHE_SIGNING_SECRET: "sec_hco98bu26c"
-          TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
         run: |
-          export TURBO_CACHE=local:rw
-          if [ -n "$TURBO_TOKEN" ]; then
-            export TURBO_CACHE=local:rw,remote:rw
-          fi
           direnv="$(nix build --no-link --print-out-paths '.#direnv')/bin/direnv"
           "$direnv" allow .
           "$direnv" exec . pnpm install --frozen-lockfile

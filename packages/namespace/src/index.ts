@@ -447,6 +447,42 @@ export async function namespaceCli(
   else throw new Error("Expected proxy, publish or cleanup");
 }
 
+// The runner's own Namespace identity issues a short-lived Turbo token, so no
+// standing TURBO_TOKEN exists. Every branch reads and writes the shared team.
+async function turboCache(context: Context): Promise<Environment> {
+  const setup = JSON.parse(
+    await run(
+      "nsc",
+      [
+        "cache",
+        "turborepo",
+        "setup",
+        "--team",
+        "main",
+        "--token_duration",
+        "2h",
+        "-o",
+        "json",
+      ],
+      context,
+    ),
+  ) as { api?: string; team?: string; token?: string };
+  if (
+    [setup.api, setup.team, setup.token].some(
+      (value) => value === undefined || value === "",
+    )
+  )
+    throw new Error("Namespace returned no Turbo cache token");
+  if (context.env.GITHUB_ACTIONS === "true")
+    console.log(`::add-mask::${setup.token}`);
+  return {
+    TURBO_API: setup.api,
+    TURBO_TEAM: setup.team,
+    TURBO_TOKEN: setup.token,
+    TURBO_CACHE: "local:rw,remote:rw",
+  };
+}
+
 export async function withNixCache<T>(
   task: (environment: Environment) => Promise<T>,
   environment: Environment = process.env,
@@ -457,7 +493,8 @@ export async function withNixCache<T>(
     return task(childEnvironment(env));
   try {
     await namespaceCli(["nixcache", "proxy"], env, signal);
-    const result = await task(childEnvironment(env));
+    const turbo = await turboCache({ env, signal });
+    const result = await task({ ...childEnvironment(env), ...turbo });
     await namespaceCli(["nixcache", "publish"], env, signal);
     return result;
   } finally {

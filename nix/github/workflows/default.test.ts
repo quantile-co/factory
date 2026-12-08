@@ -195,9 +195,8 @@ it("keeps public Check and Test free of secrets and environments while they use 
       ).toEqual([steps[0]]);
       expect(steps[1].with["persist-credentials"]).toBe(false);
       expect(files[name]).not.toMatch(
-        /secrets\.|nscloud-cache-action|cachix\/cachix-action|NIX_CACHE_PRIVATE_KEY|remote:|pull_request_target/,
+        /secrets\.|nscloud-cache-action|cachix\/cachix-action|NIX_CACHE_PRIVATE_KEY|TURBO_|pull_request_target/,
       );
-      expect(files[name]).toContain("TURBO_CACHE: local:rw");
       const task = steps.at(-1);
       expectCacheTask(task);
       expect(task.run).toContain(`pnpm run github:${name}\n`);
@@ -267,6 +266,7 @@ it("gives internal checks and tests read-only Turbo and every task the Nix cache
           ordinary || name === "codeQuality" ? undefined : "prod",
         );
         expect(source).not.toContain("NIX_CACHE_PRIVATE_KEY");
+        expect(source).not.toContain("TURBO_");
         if (name === "codeQuality") {
           expect(tasks).toHaveLength(0);
           continue;
@@ -279,9 +279,6 @@ it("gives internal checks and tests read-only Turbo and every task the Nix cache
               ? "github.event_name != 'pull_request' || github.event.pull_request.head.repo.id == github.event.repository.id"
               : "github.event_name == 'workflow_dispatch' && github.ref_type == 'branch'",
           );
-          expect(source).toContain("secrets.TURBO_TOKEN");
-          expect(source).toContain("local:rw,remote:r'");
-          expect(source).not.toContain("remote:rw");
           continue;
         }
         expect(job.if).toContain("github.ref == 'refs/heads/main'");

@@ -114,7 +114,7 @@ not a live secret listing):
 | --- | --- | --- | --- |
 | Check / All, Test | Ephemeral read-only checkout token; GitHub OIDC for the Nix signer; no Actions secrets | None | No environment |
 | Code Quality | Ephemeral GitHub token: read findings, write the tracking issue | None | Main-only `prod` |
-| Build | `NPM_TOKEN` (release), `TURBO_TOKEN` and `CACHIX_AUTH_TOKEN` (cache clients) | None | Main-only `prod` |
+| Build | `NPM_TOKEN` (release), `CACHIX_AUTH_TOKEN` (cache client) | None | Main-only `prod` |
 | Plan, Apply | GitHub OIDC for cloud auth, `GH_REPO_TOKEN` and `HINDSIGHT_API_TOKEN` (providers), `CACHIX_AUTH_TOKEN` (cache client) | `GCP_PROJECT_ID`, `GCP_WIF_PROVIDER`, `GCP_TF_STATE_BUCKET`, `GCP_WIF_POOL` | Main-only `prod` |
 
 At migration, check **effective** organization visibility, repository duplicates
@@ -194,12 +194,11 @@ See [Namespace's Nix integration](https://namespace.so/docs/integrations/nix).
 
 ### Turbo cache access
 
-Public Check and Test use local caching only. In internal nonprod, Check may
-request remote reads and Test remote writes with a scoped `TURBO_TOKEN`.
-Build can use a separately scoped prod token. Client cache modes do not restrict
-the token's server-side authority. Do not provision a broad organization token
-for ordinary jobs. Keep payloads outside Terraform, Git and Nix; token rotation
-and retiring old grants require separate approval.
+With `github.workflows.nixCache = "namespace"`, `withNixCache` also runs
+`nsc cache turborepo setup --team main` with the runner's own Namespace identity
+and gives the task a short-lived `TURBO_TOKEN` with `local:rw,remote:rw`. Every
+branch reads and writes the shared Namespace Turbo cache; no workflow references
+a stored Turbo secret. Without it, ordinary jobs cache locally only.
 
 Local developers use a reader-scoped credential, not a general login token:
 

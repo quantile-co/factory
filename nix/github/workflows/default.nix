@@ -124,8 +124,17 @@ let
         nixcache.publicKey != "" && nixcache.tenant != "" && nixcache.signingSecret != ""
       ) "Namespace Nix cache needs nixcache.publicKey, tenant and signingSecret";
       assert lib.assertMsg (marker != null) "Workflow task environment changed";
+      # The wrapper also issues a short-lived Turbo token from the runner's
+      # identity, so no job references a stored TURBO_TOKEN.
       builtins.replaceStrings
-        [ marker "direnv exec . pnpm run check\n" ]
+        [
+          marker
+          "direnv exec . pnpm run check\n"
+          "          TURBO_TOKEN: \${{ secrets.TURBO_TOKEN }}\n"
+          "          TURBO_CACHE: \${{ secrets.TURBO_TOKEN && 'local:rw,remote:r' || 'local:rw' }}\n"
+          "          TURBO_CACHE: local:rw\n"
+          "          export TURBO_CACHE=local:rw\n          if [ -n \"$TURBO_TOKEN\" ]; then\n            export TURBO_CACHE=local:rw,remote:rw\n          fi\n"
+        ]
         [
           (
             marker
@@ -135,6 +144,10 @@ let
             + "          NIX_CACHE_SIGNING_SECRET: ${value nixcache.signingSecret}\n"
           )
           "direnv exec . pnpm run github:check\n"
+          ""
+          ""
+          ""
+          ""
         ]
         source;
   # Fork and Dependabot jobs receive no OIDC token whatever the request.

@@ -63,6 +63,11 @@ else if (args[0] === "copy") {
     `
 const fs = require("node:fs"), path = require("node:path"), args = process.argv.slice(2);
 if (process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN) process.exit(80);
+if (args.slice(0, 3).join(" ") === "cache turborepo setup") {
+  if (args.join(" ") !== "cache turborepo setup --team main --token_duration 2h -o json") process.exit(86);
+  console.log(JSON.stringify({ api: "https://turbo.fixture", team: "main", token: "nsct_fixture" }));
+  process.exit(0);
+}
 const keychain = path.join(process.env.XDG_CONFIG_HOME, "ns/keychain/signer.json");
 if (args[0] === "auth") {
   if (args.join(" ") !== "auth exchange-oidc-token --keychain signer --tenant_id tenant_fixture --token github-jwt --duration 15m") process.exit(81);
@@ -129,7 +134,7 @@ it("does not start a cache for other backends and keeps the signer's token reque
   expect(task).toHaveBeenCalledOnce();
 });
 
-it("wraps the task, publishes restored paths with the Vault key, and always removes the key and stops its proxy", async () => {
+it("wraps the task with a runner-issued Turbo token, publishes restored paths with the Vault key, and always removes the key and stops its proxy", async () => {
   const f = await fixture();
   const env = {
     ...f.env,
@@ -144,6 +149,12 @@ it("wraps the task, publishes restored paths with the Vault key, and always remo
         async (taskEnv) => {
           expect(taskEnv.ACTIONS_ID_TOKEN_REQUEST_TOKEN).toBeUndefined();
           expect(taskEnv.ACTIONS_ID_TOKEN_REQUEST_URL).toBeUndefined();
+          expect(taskEnv).toMatchObject({
+            TURBO_API: "https://turbo.fixture",
+            TURBO_TEAM: "main",
+            TURBO_TOKEN: "nsct_fixture",
+            TURBO_CACHE: "local:rw,remote:rw",
+          });
           expect(taskEnv.NIX_CONFIG).toContain(
             "https://quantile-co.cachix.org",
           );
