@@ -47,6 +47,7 @@
     ./protoc
     ./pylint
     ./readme
+    ./renovate
     ./resend-cli
     ./ruff
     ./semgrep

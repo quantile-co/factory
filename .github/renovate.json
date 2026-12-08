@@ -1,0 +1,11 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", ":semanticCommits"],
+  "dependencyDashboardApproval": true,
+  "automerge": true,
+  "automergeType": "branch",
+  "platformCommit": "enabled",
+  "minimumReleaseAge": "7 days",
+  "nix": { "enabled": true },
+  "vulnerabilityAlerts": { "dependencyDashboardApproval": false }
+}

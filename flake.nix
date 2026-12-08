@@ -332,6 +332,7 @@
                   "nix"
                 ]
               );
+              ".github/renovate.json" = copy factory.renovate.configFile;
               ".pi/settings.json" = copy factory.hindsight.piSettingsFile;
               ".pi/hindsight.json" = copy factory.hindsight.configFile;
               ".pi/pi-goal-x-settings.json" = {
@@ -417,6 +418,7 @@
         pylint = ./nix/pylint;
         hindsight = ./nix/hindsight;
         readme = ./nix/readme;
+        renovate = ./nix/renovate;
         resend-cli = ./nix/resend-cli;
         ruff = ./nix/ruff;
         semgrep = ./nix/semgrep;
