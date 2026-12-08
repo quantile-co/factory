@@ -48,16 +48,7 @@ pnpm test
 
 ## Skills
 
-Run from this repository with Pi.
+Start `amp` in this repository and ask for the skill by name.
 
-- **Day Zero deployment**
-
-  ```sh
-  pi "/skill:day-zero-deploy"
-  ```
-
-- **Steady-state deployment**
-
-  ```sh
-  pi "/skill:deploy"
-  ```
+- **Day Zero deployment**: `Use the day-zero-deploy skill.`
+- **Steady-state deployment**: `Use the deploy skill.`

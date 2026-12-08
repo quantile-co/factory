@@ -7,7 +7,7 @@ description: Plan a clean rebuild in Terraform-root dependency order. Bootstrap 
 
 For a Namespace profile request only, use the [profile procedure below](#namespace-runner-profiles-only-if-required) and stop there.
 For a new Terraform installation, read [the full bootstrap procedure](references/local-state.md) before acting. Work from the consuming repository root in its pinned direnv shell.
-Read `AGENTS.md`, `.pi/memory/MEMORY.md`, the current Terraform root, its
+Read `AGENTS.md`, the current Terraform root, its
 pinned Factory module sources, the consumer's shell and task scripts, and production workflow callers
 **and** called workflows. Set local `TF_DIR` from the repository task/app's mapping
 of the workflow's logical `--tf-layer`. Do not substitute unverified bootstrap instructions

@@ -82,7 +82,6 @@ it("wires explicit packages and local/generated files without repository policy"
           quantile-co.factory.flake.devShell.packages = [ pkgs.hello ];
           quantile-co.factory.flake.devShell.shellHook = pkgs.lib.concatStringsSep "\\n" [
             config.quantile-co.factory.files.shellHook
-            config.quantile-co.factory.hindsight.shellHook
             config.quantile-co.factory.uv.shellHook
             config.quantile-co.factory.turbo.shellHook
           ];
@@ -186,7 +185,7 @@ it("wires explicit packages and local/generated files without repository policy"
         [
           "-c",
           `${environment}
-printf '%s\\0%s\\0%s\\0%s\\0%s\\0%s' "$HINDSIGHT_CONFIG" "$HINDSIGHT_OPT_IN_PATHS" "$UV_PYTHON" "$UV_PYTHON_DOWNLOADS" "$LD_LIBRARY_PATH" "$TURBO_CACHE"
+printf '%s\\0%s\\0%s\\0%s' "$UV_PYTHON" "$UV_PYTHON_DOWNLOADS" "$LD_LIBRARY_PATH" "$TURBO_CACHE"
 `,
         ],
         {
@@ -196,8 +195,6 @@ printf '%s\\0%s\\0%s\\0%s\\0%s\\0%s' "$HINDSIGHT_CONFIG" "$HINDSIGHT_OPT_IN_PATH
             ...process.env,
             NODE_PATH: "",
             NODE_OPTIONS: "",
-            PI_MEMORY_DIR: "/wrong/checkout",
-            PI_MEMORY_EXIT_SUMMARY: "1",
             UV_PYTHON: "/wrong/python",
             UV_PYTHON_DOWNLOADS: "automatic",
             LD_LIBRARY_PATH: "/existing/library",
@@ -206,8 +203,6 @@ printf '%s\\0%s\\0%s\\0%s\\0%s\\0%s' "$HINDSIGHT_CONFIG" "$HINDSIGHT_OPT_IN_PATH
         },
       ).split("\0");
     const expectedEnvironment = [
-      join(root, ".pi/hindsight.json"),
-      root,
       wiring.python,
       "never",
       `${wiring.libraries}/existing/library`,

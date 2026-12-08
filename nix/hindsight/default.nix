@@ -1,15 +1,9 @@
 {
-  config,
   lib,
   pkgs,
   ...
 }:
 let
-  cfg = config.quantile-co.factory.hindsight;
-  json = pkgs.formats.json { };
-  upstream = "@vectorize-io/hindsight-coding-agents";
-  upstreamVersion =
-    (builtins.fromJSON (builtins.readFile ../../package.json)).devDependencies.${upstream};
   platforms = {
     x86_64-linux = {
       suffix = "linux-amd64";
@@ -67,48 +61,6 @@ in
     bankId = lib.mkOption {
       type = lib.types.strMatching "[a-z0-9][a-z0-9._-]*--[a-z0-9][a-z0-9._-]*";
       description = "Explicit organization-qualified bank ID; never derive it from a checkout basename.";
-    };
-    configFile = lib.mkOption {
-      type = lib.types.path;
-      default = json.generate "hindsight-coding-agent.json" (
-        builtins.fromJSON (builtins.readFile ../../etc/hindsight/coding-agent.json)
-        // {
-          bankId = cfg.bankId;
-        }
-      );
-      description = "Nonsecret native configuration; copy to .pi/hindsight.json. Authentication stays in HINDSIGHT_API_TOKEN.";
-    };
-    piSettingsFile = lib.mkOption {
-      type = lib.types.path;
-      default =
-        let
-          settings = builtins.fromJSON (builtins.readFile config.quantile-co.factory.pi.settingsFile);
-        in
-        json.generate "hindsight-pi-settings.json" (
-          settings
-          // {
-            packages =
-              builtins.filter (
-                package: !(builtins.isString package && lib.hasPrefix "npm:pi-memory" package)
-              ) settings.packages
-              ++ [ "npm:${upstream}@${upstreamVersion}" ];
-            # Upstream has no Pi manifest; load its entrypoint explicitly after
-            # Pi installs the pinned package into the trusted project's npm root.
-            extensions = settings.extensions ++ [ "./npm/node_modules/${upstream}/dist/pi.js" ];
-          }
-        );
-      description = "Opt-in Pi settings replacing pi-memory with the pinned upstream Hindsight extension directly.";
-    };
-    shellHook = lib.mkOption {
-      type = lib.types.lines;
-      default = ''
-        factory_hindsight_root="$(${lib.getExe pkgs.git} rev-parse --show-toplevel)" || return
-        export HINDSIGHT_CONFIG="$factory_hindsight_root/.pi/hindsight.json"
-        export HINDSIGHT_OPT_IN_PATHS="$factory_hindsight_root"
-        unset PI_MEMORY_DIR PI_MEMORY_EXIT_SUMMARY
-        unset factory_hindsight_root
-      '';
-      description = "Select checkout-local native configuration without reading credentials, creating banks or uploading memory.";
     };
   };
 }

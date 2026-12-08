@@ -7,7 +7,7 @@
       "sourceType": "github",
       "skillPath": "a-philosophy-of-software-design/SKILL.md",
       "computedHash": "0abb6e5dd4568beba79150908492df9396d493fe224a59857cca123cff0d3893",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "accessibility": {
       "source": "addyosmani/web-quality-skills",
@@ -15,7 +15,7 @@
       "sourceType": "github",
       "skillPath": "skills/accessibility/SKILL.md",
       "computedHash": "612f913bcb03f0787b103c848cd7664b676a9aaf31f25d3270cc69cf5caaab95",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "async-python-patterns": {
       "source": "wshobson/agents",
@@ -23,7 +23,7 @@
       "sourceType": "github",
       "skillPath": "plugins/python-development/skills/async-python-patterns/SKILL.md",
       "computedHash": "35bc80697c3ba879e32cee7e2728ed2db0d16499875bb718736fd1160fddc2d6",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "bash-defensive-patterns": {
       "source": "wshobson/agents",
@@ -31,7 +31,7 @@
       "sourceType": "github",
       "skillPath": "plugins/shell-scripting/skills/bash-defensive-patterns/SKILL.md",
       "computedHash": "273cd627fc3b12b9313f6a5fbfd2bb7ac9ee469716d01fb2104477f7b47a9bf9",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "best-practices": {
       "source": "addyosmani/web-quality-skills",
@@ -39,13 +39,13 @@
       "sourceType": "github",
       "skillPath": "skills/best-practices/SKILL.md",
       "computedHash": "ca00ef2671d65a7442bc796e8744cd3d759f92c01640f2fbcab638889c494424",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "break-glass": {
-      "source": "@quantile-co/factory-pi",
+      "source": "@quantile-co/factory-skills",
       "sourceType": "node_modules",
       "skillPath": "skills/break-glass/SKILL.md",
-      "version": "0.1.14",
+      "version": "0.0.0",
       "computedHash": "ba3f2e012250d479b81a91e5e25f240bda0c10d3200cc1a30a7cca17c4cfb831"
     },
     "clean-architecture": {
@@ -54,7 +54,7 @@
       "sourceType": "github",
       "skillPath": "clean-architecture/SKILL.md",
       "computedHash": "84fd3d3edd262c968d49c8b57c51370974feb0e28832a8dcc8049f1347e50da8",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "clickhouse-architecture-advisor": {
       "source": "ClickHouse/agent-skills",
@@ -62,7 +62,7 @@
       "sourceType": "github",
       "skillPath": "skills/clickhouse-architecture-advisor/SKILL.md",
       "computedHash": "5cecc53a1aa47ff41f84b7f984c1242d70af09b8bbce4f52d423dd5a06f5ae0b",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "clickhouse-best-practices": {
       "source": "ClickHouse/agent-skills",
@@ -70,7 +70,7 @@
       "sourceType": "github",
       "skillPath": "skills/clickhouse-best-practices/SKILL.md",
       "computedHash": "4523a31bd5911ec70b68533d7d15bc445bca2e77b1bd6f649d5a36d52bdcc099",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "code-complete": {
       "source": "ciembor/agent-rules-books",
@@ -78,7 +78,7 @@
       "sourceType": "github",
       "skillPath": "code-complete/SKILL.md",
       "computedHash": "30b88bae88b379a86b8d5443bf274d00c8006204f9627c98849df6eb01929a04",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "code-review": {
       "source": "mattpocock/skills",
@@ -86,7 +86,7 @@
       "sourceType": "github",
       "skillPath": "skills/engineering/code-review/SKILL.md",
       "computedHash": "57cfd4ceb011f05e58a1a4f4cad3b2e03419d371f8990f4bcb32ff0d435a039f",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "codebase-design": {
       "source": "mattpocock/skills",
@@ -94,7 +94,7 @@
       "sourceType": "github",
       "skillPath": "skills/engineering/codebase-design/SKILL.md",
       "computedHash": "b2888e4f4e8c0af3bfd557575a64b905c44e6248c3101d72077816882b3a92b9",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "context-compression": {
       "source": "muratcankoylan/Agent-Skills-for-Context-Engineering",
@@ -102,7 +102,7 @@
       "sourceType": "github",
       "skillPath": "skills/context-compression/SKILL.md",
       "computedHash": "34637ce388c2e61fa4b9b0cdbb719d67f46853322b0e2c75796306c70f3affa3",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "context-optimization": {
       "source": "muratcankoylan/Agent-Skills-for-Context-Engineering",
@@ -110,7 +110,7 @@
       "sourceType": "github",
       "skillPath": "skills/context-optimization/SKILL.md",
       "computedHash": "8f88a8b9aa7e78d0e8bae571ff452dec0c037f8c20275540d396291aeea43606",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "core-web-vitals": {
       "source": "addyosmani/web-quality-skills",
@@ -118,20 +118,20 @@
       "sourceType": "github",
       "skillPath": "skills/core-web-vitals/SKILL.md",
       "computedHash": "601b2cbb920fb0ea9814a3f11232d7883e1eb0923865218502ab1d73e9fc5172",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "day-zero-deploy": {
-      "source": "@quantile-co/factory-pi",
+      "source": "@quantile-co/factory-skills",
       "sourceType": "node_modules",
       "skillPath": "skills/day-zero-deploy/SKILL.md",
-      "version": "0.1.14",
+      "version": "0.0.0",
       "computedHash": "6aca341e9a2e079b8ffdb41670a33158a506f85d1b753bce1d18738136ad884c"
     },
     "deploy": {
-      "source": "@quantile-co/factory-pi",
+      "source": "@quantile-co/factory-skills",
       "sourceType": "node_modules",
       "skillPath": "skills/deploy/SKILL.md",
-      "version": "0.1.14",
+      "version": "0.0.0",
       "computedHash": "9467418510355a1cbe91906c30210e828367b0830b3443a804f982e4ed253c5d"
     },
     "diagnosing-bugs": {
@@ -140,7 +140,7 @@
       "sourceType": "github",
       "skillPath": "skills/engineering/diagnosing-bugs/SKILL.md",
       "computedHash": "ede7254edbd22fcab97a0941511f7d440d8f9a249348fea97c50987ad5501674",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "differential-review": {
       "source": "trailofbits/skills",
@@ -148,7 +148,7 @@
       "sourceType": "github",
       "skillPath": "plugins/differential-review/skills/differential-review/SKILL.md",
       "computedHash": "3c330b7d8e2a7a6bba9ff9c7f9971d3b6c17fef84b9382efdd325abdd481371c",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "docker-build-strategies": {
       "source": "docker/skills",
@@ -156,7 +156,7 @@
       "sourceType": "github",
       "skillPath": "skills/docker-build-strategies/SKILL.md",
       "computedHash": "e6a297d613873cf74b030655ee8405ca4434980cfb0dfd412ac5aa4e213d3d5c",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "docker-compose-patterns": {
       "source": "docker/skills",
@@ -164,7 +164,7 @@
       "sourceType": "github",
       "skillPath": "skills/docker-compose-patterns/SKILL.md",
       "computedHash": "391f366bb0e60f5c7c48ecc814b917e7dae797edbb58625d228cb951d7a538ee",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "docker-destructive-guardrails": {
       "source": "docker/skills",
@@ -172,7 +172,7 @@
       "sourceType": "github",
       "skillPath": "skills/docker-destructive-guardrails/SKILL.md",
       "computedHash": "f6c72f2ba003b2d6dc480f97beb0e166a61b5acfb1f0f6f31af2fa21a66bd9f2",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "docker-project-foundations": {
       "source": "docker/skills",
@@ -180,7 +180,7 @@
       "sourceType": "github",
       "skillPath": "skills/docker-project-foundations/SKILL.md",
       "computedHash": "6b2334b2c24910d177e1f80a0cc1f5135f2a9b33b722673873435736de36128f",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "domain-driven-design-distilled": {
       "source": "ciembor/agent-rules-books",
@@ -188,7 +188,7 @@
       "sourceType": "github",
       "skillPath": "domain-driven-design-distilled/SKILL.md",
       "computedHash": "8a9aa1a8c5ddcdcdfb4bc6c6ca6f976796bd7807b57e384956988c676f0b6b98",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "domain-modeling": {
       "source": "mattpocock/skills",
@@ -196,7 +196,7 @@
       "sourceType": "github",
       "skillPath": "skills/engineering/domain-modeling/SKILL.md",
       "computedHash": "b3eb40152b81f0c98fd2095a023c019452dbdce56f7540cc67fece2972db8369",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "duckdb-docs": {
       "source": "duckdb/duckdb-skills",
@@ -204,7 +204,7 @@
       "sourceType": "github",
       "skillPath": "skills/duckdb-docs/SKILL.md",
       "computedHash": "6aa9b9d013487eace5398a0e035cf5ee3efd220b34349a46e7c335cf079f7e66",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "firebase-security-rules-auditor": {
       "source": "firebase/agent-skills",
@@ -212,7 +212,7 @@
       "sourceType": "github",
       "skillPath": "skills/firebase-security-rules-auditor/SKILL.md",
       "computedHash": "3f3b4207c2a0243fce4395c4c6597c1811d2d9890274045ec6554e298d7246ba",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "frontend-design": {
       "source": "anthropics/skills",
@@ -220,7 +220,7 @@
       "sourceType": "github",
       "skillPath": "skills/frontend-design/SKILL.md",
       "computedHash": "063a0e6448123cd359ad0044cc46b0e490cc7964d45ef4bb9fd842bd2ffbca67",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "gcloud": {
       "source": "google/skills",
@@ -228,7 +228,7 @@
       "sourceType": "github",
       "skillPath": "skills/cloud/gcloud/SKILL.md",
       "computedHash": "69c99f4cb4d35fbdfa62c5e7a93a38341bee58e07a6679525cbd686b346270e4",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "gh": {
       "source": "cli/cli",
@@ -236,7 +236,7 @@
       "sourceType": "github",
       "skillPath": "skills/gh/SKILL.md",
       "computedHash": "f2c4b15043980ca7d31b52d694e589e44b0924ebcff3f9d35cb1825e79ff370f",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "golang-code-style": {
       "source": "samber/cc-skills-golang",
@@ -244,7 +244,7 @@
       "sourceType": "github",
       "skillPath": "skills/golang-code-style/SKILL.md",
       "computedHash": "8ce09e462ef435cedc78307c124adb0c83848366b4bc51cd0942d3c79fff1e71",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "golang-error-handling": {
       "source": "samber/cc-skills-golang",
@@ -252,7 +252,7 @@
       "sourceType": "github",
       "skillPath": "skills/golang-error-handling/SKILL.md",
       "computedHash": "7b872085d11457427db2d5559f530d9a7c4d93e09c4709a030731868084db6d3",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "golang-grpc": {
       "source": "samber/cc-skills-golang",
@@ -260,7 +260,7 @@
       "sourceType": "github",
       "skillPath": "skills/golang-grpc/SKILL.md",
       "computedHash": "fc7d8796283bfea95264a37ec6208033c39fcea31affd8007574963f614e498e",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "golang-testing": {
       "source": "samber/cc-skills-golang",
@@ -268,7 +268,7 @@
       "sourceType": "github",
       "skillPath": "skills/golang-testing/SKILL.md",
       "computedHash": "31b691f568f4c00d8d7bedc65a38d9966d9f3d353712929a1a8805eaa3f88b00",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "grilling": {
       "source": "mattpocock/skills",
@@ -276,14 +276,7 @@
       "sourceType": "github",
       "skillPath": "skills/productivity/grilling/SKILL.md",
       "computedHash": "e40cc1d348f6d935e28f1e24474302d7368f0a400429271a43b35fe154891dc5",
-      "via": "@quantile-co/factory-pi"
-    },
-    "hindsight": {
-      "source": "@quantile-co/factory-pi",
-      "sourceType": "node_modules",
-      "skillPath": "skills/hindsight/SKILL.md",
-      "version": "0.1.14",
-      "computedHash": "385105619ea5a6975b1ae7d114c441d8d9eb16f58b7091e0fa3e2414c8c25b17"
+      "via": "@quantile-co/factory-skills"
     },
     "hunk-review": {
       "source": "modem-dev/hunk",
@@ -291,7 +284,7 @@
       "sourceType": "github",
       "skillPath": "packages/hunk/skills/hunk-review/SKILL.md",
       "computedHash": "a21818376de6c7c73d722115bf70a04cb8cf518fc836dee1b7d1646fce73c00e",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "improve-codebase-architecture": {
       "source": "mattpocock/skills",
@@ -299,7 +292,7 @@
       "sourceType": "github",
       "skillPath": "skills/engineering/improve-codebase-architecture/SKILL.md",
       "computedHash": "ac2c94885f34ff8492dc12aa4543182f661f32ea1722b8d6b6c2c7045af33ae3",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "install-anti-slop": {
       "source": "dmmulroy/anti-slop",
@@ -307,7 +300,7 @@
       "sourceType": "github",
       "skillPath": "skills/install-anti-slop/SKILL.md",
       "computedHash": "1b9b5d3c0d9e0ef8dd7631f4d637e66b62a73e34dceaf4ae07c0d3de376fd7d7",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "langfuse": {
       "source": "langfuse/skills",
@@ -315,7 +308,7 @@
       "sourceType": "github",
       "skillPath": "skills/langfuse/SKILL.md",
       "computedHash": "ff5c606d22961ae0c70968e8944c73ce576a3a0a8422415861d6d7839a45539d",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "marimo-pair": {
       "source": "marimo-team/marimo-pair",
@@ -323,7 +316,7 @@
       "sourceType": "github",
       "skillPath": "skills/marimo-pair/SKILL.md",
       "computedHash": "85a494e8076cbea237bfbd80592a542df869b693f0b61aa90c0a48d7f4afb5a7",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "modern-web-guidance": {
       "source": "GoogleChrome/modern-web-guidance",
@@ -331,7 +324,7 @@
       "sourceType": "github",
       "skillPath": "skills/modern-web-guidance/SKILL.md",
       "computedHash": "40c0b08c2e3103aa83002cff019fe94926cc5e64ad94adbab808736b8947d8f8",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "narrow-react-prop-types": {
       "source": "humanlayer/skills",
@@ -339,7 +332,7 @@
       "sourceType": "github",
       "skillPath": "plugins/narrow-react-prop-types/skills/narrow-react-prop-types/SKILL.md",
       "computedHash": "f1fee2b6c197780aa61594b2019a1b8d8e3ec9d8818f62f024af54af8e879259",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "performance": {
       "source": "addyosmani/web-quality-skills",
@@ -347,7 +340,7 @@
       "sourceType": "github",
       "skillPath": "skills/performance/SKILL.md",
       "computedHash": "ce9d36f139a1b2a6a8ac2cb222698963b8076d2dd8b41685e8e8ae589cdcf1e4",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "pnpm": {
       "source": "antfu/skills",
@@ -355,7 +348,7 @@
       "sourceType": "github",
       "skillPath": "skills/pnpm/SKILL.md",
       "computedHash": "d1bd6f4fd38ff1ba33b857223c58a832d1cd5b488163ba0d389db449be472603",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "protobuf": {
       "source": "bufbuild/claude-plugins",
@@ -363,7 +356,7 @@
       "sourceType": "github",
       "skillPath": "plugins/protobuf/skills/protobuf/SKILL.md",
       "computedHash": "ab81fda811287aef352fe7e507f2008b76d879e3a5bc153cee0ca30bd5bbef6e",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "prototype": {
       "source": "mattpocock/skills",
@@ -371,7 +364,7 @@
       "sourceType": "github",
       "skillPath": "skills/engineering/prototype/SKILL.md",
       "computedHash": "d3fc74689bd993e39c44bfae510d014eecffbeec2922764b065377fd1327c0f6",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "python-performance-optimization": {
       "source": "wshobson/agents",
@@ -379,7 +372,7 @@
       "sourceType": "github",
       "skillPath": "plugins/python-development/skills/python-performance-optimization/SKILL.md",
       "computedHash": "243da92a768075dd98001e0fc43a2e845a0a91e67946fd4efcc806fd5f603f1b",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "python-type-safety": {
       "source": "wshobson/agents",
@@ -387,7 +380,7 @@
       "sourceType": "github",
       "skillPath": "plugins/python-development/skills/python-type-safety/SKILL.md",
       "computedHash": "16314aa8a4a465773be809c517f62f8ef704f5ab1bb237e8c9b8a759689fcb21",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "query": {
       "source": "duckdb/duckdb-skills",
@@ -395,7 +388,7 @@
       "sourceType": "github",
       "skillPath": "skills/query/SKILL.md",
       "computedHash": "4ef826c2a588b8629aef536a797ea67f31f8f5a04f88acadbc5ba84f6778887d",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "react-email": {
       "source": "resend/resend-skills",
@@ -403,7 +396,7 @@
       "sourceType": "github",
       "skillPath": "skills/react-email/SKILL.md",
       "computedHash": "ff40e3355c318e5ef203eb1118cab574454ce65dae01bb268b05a2e244b8041b",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "read-file": {
       "source": "duckdb/duckdb-skills",
@@ -411,7 +404,7 @@
       "sourceType": "github",
       "skillPath": "skills/read-file/SKILL.md",
       "computedHash": "16607eb0d4dc7e2ff8d92e2bdba6bedb67aedb1189f66249a46ed672ca1782c4",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "refactoring": {
       "source": "ciembor/agent-rules-books",
@@ -419,7 +412,7 @@
       "sourceType": "github",
       "skillPath": "refactoring/SKILL.md",
       "computedHash": "670b52574be2041152611ece9fd717fe5c95873926f92ca9375ccd317ee4e7c2",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "resend": {
       "source": "resend/resend-skills",
@@ -427,7 +420,7 @@
       "sourceType": "github",
       "skillPath": "skills/resend/SKILL.md",
       "computedHash": "c20f45efdc890f4e642c3fb2daf118d5d9a03dd6a04f985482cff2c8e59e2ea0",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "resend-cli": {
       "source": "resend/resend-cli",
@@ -435,7 +428,7 @@
       "sourceType": "github",
       "skillPath": "skills/resend-cli/SKILL.md",
       "computedHash": "2af2799c296ab7436a7739e6392c2fac01a302e4cdd9ab4e5ba3a28018ca6cbf",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "semgrep-rule-creator": {
       "source": "trailofbits/skills",
@@ -443,7 +436,7 @@
       "sourceType": "github",
       "skillPath": "plugins/semgrep-rule-creator/skills/semgrep-rule-creator/SKILL.md",
       "computedHash": "e7d1acdb422eb04b2998bb8c74fe288401872cba60c07d1d715540e3020caec7",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "seo": {
       "source": "addyosmani/web-quality-skills",
@@ -451,7 +444,7 @@
       "sourceType": "github",
       "skillPath": "skills/seo/SKILL.md",
       "computedHash": "01a735ac18ceb15536ac40b11a5712b3ab8f78ebe94748b3ebc3afc7f58a6f2f",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "seo-audit": {
       "source": "coreyhaines31/marketingskills",
@@ -459,7 +452,7 @@
       "sourceType": "github",
       "skillPath": "skills/seo-audit/SKILL.md",
       "computedHash": "928ca75d9899be7d17d7cbfa21aee28cc2e66681b2f4e19e6c9bd2a8330daa24",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "setup-matt-pocock-skills": {
       "source": "mattpocock/skills",
@@ -467,7 +460,7 @@
       "sourceType": "github",
       "skillPath": "skills/engineering/setup-matt-pocock-skills/SKILL.md",
       "computedHash": "1d35d0afa3ded88c9324d38db08b2cff91cd03e0e11d64786bee41385cd7b9fb",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "sharp-edges": {
       "source": "trailofbits/skills",
@@ -475,7 +468,7 @@
       "sourceType": "github",
       "skillPath": "plugins/sharp-edges/skills/sharp-edges/SKILL.md",
       "computedHash": "63318ab9403b975a63fc0310540a14b632079f63f61414b711305860337a54b6",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "show-me": {
       "source": "humanlayer/skills",
@@ -483,7 +476,7 @@
       "sourceType": "github",
       "skillPath": "plugins/show-me/skills/show-me/SKILL.md",
       "computedHash": "43766f53afe7eb9feba0bb7716590c35cbb8d39d4a91eddef50e9566a6f6ae19",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "sql-optimization-patterns": {
       "source": "wshobson/agents",
@@ -491,7 +484,7 @@
       "sourceType": "github",
       "skillPath": "plugins/developer-essentials/skills/sql-optimization-patterns/SKILL.md",
       "computedHash": "19ff8ce86d20aa39cace441e15d23feb9b91be5fbed95526b5bd9ee3bffb6411",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "stripe-best-practices": {
       "source": "stripe/ai",
@@ -499,7 +492,7 @@
       "sourceType": "github",
       "skillPath": "skills/stripe-best-practices/SKILL.md",
       "computedHash": "03fdea4421897072ad549d72d1e49202962c0a69ed8554c53c66fb635a8f8387",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "stripe-docs": {
       "source": "stripe/ai",
@@ -507,7 +500,7 @@
       "sourceType": "github",
       "skillPath": "skills/stripe-docs/SKILL.md",
       "computedHash": "ee4a51d34f11386fe6c9f991d5b2d32da69c851124a78a01403412bcf87e73d7",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "supabase-postgres-best-practices": {
       "source": "supabase/agent-skills",
@@ -515,7 +508,7 @@
       "sourceType": "github",
       "skillPath": "skills/supabase-postgres-best-practices/SKILL.md",
       "computedHash": "e14e276241805c97dbcfe40dcbea1a3035269cc7293cac4b1832dda41a835e60",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "systematic-debugging": {
       "source": "obra/superpowers",
@@ -523,7 +516,7 @@
       "sourceType": "github",
       "skillPath": "skills/systematic-debugging/SKILL.md",
       "computedHash": "276fb0aadb002ab930cc2a56de89e16995a2e3e70b33587652bf0a5fb123148d",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "terraform-style-guide": {
       "source": "hashicorp/agent-skills",
@@ -531,7 +524,7 @@
       "sourceType": "github",
       "skillPath": "plugins/terraform/skills/terraform-style-guide/SKILL.md",
       "computedHash": "3b914c5ae01a7101d45b5222fbc38e0be6eb7412deba5f54d471905f22af70c6",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "the-pragmatic-programmer": {
       "source": "ciembor/agent-rules-books",
@@ -539,7 +532,7 @@
       "sourceType": "github",
       "skillPath": "the-pragmatic-programmer/SKILL.md",
       "computedHash": "4a38e71d6d29134d086ae35e9e41fb0dcf7f86b265ed6c9809f519264c79021e",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "to-tickets": {
       "source": "mattpocock/skills",
@@ -547,7 +540,7 @@
       "sourceType": "github",
       "skillPath": "skills/engineering/to-tickets/SKILL.md",
       "computedHash": "5f871bdc46a9212222214ba399be4965374208af1bd7f48f1271bef72841dd31",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "typescript-advanced-types": {
       "source": "wshobson/agents",
@@ -555,7 +548,7 @@
       "sourceType": "github",
       "skillPath": "plugins/javascript-typescript/skills/typescript-advanced-types/SKILL.md",
       "computedHash": "8cbf2bf600f392d7260e476e3202932a876e2281cda3b15a8b6a5a43f383252d",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "unslop": {
       "source": "backnotprop/pstack",
@@ -563,7 +556,7 @@
       "sourceType": "github",
       "skillPath": "skills/unslop/SKILL.md",
       "computedHash": "eca0ad9fa3a3867c83f3aaf3a058e247a569c8976a68ca423a569b93eb86de5d",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "upgrade-stripe": {
       "source": "stripe/ai",
@@ -571,7 +564,7 @@
       "sourceType": "github",
       "skillPath": "skills/upgrade-stripe/SKILL.md",
       "computedHash": "d3ff67bc5d18fc75ec634c7bf8e32ca0d0731c96b8d6641f22bff3120d05569f",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "vercel-composition-patterns": {
       "source": "vercel-labs/agent-skills",
@@ -579,7 +572,7 @@
       "sourceType": "github",
       "skillPath": "skills/composition-patterns/SKILL.md",
       "computedHash": "f98931159fa9c7fed043bcd18a891a46dcf89ababa38df13a4c5b7b30dc0ce07",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "vercel-react-best-practices": {
       "source": "vercel-labs/agent-skills",
@@ -587,7 +580,7 @@
       "sourceType": "github",
       "skillPath": "skills/react-best-practices/SKILL.md",
       "computedHash": "47c5fce546b7527e7e1bab593b9c06ec32a27bd6b8db369385a1f1cae2ce028a",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "verification-before-completion": {
       "source": "obra/superpowers",
@@ -595,7 +588,7 @@
       "sourceType": "github",
       "skillPath": "skills/verification-before-completion/SKILL.md",
       "computedHash": "b529822bdac4b197b180fe12225cff86b930b65910435103c10622df7f041651",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "web-design-guidelines": {
       "source": "vercel-labs/agent-skills",
@@ -603,7 +596,7 @@
       "sourceType": "github",
       "skillPath": "skills/web-design-guidelines/SKILL.md",
       "computedHash": "a6a44d5498f7e8f68289902f3dedfc6f38ae0cee1e96527c80724cf27f727c2a",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "web-perf": {
       "source": "cloudflare/skills",
@@ -611,7 +604,7 @@
       "sourceType": "github",
       "skillPath": "skills/web-perf/SKILL.md",
       "computedHash": "72d0dd9706147e19bf3c1a36fdc02570f77685541d89d901a3a2f570824ba3cb",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "web-quality-audit": {
       "source": "addyosmani/web-quality-skills",
@@ -619,7 +612,7 @@
       "sourceType": "github",
       "skillPath": "skills/web-quality-audit/SKILL.md",
       "computedHash": "9be796fc70ff05cf9842327d234b019376dc1abad8d7e3c4e3ea2dab8d8d3deb",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "webapp-testing": {
       "source": "anthropics/skills",
@@ -627,7 +620,7 @@
       "sourceType": "github",
       "skillPath": "skills/webapp-testing/SKILL.md",
       "computedHash": "ad5b1fc52807e9afa4635e59218a026b164dc58b6c3f41b0f7c644dcd6ccf572",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     },
     "writing-for-agents": {
       "source": "mattpocock/skills",
@@ -635,7 +628,7 @@
       "sourceType": "github",
       "skillPath": "skills/productivity/writing-for-agents/SKILL.md",
       "computedHash": "95da47fc97af998e85b7d7e6d57b3ac76727c1e290cfe9ea09005aacb826959f",
-      "via": "@quantile-co/factory-pi"
+      "via": "@quantile-co/factory-skills"
     }
   }
 }

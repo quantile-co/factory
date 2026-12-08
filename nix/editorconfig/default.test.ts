@@ -85,11 +85,6 @@ it("checks tracked text without mutation and fixes only eligible EOFs on demand"
     writeFileSync(source, "first\n  second\n");
     writeFileSync(cpp, "int main() {\n  return 0;\n}\n");
     writeFileSync(excluded, "excluded without newline");
-    mkdirSync(join(work, ".pi/memory"), { recursive: true });
-    writeFileSync(
-      join(work, ".pi/memory/fixture.txt"),
-      "memory without newline",
-    );
     writeFileSync(binary, Buffer.from([0, 1, 2]));
     writeFileSync(external, "external without newline");
     symlinkSync(external, join(work, "linked.txt"));
@@ -101,7 +96,6 @@ it("checks tracked text without mutation and fixes only eligible EOFs on demand"
       "source with spaces/example.txt",
       "example.cpp",
       "excluded/example.txt",
-      ".pi/memory/fixture.txt",
       "binary.bin",
       "linked.txt",
     ]);
@@ -166,12 +160,7 @@ it("checks tracked text without mutation and fixes only eligible EOFs on demand"
       expect(run(fix).status).toBe(0);
       expect(readFileSync(source)).toEqual(original);
       expect(run(fix).status).toBe(0);
-      for (const path of [
-        excluded,
-        external,
-        join(work, "untracked.txt"),
-        join(work, ".pi/memory/fixture.txt"),
-      ]) {
+      for (const path of [excluded, external, join(work, "untracked.txt")]) {
         expect(readFileSync(path, "utf8")).toContain("without newline");
       }
       expect(readFileSync(binary)).toEqual(Buffer.from([0, 1, 2]));

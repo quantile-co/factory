@@ -48,7 +48,7 @@ in
           if [ "$#" -eq 0 ]; then
             set -- '*.md' \
               ':(exclude,glob)**/AGENTS.md' ':(exclude,glob)nix/**/fixtures/**' \
-              ':(exclude,glob).pi/memory/**' ':(exclude,glob)packages/pi/skills/**' \
+              ':(exclude,glob)packages/skills/skills/**' \
               ':(exclude,glob)etc/license/**'
           fi
           files=$(mktemp)

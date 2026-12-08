@@ -39,7 +39,6 @@
     ./nixfmt
     ./opa
     ./opentofu
-    ./pi
     ./playwright
     ./pnpm
     ./prek

@@ -6,7 +6,7 @@
     "apiUrl": "https://turbo.cache.namespaceapi.com",
     "teamSlug": "main"
   },
-  "globalDependencies": ["flake.lock", "tsconfig.json", "etc/pi/**"],
+  "globalDependencies": ["flake.lock", "tsconfig.json"],
   "globalPassThroughEnv": [
     "NIX_CONFIG",
     "NIX_PATH",
@@ -18,7 +18,6 @@
     "TRIVY_SKIP_JAVA_DB_UPDATE",
     "TRIVY_SKIP_CHECK_UPDATE",
     "TRIVY_OFFLINE_SCAN",
-    "PI_OFFLINE",
     "OTEL_SDK_DISABLED",
     "LANGFUSE_TRACING_ENABLED"
   ],

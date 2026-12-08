@@ -1,6 +1,6 @@
 import { mkdtemp, readdir, readFile, rm, stat } from "node:fs/promises";
 import { afterEach, expect, it, vi } from "vitest";
-import { fetchPlan } from "../skills/deploy/fetch-plan.ts";
+import { fetchPlan } from "./skills/deploy/fetch-plan.ts";
 
 const sha = "a".repeat(40);
 const endpoint = "repos/example/service/actions/runs/42/attempts/2";

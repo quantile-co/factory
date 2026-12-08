@@ -68,7 +68,6 @@
                     + "          - github\n"
                     + "          - namespace\n"
                     + "          - otel\n"
-                    + "          - pi\n"
                   )
                 ]
                 source
@@ -164,7 +163,6 @@
             flake.devShell = {
               shellHook = lib.concatStringsSep "\n" [
                 factory.files.shellHook
-                factory.hindsight.shellHook
                 factory.uv.shellHook
                 factory.turbo.shellHook
               ];
@@ -205,7 +203,6 @@
                 factory.clickhousectl.package
                 factory.langfuse.package
                 factory.experiential.package
-                factory.pi.package
                 factory.hindsight.package
                 factory.prek.package
                 factory.prek.tools.package
@@ -339,12 +336,6 @@
                 ]
               );
               ".github/renovate.json" = copy factory.renovate.configFile;
-              ".pi/settings.json" = copy factory.hindsight.piSettingsFile;
-              ".pi/hindsight.json" = copy factory.hindsight.configFile;
-              ".pi/pi-goal-x-settings.json" = {
-                source = factory.pi.goalSettingsFile;
-                mode = "seed";
-              };
               ".semgrep/tf" = copy (factory.semgrep.rulesDir + "/tf");
               ".semgrep/tests/tf" = copy (factory.semgrep.test.fixturesDir + "/tf");
               ".semgrep/typescript" = copy (factory.semgrep.rulesDir + "/typescript");
@@ -415,7 +406,6 @@
         nixfmt = ./nix/nixfmt;
         opa = ./nix/opa;
         opentofu = ./nix/opentofu;
-        pi = ./nix/pi;
         playwright = ./nix/playwright;
         pnpm = ./nix/pnpm;
         prek = ./nix/prek;

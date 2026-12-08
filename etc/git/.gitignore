@@ -8,8 +8,6 @@ dist/
 /.husky/_/
 .envrc.local
 gha-creds-*.json
-.pi/npm/
-.pi/git/
 .agents/skills/
 result
 result-*

@@ -228,13 +228,13 @@ it("checks without editing and safely fixes consumer files using the store-backe
     }
     writeFileSync(join(work, ".gitignore"), "node_modules/\nignored.ts\n");
     run("git", ["init", "--quiet", "--initial-branch=main"]);
-    mkdirSync(join(work, ".pi/skills/external"), { recursive: true });
+    mkdirSync(join(work, ".agents/skills/external"), { recursive: true });
     writeFileSync(
-      join(work, ".pi/skills/external/example.ts"),
+      join(work, ".agents/skills/external/example.ts"),
       "export const answer=42\n",
     );
     expect(
-      run("pnpm", ["exec", "biome", "check", ".pi/skills"], false),
+      run("pnpm", ["exec", "biome", "check", ".agents/skills"], false),
     ).toContain("format");
     const untouched = [
       "README.md",

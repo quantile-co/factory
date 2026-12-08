@@ -112,10 +112,7 @@ it("lints selected Markdown read-only with consumer-native rule overrides", () =
     );
     writeFileSync(selected, accepted);
     writeFileSync(join(repo, "unrelated.md"), accepted);
-    mkdirSync(join(repo, ".pi/memory"), { recursive: true });
-    writeFileSync(join(repo, ".pi/memory/history.md"), duplicate);
     expect(run(check).status).toBe(0);
-    expect(run(check, ["*.md"]).status).not.toBe(0);
     expect(existsSync(join(repo, ".git/hooks/pre-push"))).toBe(false);
   } finally {
     rmSync(work, { recursive: true, force: true });

@@ -124,7 +124,10 @@ it("tests selected Semgrep fixtures and scans source without modifying it", () =
     }
     const ignoredBuildOutputs = run(check);
     expect(ignoredBuildOutputs.status, ignoredBuildOutputs.output).toBe(0);
-    for (const skill of [".pi/skills/native", "packages/pi/skills/owned"]) {
+    for (const skill of [
+      ".agents/skills/native",
+      "packages/skills/skills/owned",
+    ]) {
       const ownedSkill = join(work, skill);
       mkdirSync(ownedSkill, { recursive: true });
       writeFileSync(join(ownedSkill, "source.tf"), original);
