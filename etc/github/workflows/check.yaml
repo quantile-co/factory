@@ -4,8 +4,6 @@ on:
   # GitHub fork approval must admit the revision before allocating a runner.
   pull_request:
   push:
-    # Dependabot branches are checked by their pull requests, not twice.
-    branches-ignore: ["dependabot/**"]
   workflow_dispatch:
 
 permissions:

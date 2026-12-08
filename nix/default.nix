@@ -11,7 +11,6 @@
     ./commitizen
     ./conftest
     ./deadnix
-    ./dependabot
     ./direnv
     ./editorconfig
     ./emscripten

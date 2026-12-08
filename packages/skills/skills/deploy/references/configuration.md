@@ -75,7 +75,7 @@ Factory selects `github.workflows.context = "public"` (the default). Check / All
 runs on ordinary PRs and pushes including main. Test is a manual main check.
 Neither requests an environment, reusable secrets or a persistent volume. With
 `nixCache = "namespace"` both request GitHub OIDC only to sign Nix cache
-uploads; fork and Dependabot jobs get no token and only read. Approval is
+uploads; fork jobs get no token and only read. Approval is
 permission to run the reviewed revision, not permission to release credentials.
 
 Before enabling runners, enforce the following **outside workflow YAML**:

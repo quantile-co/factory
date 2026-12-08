@@ -370,7 +370,7 @@ async function ciFinish(context: Context): Promise<void> {
     throw new Error("No managed Namespace cache is running");
   const privateKey = await signingKey(current.directory, context);
   if (privateKey === undefined) {
-    // Fork and Dependabot jobs get no OIDC token, so they only read.
+    // Fork jobs get no OIDC token, so they only read.
     console.log("Namespace Nix cache: no GitHub OIDC token; not publishing.");
     return;
   }

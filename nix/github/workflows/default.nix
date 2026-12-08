@@ -150,7 +150,7 @@ let
           ""
         ]
         source;
-  # Fork and Dependabot jobs receive no OIDC token whatever the request.
+  # Fork jobs receive no OIDC token whatever the request.
   idToken =
     source:
     if cfg.nixCache == "cachix" || lib.hasInfix "  id-token: write\n" source then

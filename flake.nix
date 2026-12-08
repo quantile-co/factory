@@ -206,7 +206,6 @@
                 factory.hindsight.package
                 factory.prek.package
                 factory.prek.tools.package
-                factory.dependabot.check.package
                 factory.prek.check.package
                 factory.nixfmt.check.package
                 factory.deadnix.check.package
@@ -327,14 +326,6 @@
               ".github/workflows/build.yaml" = copy buildFile;
               ".github/workflows/plan.yaml" = copy planFile;
               ".github/workflows/apply.yaml" = copy factory.github.workflows.apply.configFile;
-              ".github/dependabot.yml" = copy (
-                factory.dependabot.withUpdates [
-                  "github-actions"
-                  "npm"
-                  "opentofu"
-                  "nix"
-                ]
-              );
               ".github/renovate.json" = copy factory.renovate.configFile;
               ".semgrep/tf" = copy (factory.semgrep.rulesDir + "/tf");
               ".semgrep/tests/tf" = copy (factory.semgrep.test.fixturesDir + "/tf");
@@ -380,7 +371,6 @@
         commitizen = ./nix/commitizen;
         conftest = ./nix/conftest;
         deadnix = ./nix/deadnix;
-        dependabot = ./nix/dependabot;
         direnv = ./nix/direnv;
         editorconfig = ./nix/editorconfig;
         emscripten = ./nix/emscripten;

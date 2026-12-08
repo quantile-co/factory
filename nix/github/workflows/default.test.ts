@@ -160,7 +160,7 @@ it("renders selected workflows as readable data without building for the target 
 });
 
 // Every runner job reads and writes the Namespace Nix cache; the only signing
-// capability is the job's own OIDC token, which forks and Dependabot never get.
+// capability is the job's own OIDC token, which forks never get.
 function expectCacheTask(step: { env?: Record<string, string> }) {
   expect(step.env).toMatchObject({
     NIX_CACHE_PROVIDER: "namespace",
@@ -209,7 +209,7 @@ it("keeps public Check and Test free of secrets and environments while they use 
           "push",
           "workflow_dispatch",
         ]);
-        expect(data.on.push["branches-ignore"]).not.toContain("main");
+        expect(data.on.push).toBeNull();
       }
     }
   } finally {
