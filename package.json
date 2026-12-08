@@ -28,8 +28,6 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.5",
-    "@langfuse/tracing": "6.1.1",
-    "@opentelemetry/api": "1.9.1",
     "@quantile-co/factory-skills": "workspace:*",
     "@types/node": "26.6.6",
     "fflate": "0.8.3",

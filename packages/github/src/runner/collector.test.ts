@@ -67,27 +67,12 @@ test("composes independent service origins without contacting remote services", 
         loadNetwork: async () => "search test.ts.net",
         start: async ({ env }) => {
           assert.equal(env.QUANTILE_OTELCOL_HOST, "otel.test.ts.net");
-          assert.equal(env.QUANTILE_AI_GATEWAY_ENDPOINT, undefined);
         },
       },
     );
-    const settings = await readFile(envFile, "utf8");
-    assert.match(
-      settings,
-      /^QUANTILE_AI_GATEWAY_ENDPOINT=http:\/\/ai-gateway\.test\.ts\.net$/m,
-    );
-    assert.match(
-      settings,
-      /^QUANTILE_OTLP_ENDPOINT=https:\/\/otel\.test\.ts\.net$/m,
-    );
-    assert.deepEqual(
-      settings.split("\n").filter((line) => line.startsWith("LANGFUSE_")),
-      [
-        "LANGFUSE_BASE_URL=http://otel.test.ts.net/langfuse",
-        "LANGFUSE_PUBLIC_KEY=quantile-relay",
-        "LANGFUSE_SECRET_KEY=quantile-relay",
-        "LANGFUSE_TRACING_ENABLED=true",
-      ],
+    assert.equal(
+      await readFile(envFile, "utf8"),
+      "QUANTILE_OTLP_ENDPOINT=https://otel.test.ts.net\n",
     );
     assert.equal(network.mock.calls.length, 0);
   } finally {

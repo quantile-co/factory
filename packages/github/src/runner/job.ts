@@ -46,22 +46,9 @@ export async function startRunnerJob(
 
   // Namespace enrolls the runner and installs the MagicDNS search suffix.
   const suffix = runnerTailnetSuffix(await loadNetwork());
-  const gateway = `http://ai-gateway.${suffix}`;
   const collector = `otel.${suffix}`;
   // These jobs also deploy and repair the remote services. Require the local
   // collector to be healthy, not the services it will eventually reach.
-  await appendFile(envFile, `QUANTILE_AI_GATEWAY_ENDPOINT=${gateway}\n`);
   await startJobCollector(env, directory, collector, start);
-  await appendFile(
-    envFile,
-    [
-      `QUANTILE_OTLP_ENDPOINT=https://${collector}`,
-      `LANGFUSE_BASE_URL=http://${collector}/langfuse`,
-      // The stock plugin requires both fields. Only the relay has project keys.
-      "LANGFUSE_PUBLIC_KEY=quantile-relay",
-      "LANGFUSE_SECRET_KEY=quantile-relay",
-      "LANGFUSE_TRACING_ENABLED=true",
-      "",
-    ].join("\n"),
-  );
+  await appendFile(envFile, `QUANTILE_OTLP_ENDPOINT=https://${collector}\n`);
 }
