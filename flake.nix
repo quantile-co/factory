@@ -175,6 +175,7 @@
                 pkgs.nix
                 pkgs.namespace-cli
                 factory.nixcache.package
+                factory.amp.nixcache.package
                 pkgs.nodejs_24
                 pkgs.pnpm
                 pkgs.conftest

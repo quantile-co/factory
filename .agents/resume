@@ -27,3 +27,7 @@ PATH="\$HOME/.amp/bin:\${PATH//"\$HOME/.amp/bin:"/}"
 # <<< factory dev shell
 EOF
 unset profile
+# The dev shell provides the Namespace Nix cache reader; it is a no-op until the
+# cache's public key is configured, and never blocks resume.
+direnv exec . factory-amp-nixcache start ||
+    echo 'Namespace Nix cache: orb reader did not start.' >&2

@@ -27,6 +27,11 @@ in
       type = lib.types.str;
       description = "Expected authenticated Namespace workspace when selecting the local shell hook.";
     };
+    tenant = lib.mkOption {
+      type = lib.types.str;
+      default = "tenant_0e7ev46jjuep2";
+      description = "Namespace tenant ID of the cache workspace (quantile-co by default), for readers that cannot look it up; empty disables them.";
+    };
     publicKey = lib.mkOption {
       type = lib.types.str;
       default = "";

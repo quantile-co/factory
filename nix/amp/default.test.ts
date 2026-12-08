@@ -1,5 +1,6 @@
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import {
+  chmodSync,
   copyFileSync,
   existsSync,
   mkdirSync,
@@ -9,7 +10,8 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 
 // Runs a copied hook from <home>/repo/.agents with fixture tools first on PATH.
@@ -143,3 +145,128 @@ esac`,
     rmSync(home, { recursive: true, force: true });
   }
 });
+
+it("nixcache reader gives orbs a read-only workspace-federated proxy and one Nix config block", () => {
+  const temporary = mkdtempSync(join(tmpdir(), "factory-amp-nixcache-"));
+  const bin = join(temporary, "bin");
+  mkdirSync(bin);
+  const log = join(temporary, "calls");
+  const executable = (name: string, code: string) => {
+    writeFileSync(
+      join(bin, name),
+      `#!${process.execPath}\nconst fs = require("node:fs");\nfs.appendFileSync(${JSON.stringify(log)}, ${JSON.stringify(name)} + " " + process.argv.slice(2).join(" ") + "\\n");\n${code}`,
+    );
+    chmodSync(join(bin, name), 0o755);
+  };
+  executable(
+    "amp",
+    `if (process.argv[3] === "id-token") process.stdout.write("fixture-jwt");`,
+  );
+  executable(
+    "nsc",
+    `
+const dir = process.env.XDG_CONFIG_HOME + "/ns/keychain";
+fs.mkdirSync(dir, { recursive: true });
+fs.writeFileSync(dir + "/factory-nixcache.json", JSON.stringify({ bearer_token: "exchanged" }));
+`,
+  );
+  executable(
+    "nixcache",
+    `fs.appendFileSync(${JSON.stringify(log)}, "token " + fs.readFileSync(process.env.NSC_TOKEN_FILE, "utf8") + "\\n"); process.exit(3);`,
+  );
+  const root = resolve(fileURLToPath(new URL("../../", import.meta.url)));
+  const script = join(temporary, "factory-amp-nixcache");
+  writeFileSync(
+    script,
+    execFileSync(
+      "nix",
+      [
+        "eval",
+        "--impure",
+        "--raw",
+        "--expr",
+        `let
+    flake = builtins.getFlake ${JSON.stringify(`git+file://${root}`)};
+    pkgs = import flake.inputs.nixpkgs { system = builtins.currentSystem; };
+    fixture = { type = "derivation"; name = "fixture"; outPath = ${JSON.stringify(temporary)}; };
+    cfg = (pkgs.lib.evalModules {
+      specialArgs.pkgs = pkgs // { namespace-cli = fixture; };
+      modules = [ ${root}/nix/nixcache ${root}/nix/amp {
+        quantile-co.factory.nixcache = {
+          workspace = "private-workspace";
+          publicKey = "fixture-cache:public";
+          package = fixture // { meta.mainProgram = "nixcache"; };
+        };
+      } ];
+    }).config.quantile-co.factory;
+  in cfg.amp.nixcache.package.text`,
+      ],
+      { encoding: "utf8" },
+    ),
+    { mode: 0o755 },
+  );
+  const conf = join(temporary, "nix", "nix.conf");
+  const env = {
+    ...process.env,
+    AMP_ORB: "1",
+    XDG_CONFIG_HOME: temporary,
+    XDG_CACHE_HOME: temporary,
+    PATH: `${bin}:${process.env.PATH}`,
+  };
+  const run = (command: string, overrides = {}, path = script) =>
+    spawnSync(path, [command], {
+      env: { ...env, ...overrides },
+      encoding: "utf8",
+      timeout: 15_000,
+    });
+  try {
+    const keyless = join(temporary, "keyless");
+    writeFileSync(
+      keyless,
+      readFileSync(script, "utf8").replace(
+        "key=fixture-cache:public",
+        "key=''",
+      ),
+      { mode: 0o755 },
+    );
+    expect(run("start", {}, keyless).status).toBe(0);
+    const outside = run("start", { AMP_ORB: "" });
+    expect(outside.status, outside.stderr).toBe(0);
+    expect(existsSync(log)).toBe(false);
+    expect(existsSync(conf)).toBe(false);
+
+    mkdirSync(join(temporary, "nix"));
+    writeFileSync(conf, "max-jobs = 4\n");
+    for (const _ of [1, 2]) {
+      const started = run("start");
+      expect(started.status, started.stderr).toBe(0);
+    }
+    expect(readFileSync(conf, "utf8")).toBe(
+      "max-jobs = 4\n# >>> factory nixcache\nextra-substituters = http://127.0.0.1:18765\nextra-trusted-public-keys = fixture-cache:public\n# <<< factory nixcache\n",
+    );
+    expect(readFileSync(log, "utf8")).toBe(
+      `amp orb service start factory-amp-nixcache --port 18765 --command exec ${script} run\n`.repeat(
+        2,
+      ),
+    );
+
+    rmSync(log);
+    // A crashed proxy exits so the service supervisor restarts it.
+    expect(run("run").status).toBe(3);
+    const [identity, exchange, proxy, token] = readFileSync(log, "utf8")
+      .trimEnd()
+      .split("\n");
+    expect(identity).toBe(
+      "amp orb id-token --audience namespace-nixcache --subject-scope workspace --ttl-seconds 600",
+    );
+    expect(exchange).toBe(
+      "nsc auth exchange-oidc-token --tenant_id tenant_0e7ev46jjuep2 --token fixture-jwt --duration 24h --keychain factory-nixcache",
+    );
+    expect(proxy).toBe(
+      `nixcache -foreground -listen 127.0.0.1:18765 -cache_dir ${temporary}/nixcache/orb -cache-upstream=off`,
+    );
+    expect(token).toBe('token {"bearer_token":"exchanged"}');
+  } finally {
+    rmSync(temporary, { recursive: true, force: true });
+  }
+}, 30_000);
