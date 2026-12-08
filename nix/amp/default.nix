@@ -46,10 +46,11 @@ in
             [[ ''${AMP_ORB:-} == 1 && -n $tenant && -n $key ]] || exit 0
             case ''${1:-} in
             start)
-                # Restarting on every wake replaces a token that expired while
-                # the orb was paused; the supervisor survives Amp CLI restarts.
+                # Restart on every wake to replace a token that expired while the
+                # orb was paused; start alone keeps an unchanged running service.
                 amp orb service start factory-amp-nixcache --port "$port" \
                     --command "exec $(realpath "$0") run" >/dev/null
+                amp orb service restart factory-amp-nixcache >/dev/null
                 conf=$config/nix/nix.conf
                 mkdir -p "$config/nix"
                 touch "$conf"

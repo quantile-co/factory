@@ -245,7 +245,7 @@ fs.writeFileSync(dir + "/factory-nixcache.json", JSON.stringify({ bearer_token: 
       "max-jobs = 4\n# >>> factory nixcache\nextra-substituters = http://127.0.0.1:18765\nextra-trusted-public-keys = fixture-cache:public\n# <<< factory nixcache\n",
     );
     expect(readFileSync(log, "utf8")).toBe(
-      `amp orb service start factory-amp-nixcache --port 18765 --command exec ${script} run\n`.repeat(
+      `amp orb service start factory-amp-nixcache --port 18765 --command exec ${script} run\namp orb service restart factory-amp-nixcache\n`.repeat(
         2,
       ),
     );
