@@ -28,7 +28,6 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.5",
-    "@quantile-co/factory-skills": "workspace:*",
     "@types/node": "26.6.6",
     "fflate": "0.8.3",
     "husky": "9.1.7",
@@ -40,5 +39,525 @@
     "vite": "8.3.8",
     "vitest": "5.1.0",
     "yaml": "2.9.1"
-  }
+  },
+  "skills": [
+    {
+      "source": "ciembor/agent-rules-books/a-philosophy-of-software-design",
+      "ref": "893a88a6fce3a80c565bf39ac65021b43a8b2990",
+      "skills": [
+        "a-philosophy-of-software-design"
+      ]
+    },
+    {
+      "source": "ciembor/agent-rules-books/the-pragmatic-programmer",
+      "ref": "893a88a6fce3a80c565bf39ac65021b43a8b2990",
+      "skills": [
+        "the-pragmatic-programmer"
+      ]
+    },
+    {
+      "source": "ciembor/agent-rules-books/code-complete",
+      "ref": "893a88a6fce3a80c565bf39ac65021b43a8b2990",
+      "skills": [
+        "code-complete"
+      ]
+    },
+    {
+      "source": "ciembor/agent-rules-books/refactoring",
+      "ref": "893a88a6fce3a80c565bf39ac65021b43a8b2990",
+      "skills": [
+        "refactoring"
+      ]
+    },
+    {
+      "source": "ciembor/agent-rules-books/clean-architecture",
+      "ref": "893a88a6fce3a80c565bf39ac65021b43a8b2990",
+      "skills": [
+        "clean-architecture"
+      ]
+    },
+    {
+      "source": "ciembor/agent-rules-books/domain-driven-design-distilled",
+      "ref": "893a88a6fce3a80c565bf39ac65021b43a8b2990",
+      "skills": [
+        "domain-driven-design-distilled"
+      ]
+    },
+    {
+      "source": "marimo-team/marimo-pair/skills/marimo-pair",
+      "ref": "5368e127e736881fedd6bd7db315f6f974290230",
+      "skills": [
+        "marimo-pair"
+      ]
+    },
+    {
+      "source": "coreyhaines31/marketingskills/skills/seo-audit",
+      "ref": "6b9e9387265d9e3049258f7eae3f746d3c3ddf87",
+      "skills": [
+        "seo-audit"
+      ]
+    },
+    {
+      "source": "GoogleChrome/modern-web-guidance/skills/modern-web-guidance",
+      "ref": "64a6d708f5a43f2cd3fde5d4d7db3905ba1bdf65",
+      "skills": [
+        "modern-web-guidance"
+      ]
+    },
+    {
+      "source": "vercel-labs/agent-skills/skills/web-design-guidelines",
+      "ref": "ba46938889d4e58635362fb8f618e1178ac3ec46",
+      "skills": [
+        "web-design-guidelines"
+      ]
+    },
+    {
+      "source": "cloudflare/skills/skills/web-perf",
+      "ref": "3af2c77450c91af61384887def098fbfd247bbad",
+      "skills": [
+        "web-perf"
+      ]
+    },
+    {
+      "source": "addyosmani/web-quality-skills/skills/web-quality-audit",
+      "ref": "c6b06ad1285cd6b129b58455b2eec96ab6b67fa7",
+      "skills": [
+        "web-quality-audit"
+      ]
+    },
+    {
+      "source": "addyosmani/web-quality-skills/skills/performance",
+      "ref": "c6b06ad1285cd6b129b58455b2eec96ab6b67fa7",
+      "skills": [
+        "performance"
+      ]
+    },
+    {
+      "source": "addyosmani/web-quality-skills/skills/core-web-vitals",
+      "ref": "c6b06ad1285cd6b129b58455b2eec96ab6b67fa7",
+      "skills": [
+        "core-web-vitals"
+      ]
+    },
+    {
+      "source": "addyosmani/web-quality-skills/skills/accessibility",
+      "ref": "c6b06ad1285cd6b129b58455b2eec96ab6b67fa7",
+      "skills": [
+        "accessibility"
+      ]
+    },
+    {
+      "source": "addyosmani/web-quality-skills/skills/seo",
+      "ref": "c6b06ad1285cd6b129b58455b2eec96ab6b67fa7",
+      "skills": [
+        "seo"
+      ]
+    },
+    {
+      "source": "addyosmani/web-quality-skills/skills/best-practices",
+      "ref": "c6b06ad1285cd6b129b58455b2eec96ab6b67fa7",
+      "skills": [
+        "best-practices"
+      ]
+    },
+    {
+      "source": "anthropics/skills/skills/webapp-testing",
+      "ref": "b9e19e6f44773509fbdd7001d77ff41a49a486c1",
+      "skills": [
+        "webapp-testing"
+      ]
+    },
+    {
+      "source": "ClickHouse/agent-skills/skills/clickhouse-best-practices",
+      "ref": "69a8354b05b5942e5cea77b6c87be7788303fc18",
+      "skills": [
+        "clickhouse-best-practices"
+      ]
+    },
+    {
+      "source": "mattpocock/skills/skills/engineering/code-review",
+      "ref": "5beb35b040e3de97e54fa9e386d7e42d15c295c2",
+      "skills": [
+        "code-review"
+      ]
+    },
+    {
+      "source": "mattpocock/skills/skills/engineering/diagnosing-bugs",
+      "ref": "5beb35b040e3de97e54fa9e386d7e42d15c295c2",
+      "skills": [
+        "diagnosing-bugs"
+      ]
+    },
+    {
+      "source": "trailofbits/skills/plugins/differential-review/skills/differential-review",
+      "ref": "196a9073ab10d35bacf111f945e02c00b2c6883a",
+      "skills": [
+        "differential-review"
+      ]
+    },
+    {
+      "source": "docker/skills/skills/docker-build-strategies",
+      "ref": "179c9cfd04c89ae50cd5d5d68b939797a8fd03d3",
+      "skills": [
+        "docker-build-strategies"
+      ]
+    },
+    {
+      "source": "docker/skills/skills/docker-compose-patterns",
+      "ref": "179c9cfd04c89ae50cd5d5d68b939797a8fd03d3",
+      "skills": [
+        "docker-compose-patterns"
+      ]
+    },
+    {
+      "source": "duckdb/duckdb-skills/skills/duckdb-docs",
+      "ref": "7feda8e01e22bc0886c86123f3884947e36d8c69",
+      "skills": [
+        "duckdb-docs"
+      ]
+    },
+    {
+      "source": "firebase/agent-skills/skills/firebase-security-rules-auditor",
+      "ref": "92eed24c0976a79a66d5b8038e9eda8b441ef92d",
+      "skills": [
+        "firebase-security-rules-auditor"
+      ]
+    },
+    {
+      "source": "anthropics/skills/skills/frontend-design",
+      "ref": "b9e19e6f44773509fbdd7001d77ff41a49a486c1",
+      "skills": [
+        "frontend-design"
+      ]
+    },
+    {
+      "source": "cli/cli/skills/gh",
+      "ref": "fc4b137cdef0a6bd28fd461b7cf9c84a5812a8cd",
+      "skills": [
+        "gh"
+      ]
+    },
+    {
+      "source": "modem-dev/hunk/packages/hunk/skills/hunk-review",
+      "ref": "0c6feadb58f99ed9a4876d93168ba776e06a27ec",
+      "skills": [
+        "hunk-review"
+      ]
+    },
+    {
+      "source": "langfuse/skills/skills/langfuse",
+      "ref": "4429a94b309980e1cee2f5960c271e123347cb42",
+      "skills": [
+        "langfuse"
+      ]
+    },
+    {
+      "source": "bufbuild/claude-plugins/plugins/protobuf/skills/protobuf",
+      "ref": "c4766e5fff1b52283f38bd61122103efe58c60fd",
+      "skills": [
+        "protobuf"
+      ]
+    },
+    {
+      "source": "duckdb/duckdb-skills/skills/query",
+      "ref": "7feda8e01e22bc0886c86123f3884947e36d8c69",
+      "skills": [
+        "query"
+      ]
+    },
+    {
+      "source": "resend/resend-skills/skills/react-email",
+      "ref": "b2ae7b1798b70134faf679f35fc05b4331462988",
+      "skills": [
+        "react-email"
+      ]
+    },
+    {
+      "source": "duckdb/duckdb-skills/skills/read-file",
+      "ref": "7feda8e01e22bc0886c86123f3884947e36d8c69",
+      "skills": [
+        "read-file"
+      ]
+    },
+    {
+      "source": "resend/resend-cli/skills/resend-cli",
+      "ref": "cb6244c79757832628c3de3ee60a328cea538039",
+      "skills": [
+        "resend-cli"
+      ]
+    },
+    {
+      "source": "trailofbits/skills/plugins/semgrep-rule-creator/skills/semgrep-rule-creator",
+      "ref": "196a9073ab10d35bacf111f945e02c00b2c6883a",
+      "skills": [
+        "semgrep-rule-creator"
+      ]
+    },
+    {
+      "source": "trailofbits/skills/plugins/sharp-edges/skills/sharp-edges",
+      "ref": "196a9073ab10d35bacf111f945e02c00b2c6883a",
+      "skills": [
+        "sharp-edges"
+      ]
+    },
+    {
+      "source": "wshobson/agents/plugins/developer-essentials/skills/sql-optimization-patterns",
+      "ref": "0874a27b17a22e2b7c2e2bcd725768e0803cad06",
+      "skills": [
+        "sql-optimization-patterns"
+      ]
+    },
+    {
+      "source": "stripe/ai/skills/stripe-best-practices",
+      "ref": "8a8818e856376003701bb0d4a569c26bacac1d0e",
+      "skills": [
+        "stripe-best-practices"
+      ]
+    },
+    {
+      "source": "supabase/agent-skills/skills/supabase-postgres-best-practices",
+      "ref": "c9be0e931b7930f7d02126d04774d904c381e7d7",
+      "skills": [
+        "supabase-postgres-best-practices"
+      ]
+    },
+    {
+      "source": "obra/superpowers/skills/systematic-debugging",
+      "ref": "2ce8aa15d05bd57213e6f746f953aafb7ded7a8b",
+      "skills": [
+        "systematic-debugging"
+      ]
+    },
+    {
+      "source": "mattpocock/skills/skills/engineering/to-tickets",
+      "ref": "5beb35b040e3de97e54fa9e386d7e42d15c295c2",
+      "skills": [
+        "to-tickets"
+      ]
+    },
+    {
+      "source": "vercel-labs/agent-skills/skills/react-best-practices",
+      "ref": "ba46938889d4e58635362fb8f618e1178ac3ec46",
+      "skills": [
+        "vercel-react-best-practices"
+      ]
+    },
+    {
+      "source": "obra/superpowers/skills/verification-before-completion",
+      "ref": "2ce8aa15d05bd57213e6f746f953aafb7ded7a8b",
+      "skills": [
+        "verification-before-completion"
+      ]
+    },
+    {
+      "source": "humanlayer/skills/plugins/show-me/skills/show-me",
+      "ref": "653b6411c1f70c275a18e37673b042ff99f67ceb",
+      "skills": [
+        "show-me"
+      ]
+    },
+    {
+      "source": "mattpocock/skills/skills/engineering/codebase-design",
+      "ref": "5beb35b040e3de97e54fa9e386d7e42d15c295c2",
+      "skills": [
+        "codebase-design"
+      ]
+    },
+    {
+      "source": "mattpocock/skills/skills/engineering/improve-codebase-architecture",
+      "ref": "5beb35b040e3de97e54fa9e386d7e42d15c295c2",
+      "skills": [
+        "improve-codebase-architecture"
+      ]
+    },
+    {
+      "source": "dmmulroy/anti-slop/skills/install-anti-slop",
+      "ref": "13909c9e07590f5a85d93c62712259fe14a883f7",
+      "skills": [
+        "install-anti-slop"
+      ]
+    },
+    {
+      "source": "antfu/skills/skills/pnpm",
+      "ref": "8886fe2d385d3644cbb47e46ae9cb1cf09307d3b",
+      "skills": [
+        "pnpm"
+      ]
+    },
+    {
+      "source": "wshobson/agents/plugins/shell-scripting/skills/bash-defensive-patterns",
+      "ref": "0874a27b17a22e2b7c2e2bcd725768e0803cad06",
+      "skills": [
+        "bash-defensive-patterns"
+      ]
+    },
+    {
+      "source": "muratcankoylan/Agent-Skills-for-Context-Engineering/skills/context-compression",
+      "ref": "9ff0c99108b36d3b886defd825d8ac1f47dba374",
+      "skills": [
+        "context-compression"
+      ]
+    },
+    {
+      "source": "muratcankoylan/Agent-Skills-for-Context-Engineering/skills/context-optimization",
+      "ref": "9ff0c99108b36d3b886defd825d8ac1f47dba374",
+      "skills": [
+        "context-optimization"
+      ]
+    },
+    {
+      "source": "backnotprop/pstack/skills/unslop",
+      "ref": "18b6c36e6e201b110acc62472de987416ac4e23b",
+      "skills": [
+        "unslop"
+      ]
+    },
+    {
+      "source": "mattpocock/skills/skills/engineering/setup-matt-pocock-skills",
+      "ref": "5beb35b040e3de97e54fa9e386d7e42d15c295c2",
+      "skills": [
+        "setup-matt-pocock-skills"
+      ]
+    },
+    {
+      "source": "mattpocock/skills/skills/productivity/grilling",
+      "ref": "4ae2317ddb22b046e26455e4f9c9b3aaaf62212d",
+      "skills": [
+        "grilling"
+      ]
+    },
+    {
+      "source": "mattpocock/skills/skills/engineering/domain-modeling",
+      "ref": "4ae2317ddb22b046e26455e4f9c9b3aaaf62212d",
+      "skills": [
+        "domain-modeling"
+      ]
+    },
+    {
+      "source": "mattpocock/skills/skills/engineering/prototype",
+      "ref": "4ae2317ddb22b046e26455e4f9c9b3aaaf62212d",
+      "skills": [
+        "prototype"
+      ]
+    },
+    {
+      "source": "mattpocock/skills/skills/productivity/writing-for-agents",
+      "ref": "4ae2317ddb22b046e26455e4f9c9b3aaaf62212d",
+      "skills": [
+        "writing-for-agents"
+      ]
+    },
+    {
+      "source": "humanlayer/skills/plugins/narrow-react-prop-types/skills/narrow-react-prop-types",
+      "ref": "4d69d20f6e9b57b4fcf0d501ccfb1be961f0f329",
+      "skills": [
+        "narrow-react-prop-types"
+      ]
+    },
+    {
+      "source": "vercel-labs/agent-skills/skills/composition-patterns",
+      "ref": "1a2c79d4e6c4a2283dc2c614b6538cbe1ed5ca62",
+      "skills": [
+        "vercel-composition-patterns"
+      ]
+    },
+    {
+      "source": "docker/skills/skills/docker-destructive-guardrails",
+      "ref": "56001ac500fef948ee2e48459090a62b9c6c28b5",
+      "skills": [
+        "docker-destructive-guardrails"
+      ]
+    },
+    {
+      "source": "docker/skills/skills/docker-project-foundations",
+      "ref": "56001ac500fef948ee2e48459090a62b9c6c28b5",
+      "skills": [
+        "docker-project-foundations"
+      ]
+    },
+    {
+      "source": "ClickHouse/agent-skills/skills/clickhouse-architecture-advisor",
+      "ref": "d3b2b5ba43a8b80c2d08858b68d53edc701b5ace",
+      "skills": [
+        "clickhouse-architecture-advisor"
+      ]
+    },
+    {
+      "source": "wshobson/agents/plugins/python-development/skills/python-type-safety",
+      "ref": "9c61ab243def98f72da12abd41cfcf5bcd91af9d",
+      "skills": [
+        "python-type-safety"
+      ]
+    },
+    {
+      "source": "wshobson/agents/plugins/python-development/skills/async-python-patterns",
+      "ref": "9c61ab243def98f72da12abd41cfcf5bcd91af9d",
+      "skills": [
+        "async-python-patterns"
+      ]
+    },
+    {
+      "source": "wshobson/agents/plugins/python-development/skills/python-performance-optimization",
+      "ref": "9c61ab243def98f72da12abd41cfcf5bcd91af9d",
+      "skills": [
+        "python-performance-optimization"
+      ]
+    },
+    {
+      "source": "wshobson/agents/plugins/javascript-typescript/skills/typescript-advanced-types",
+      "ref": "9c61ab243def98f72da12abd41cfcf5bcd91af9d",
+      "skills": [
+        "typescript-advanced-types"
+      ]
+    },
+    {
+      "source": "samber/cc-skills-golang/skills/golang-code-style",
+      "ref": "d68d80aec298e1b74b37c2a472c002b5217248b3",
+      "skills": [
+        "golang-code-style"
+      ]
+    },
+    {
+      "source": "samber/cc-skills-golang/skills/golang-error-handling",
+      "ref": "d68d80aec298e1b74b37c2a472c002b5217248b3",
+      "skills": [
+        "golang-error-handling"
+      ]
+    },
+    {
+      "source": "samber/cc-skills-golang/skills/golang-testing",
+      "ref": "d68d80aec298e1b74b37c2a472c002b5217248b3",
+      "skills": [
+        "golang-testing"
+      ]
+    },
+    {
+      "source": "samber/cc-skills-golang/skills/golang-grpc",
+      "ref": "d68d80aec298e1b74b37c2a472c002b5217248b3",
+      "skills": [
+        "golang-grpc"
+      ]
+    },
+    {
+      "source": "resend/resend-skills/skills/resend",
+      "ref": "f3e86d84960887bfc6e76e504c642ab6bc748f0c",
+      "skills": [
+        "resend"
+      ]
+    },
+    {
+      "source": "stripe/ai/skills/stripe-docs",
+      "ref": "8570d472fbc4ff2c84329af1d15030ecfdea3570",
+      "skills": [
+        "stripe-docs"
+      ]
+    },
+    {
+      "source": "stripe/ai/skills/upgrade-stripe",
+      "ref": "8570d472fbc4ff2c84329af1d15030ecfdea3570",
+      "skills": [
+        "upgrade-stripe"
+      ]
+    }
+  ]
 }

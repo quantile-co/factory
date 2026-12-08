@@ -12,7 +12,7 @@ repository guides rather than copying their contents.
 - [README.md](README.md): usage and development entry points.
 - [flake.nix](flake.nix) and [.envrc](.envrc): pinned shell and direnv entry.
 - [apps/](apps/): thin Nix, GitHub, Namespace and repository commands.
-- [packages/](packages/): TypeScript support for Nix, GitHub, Namespace and OTel plus [Amp skill selections](packages/skills/package.json).
+- [packages/](packages/): TypeScript support for Nix, GitHub, Namespace and OTel.
 - [nix/amp/](nix/amp/) and [etc/amp/](etc/amp/): shared Amp orb hooks, copied to `.agents/`.
 - [nix/](nix/): reusable Nix modules and executables.
 - [nix/hindsight/](nix/hindsight/): Hindsight CLI package and bank option.
@@ -28,9 +28,4 @@ repository guides rather than copying their contents.
 - [.github/workflows/](.github/workflows/): checked-in CI and protected deployment workflows.
 - [etc/github/workflows/](etc/github/workflows/): native workflow templates.
 - [nix/github/workflows/](nix/github/workflows/): workflow template options and guard tests.
-- [package.json](package.json): TypeScript checks and colocated Vitest tests.
-
-## Deployment instructions
-
-- Existing installation: [deploy](packages/skills/skills/deploy/SKILL.md).
-- Confirmed new installation: [day-zero-deploy](packages/skills/skills/day-zero-deploy/SKILL.md).
+- [package.json](package.json): TypeScript checks, colocated Vitest tests and Amp skill selections.

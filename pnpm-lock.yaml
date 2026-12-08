@@ -169,9 +169,6 @@ importers:
       '@biomejs/biome':
         specifier: 2.6.5
         version: 2.6.5
-      '@quantile-co/factory-skills':
-        specifier: workspace:*
-        version: link:packages/skills
       '@types/node':
         specifier: 26.6.6
         version: 26.6.6
@@ -269,8 +266,6 @@ importers:
       '@opentelemetry/sdk-trace-node':
         specifier: 2.12.1
         version: 2.12.1(@opentelemetry/api@1.9.1)
-
-  packages/skills: {}
 
 packages:
 
