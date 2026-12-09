@@ -61,8 +61,6 @@
         in
         {
           quantile-co.factory = {
-            hindsight.bankId = "quantile-co--factory";
-
             nixcache.publicKey = "quantile-co-nix-1:yta4fRrxneMltwNdE96I8yVACRYREZaP9qarCINA2HU=";
 
             github.workflows = {
@@ -181,7 +179,6 @@
                 factory.clickhousectl.package
                 factory.langfuse.package
                 factory.experiential.package
-                factory.hindsight.package
                 factory.prek.package
                 factory.prek.tools.package
                 factory.prek.check.package
@@ -364,7 +361,6 @@
         prettier = ./nix/prettier;
         protoc = ./nix/protoc;
         pylint = ./nix/pylint;
-        hindsight = ./nix/hindsight;
         readme = ./nix/readme;
         renovate = ./nix/renovate;
         resend-cli = ./nix/resend-cli;

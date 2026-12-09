@@ -15,7 +15,6 @@ repository guides rather than copying their contents.
 - [packages/](packages/): TypeScript support for Nix, GitHub, Namespace and OTel.
 - [nix/amp/](nix/amp/) and [etc/amp/](etc/amp/): shared Amp orb hooks, copied to `.agents/`.
 - [nix/](nix/): reusable Nix modules and executables.
-- [nix/hindsight/](nix/hindsight/): Hindsight CLI package and bank option.
 - [nix/files/](nix/files/): generic manifest and cold-bootstrap command module.
 - [apps/github/](apps/github/): GitHub CLI.
 - [nix/flake/](nix/flake/): per-system output module and consumer-bootstrap tests.
