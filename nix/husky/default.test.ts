@@ -148,6 +148,9 @@ cat > "$LOG/lfs.refs"
       encoding: "utf8",
       env: {
         ...process.env,
+        // A user-level core.hooksPath would replace the fixture's pre-push hook.
+        GIT_CONFIG_GLOBAL: "/dev/null",
+        GIT_CONFIG_NOSYSTEM: "1",
         PATH: `${join(base, "bin")}:${process.env.PATH}`,
         ROOT: child,
         LOG: base,
