@@ -26,7 +26,7 @@ env:
   pnpm_config_store_dir: /home/runner/.cache/pnpm-store
   # The quantile-renovate GitHub App, installed on every quantile-co
   # repository. Its private key is a Namespace Vault object that only a
-  # factory main-branch job's OIDC token for this audience may reveal.
+  # quantile-co main-branch job's OIDC token for this audience may reveal.
   RENOVATE_APP_ID: 6128963
   RENOVATE_KEY_SECRET: sec_5usods3q60
   NAMESPACE_TENANT: tenant_0e7ev46jjuep2
