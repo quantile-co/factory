@@ -7,7 +7,6 @@ dist/
 .turbo/
 /.husky/_/
 .envrc.local
-gha-creds-*.json
 .agents/skills/
 result
 result-*

@@ -126,7 +126,6 @@
               kustomize = pkgs.kustomize;
               minikube = pkgs.minikube;
               tilt = pkgs.tilt;
-              google-cloud-sdk = pkgs.google-cloud-sdk;
               ngrok = pkgs.ngrok;
               nssTools = pkgs.nssTools;
               stripe-cli = pkgs.stripe-cli;
@@ -162,7 +161,6 @@
                 pkgs.nodejs_24
                 pkgs.pnpm
                 pkgs.gh
-                pkgs.google-cloud-sdk
                 pkgs.gitleaks
                 pkgs.actionlint
                 pkgs.semgrep

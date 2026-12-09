@@ -1,10 +1,8 @@
 import { spawn } from "node:child_process";
 import {
-  chmodSync,
   closeSync,
   mkdtempSync,
   openSync,
-  readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -120,127 +118,6 @@ export function processRunner(environment: NodeJS.ProcessEnv): Execute {
         }
       });
     });
-}
-
-export interface ImageBuildOptions {
-  bucket: string;
-  project: string;
-  repositoryId: string;
-  runId: string;
-  attempt: string;
-  source: string;
-  repository: string;
-  installable: string;
-  directory: string;
-  layer?: string;
-  signal?: AbortSignal;
-}
-
-// Build and publication use separate runners so registry credentials never enter Nix.
-export async function buildImage(
-  options: ImageBuildOptions,
-  build: Execute,
-  execute: Execute,
-): Promise<{ reference: string; image: string }> {
-  const { project, repository, runId, attempt, directory, signal } = options;
-  const image = await build(
-    "nix",
-    ["build", options.installable, "--no-link", "--print-out-paths"],
-    { signal },
-  );
-  if (!/^\/nix\/store\/[^\s]+$/.test(image))
-    throw new Error("Expected one Nix image output");
-  const token = await execute(
-    "gcloud",
-    ["auth", "print-access-token", `--project=${project}`, "--quiet"],
-    { signal },
-  );
-  const authfile = join(directory, "auth.json");
-  const digestfile = join(directory, "digest");
-
-  await execute(
-    "skopeo",
-    [
-      "login",
-      "--authfile",
-      authfile,
-      "--username",
-      "oauth2accesstoken",
-      "--password-stdin",
-      repository.slice(0, repository.indexOf("/")),
-    ],
-    { signal, input: token },
-  );
-  chmodSync(authfile, 0o600);
-  await execute(
-    "skopeo",
-    [
-      "copy",
-      "--authfile",
-      authfile,
-      "--digestfile",
-      digestfile,
-      `docker-archive:${image}`,
-      `docker://${repository}:${runId}-${attempt}`,
-    ],
-    { signal },
-  );
-  const digest = readFileSync(digestfile, "utf8").trim();
-  if (!/^sha256:[0-9a-f]{64}$/.test(digest))
-    throw new Error("Invalid published image digest");
-  const imageReference = `${repository}@${digest}`;
-  const reference = await publishBuild(
-    { ...options, image: imageReference },
-    token,
-  );
-  return { reference, image: imageReference };
-}
-
-async function publishBuild(
-  options: Omit<ImageBuildOptions, "repository" | "installable"> & {
-    image: string;
-  },
-  token: string,
-): Promise<string> {
-  if (
-    !/^[a-z0-9][a-z0-9._-]*$/.test(options.bucket) ||
-    ![options.repositoryId, options.runId, options.attempt].every((value) =>
-      /^[1-9][0-9]*$/.test(value),
-    )
-  )
-    throw new Error("Invalid build storage identity");
-  const url = new URL(
-    `https://storage.googleapis.com/upload/storage/v1/b/${options.bucket}/o`,
-  );
-  url.search = new URLSearchParams({
-    uploadType: "media",
-    name: `builds/${options.repositoryId}/${options.runId}/${options.attempt}/build.json`,
-    ifGenerationMatch: "0",
-    fields: "generation",
-  }).toString();
-  const response = await fetch(url, {
-    method: "POST",
-    redirect: "error",
-    signal: options.signal,
-    headers: {
-      Authorization: `Bearer ${token}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      ...(options.layer === undefined ? {} : { layer: options.layer }),
-      repositoryId: options.repositoryId,
-      runId: options.runId,
-      attempt: options.attempt,
-      source: options.source,
-      image: options.image,
-    }),
-  });
-  if (!response.ok)
-    throw new Error(`Build receipt upload failed (HTTP ${response.status})`);
-  const { generation } = await response.json();
-  if (typeof generation !== "string" || !/^[1-9][0-9]*$/.test(generation))
-    throw new Error("Invalid build generation");
-  return `${options.runId}/${options.attempt}/${generation}`;
 }
 
 export async function publishNixCache(
