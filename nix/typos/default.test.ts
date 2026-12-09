@@ -65,7 +65,10 @@ it("checks scoped tracked and untracked prose using native vocabulary and exclus
     expect(run([":(bad)"]).status).not.toBe(0);
     writeFileSync(
       config,
-      `${baseline}\n[default.extend-words]\n${typo} = "${typo}"\n`,
+      baseline.replace(
+        "[default.extend-words]\n",
+        `[default.extend-words]\n${typo} = "${typo}"\n`,
+      ),
     );
     expect(run(["files/*.txt"]).status).toBe(0);
     writeFileSync(
