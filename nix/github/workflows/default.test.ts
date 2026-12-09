@@ -72,6 +72,7 @@ function expectProtected(job: { if: string; environment: string }) {
 function namespaceWorkflows(
   context: "public" | "internal",
   bank = true,
+  nixCache: "cachix" | "namespace" = "namespace",
 ): Record<string, string> {
   return JSON.parse(
     execFileSync(
@@ -101,7 +102,8 @@ function namespaceWorkflows(
           ${bank ? '{ quantile-co.factory.hindsight.bankId = "example--repo"; }' : "{}"}
           { quantile-co.factory.github.workflows = {
               context = "${context}";
-              nixCache = "namespace";
+              nixCache = "${nixCache}";
+              turboCache = "namespace";
               goCaches = true;
           }; }
         ];
@@ -274,6 +276,56 @@ it("gives internal checks and tests read-only Turbo and every task the Nix cache
         }
         expect(job.if).toContain("github.ref == 'refs/heads/main'");
         expect(source).toContain("cachix/cachix-action@");
+      }
+    }
+  } finally {
+    rmSync(temporary, { recursive: true, force: true });
+  }
+});
+
+// Each Nix output goes to one cache: public repositories push to Cachix,
+// private ones push to Namespace and only read Cachix.
+it("publishes Nix outputs to Cachix or Namespace, never both", () => {
+  const temporary = mkdtempSync(join(tmpdir(), "factory-nix-publisher-"));
+  try {
+    for (const nixCache of ["cachix", "namespace"] as const) {
+      const files = namespaceWorkflows("public", true, nixCache);
+      for (const name of ["check", "test", "build", "plan", "apply"]) {
+        const path = join(temporary, `${nixCache}-${name}.yaml`);
+        writeFileSync(path, files[name]);
+        const data = workflow(path);
+        // Plan and Apply request OIDC for GCP regardless of the Nix cache.
+        if (!["plan", "apply"].includes(name))
+          expect(data.permissions["id-token"]).toBe(
+            nixCache === "namespace" ? "write" : undefined,
+          );
+        expect(files[name]).not.toContain("TURBO_");
+        for (const job of Object.values(data.jobs) as Array<{
+          steps: Array<{
+            uses?: string;
+            with?: Record<string, string>;
+            env?: Record<string, string>;
+          }>;
+        }>) {
+          const cachix = job.steps.find((step) =>
+            step.uses?.startsWith("cachix/cachix-action@"),
+          );
+          expect(cachix?.with?.name).toBe(`\${{ github.repository_owner }}`);
+          expect(cachix?.with?.authToken).toBe(
+            nixCache === "cachix" ? "injected-by-namespace-egress" : undefined,
+          );
+          const tasks = job.steps.filter(
+            (step) => step.env?.NIX_CACHE_PROVIDER,
+          );
+          expect(tasks).toHaveLength(1);
+          if (nixCache === "namespace") expectCacheTask(tasks[0]);
+          else
+            expect(
+              Object.keys(tasks[0].env ?? {}).filter((key) =>
+                key.startsWith("NIX_CACHE_"),
+              ),
+            ).toEqual(["NIX_CACHE_PROVIDER"]);
+        }
       }
     }
   } finally {

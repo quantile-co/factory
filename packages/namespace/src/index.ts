@@ -483,6 +483,14 @@ export async function withNixCache<T>(
   signal?: AbortSignal,
 ): Promise<T> {
   const env = { ...environment };
+  // Public repositories publish Nix outputs to Cachix through the workflow's
+  // cachix-action step, so their tasks only need the Namespace Turbo cache.
+  // Private repositories sign and publish to the Namespace Nix cache instead.
+  if (env.NIX_CACHE_PROVIDER === "cachix")
+    return task({
+      ...childEnvironment(env),
+      ...(await turboCache({ env, signal })),
+    });
   if (env.NIX_CACHE_PROVIDER !== "namespace")
     return task(childEnvironment(env));
   try {

@@ -81,11 +81,18 @@ let
           + "          eval \"$shell\"\n          unset shell\n          pnpm run github:"
         )
       ];
-  # Each task's withNixCache wrapper reads the Namespace Nix cache with the
-  # runner's credentials and, when the job can request a GitHub OIDC token,
-  # reveals the Vault signing key just to sign and publish. Cachix stays; the
-  # runner profile's egress policy injects its writer token.
+  # Each Nix output goes to one cache. Public repositories push to Cachix: the
+  # runner profile's egress policy injects its writer token. Private ones push
+  # only to Namespace and read Cachix: their withNixCache wrapper reads the
+  # Namespace Nix cache with the runner's credentials and, when the job can
+  # request a GitHub OIDC token, reveals the Vault signing key just to sign and
+  # publish.
   nixcache = config.quantile-co.factory.nixcache;
+  namespaceNix = cfg.nixCache == "namespace";
+  cachixWriter =
+    "          # The runner profile's egress policy injects the Cachix writer token\n"
+    + "          # for cachix.org; the action pushes only when authToken is set.\n"
+    + "          authToken: injected-by-namespace-egress\n";
   cacheJob =
     source:
     let
@@ -100,17 +107,22 @@ let
       );
       value = builtins.toJSON;
     in
-    if cfg.nixCache == "cachix" then
+    assert lib.assertMsg (
+      namespaceNix -> cfg.turboCache == "namespace"
+    ) "The Namespace Nix cache needs the Namespace Turbo cache";
+    if cfg.turboCache == "local" then
       source
     else
       assert lib.assertMsg (
-        nixcache.publicKey != "" && nixcache.tenant != "" && nixcache.signingSecret != ""
+        !namespaceNix || nixcache.publicKey != "" && nixcache.tenant != "" && nixcache.signingSecret != ""
       ) "Namespace Nix cache needs nixcache.publicKey, tenant and signingSecret";
       assert lib.assertMsg (marker != null) "Workflow task environment changed";
-      # The wrapper also issues a short-lived Turbo token from the runner's
+      assert lib.assertMsg (namespaceNix -> lib.hasInfix cachixWriter source) "Cachix step changed";
+      # The wrapper issues a short-lived Turbo token from the runner's
       # identity, so no job references a stored TURBO_TOKEN.
       builtins.replaceStrings
         [
+          cachixWriter
           marker
           "direnv exec . pnpm run check\n"
           "          TURBO_TOKEN: \${{ secrets.TURBO_TOKEN }}\n"
@@ -119,12 +131,15 @@ let
           "          export TURBO_CACHE=local:rw\n          if [ -n \"$TURBO_TOKEN\" ]; then\n            export TURBO_CACHE=local:rw,remote:rw\n          fi\n"
         ]
         [
+          (lib.optionalString (!namespaceNix) cachixWriter)
           (
             marker
-            + "          NIX_CACHE_PROVIDER: namespace\n"
-            + "          NIX_CACHE_PUBLIC_KEY: ${value nixcache.publicKey}\n"
-            + "          NIX_CACHE_TENANT: ${value nixcache.tenant}\n"
-            + "          NIX_CACHE_SIGNING_SECRET: ${value nixcache.signingSecret}\n"
+            + "          NIX_CACHE_PROVIDER: ${cfg.nixCache}\n"
+            + lib.optionalString namespaceNix (
+              "          NIX_CACHE_PUBLIC_KEY: ${value nixcache.publicKey}\n"
+              + "          NIX_CACHE_TENANT: ${value nixcache.tenant}\n"
+              + "          NIX_CACHE_SIGNING_SECRET: ${value nixcache.signingSecret}\n"
+            )
           )
           "direnv exec . pnpm run github:check\n"
           ""
@@ -233,7 +248,15 @@ in
         "namespace"
       ];
       default = "cachix";
-      description = "Remote Nix cache. namespace adds the Namespace cache to every Check/Test/Build/Plan/Apply job alongside Cachix; it needs nixcache.publicKey, tenant and signingSecret.";
+      description = "Where every Check/Test/Build/Plan/Apply job publishes Nix outputs. Public repositories use cachix. Private repositories use namespace: they sign and publish to the Namespace cache only and read Cachix; it needs nixcache.publicKey, tenant and signingSecret.";
+    };
+    turboCache = lib.mkOption {
+      type = lib.types.enum [
+        "local"
+        "namespace"
+      ];
+      default = if cfg.nixCache == "namespace" then "namespace" else "local";
+      description = "Remote Turbo cache. namespace gives every Check/Test/Build/Plan/Apply task a short-lived Namespace Turbo token from the runner's identity through the github:check, github:test and github:<phase> tasks; the namespace Nix cache requires it.";
     };
     layers = lib.mkOption {
       type = lib.types.listOf (

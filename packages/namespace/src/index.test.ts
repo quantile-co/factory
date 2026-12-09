@@ -196,6 +196,28 @@ it("wraps the task with a runner-issued Turbo token, publishes restored paths wi
   }
 });
 
+it("gives Cachix publishers the Turbo cache without starting, signing or publishing the Namespace Nix cache", async () => {
+  const f = await fixture();
+  try {
+    const result = await withNixCache(
+      async (taskEnv) => {
+        expect(taskEnv.ACTIONS_ID_TOKEN_REQUEST_TOKEN).toBeUndefined();
+        expect(taskEnv.NIXCACHE_STATE).toBeUndefined();
+        expect(taskEnv.NIX_CONFIG).toBe(f.env.NIX_CONFIG);
+        expect(taskEnv.TURBO_TOKEN).toBe("nsct_fixture");
+        return "done";
+      },
+      { ...f.env, NIX_CACHE_PROVIDER: "cachix" },
+    );
+    expect(result).toBe("done");
+    expect(existsSync(f.env.TEST_KEY_PATH)).toBe(false);
+    expect(existsSync(f.env.TEST_SIGNER_HOMES)).toBe(false);
+  } finally {
+    f.oidc.close();
+    rmSync(f.root, { recursive: true, force: true });
+  }
+});
+
 it("reads but does not publish when the job cannot request a GitHub OIDC token", async () => {
   const f = await fixture();
   const env: NodeJS.ProcessEnv = {

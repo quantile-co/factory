@@ -76,14 +76,11 @@
           quantile-co.factory = {
             hindsight.bankId = "quantile-co--factory";
 
-            nixcache = {
-              publicKey = "quantile-co-nix-1:yta4fRrxneMltwNdE96I8yVACRYREZaP9qarCINA2HU=";
-              signingSecret = "sec_hco98bu26c";
-            };
+            nixcache.publicKey = "quantile-co-nix-1:yta4fRrxneMltwNdE96I8yVACRYREZaP9qarCINA2HU=";
 
             github.workflows = {
               context = "public";
-              nixCache = "namespace";
+              turboCache = "namespace";
               layers = [ "infrastructure" ];
               build.layers = [ "application" ];
             };
