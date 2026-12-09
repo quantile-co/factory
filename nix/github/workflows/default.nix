@@ -23,7 +23,7 @@ let
     else
       source;
   # Native ordinary workflows are public-safe. Only the internal opt-in adds
-  # a workspace volume and remote cache reads. Neither ordinary job publishes.
+  # a workspace volume. Neither ordinary job publishes.
   ordinaryWorkflow =
     phase:
     let
@@ -51,7 +51,6 @@ let
             spacectl-version: 0.12.3
             spacectl-system-binary: ignore
       '';
-      localCache = "          TURBO_CACHE: local:rw\n";
     in
     if cfg.context == "public" then
       source
@@ -59,17 +58,12 @@ let
       assert lib.all (marker: lib.length (lib.splitString marker source) == 2) [
         gate
         install
-        localCache
       ];
       builtins.replaceStrings
-        [ gate install localCache ]
+        [ gate install ]
         [
           ((lib.optionalString check gate) + "    if: ${admission}\n")
           ((goCachePaths volume) + "\n" + install)
-          (
-            "          TURBO_TOKEN: \${{ secrets.TURBO_TOKEN }}\n"
-            + "          TURBO_CACHE: \${{ secrets.TURBO_TOKEN && 'local:rw,remote:r' || 'local:rw' }}\n"
-          )
         ]
         source;
   loadTaskShell =
@@ -125,10 +119,7 @@ let
           cachixWriter
           marker
           "direnv exec . pnpm run check\n"
-          "          TURBO_TOKEN: \${{ secrets.TURBO_TOKEN }}\n"
-          "          TURBO_CACHE: \${{ secrets.TURBO_TOKEN && 'local:rw,remote:r' || 'local:rw' }}\n"
           "          TURBO_CACHE: local:rw\n"
-          "          export TURBO_CACHE=local:rw\n          if [ -n \"$TURBO_TOKEN\" ]; then\n            export TURBO_CACHE=local:rw,remote:rw\n          fi\n"
         ]
         [
           (lib.optionalString (!namespaceNix) cachixWriter)
@@ -142,9 +133,6 @@ let
             )
           )
           "direnv exec . pnpm run github:check\n"
-          ""
-          ""
-          ""
           ""
         ]
         source;
