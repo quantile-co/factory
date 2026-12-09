@@ -115,7 +115,7 @@ it("isolates check subprocesses from Git's real worktree hook environment, prese
     git(primary, "remote", "add", "origin", remote);
     git(primary, "push", "origin", "main");
     git(primary, "worktree", "add", "-qb", "task", child);
-    mkdirSync(join(child, "tf"));
+    mkdirSync(join(child, "src"));
     const hook = fileURLToPath(
       new URL("../../etc/husky/pre-push", import.meta.url),
     );
@@ -130,7 +130,7 @@ set -euo pipefail
 shift 2
 if [[ "$1" == pnpm ]]; then
   [[ "$*" == 'pnpm run check' ]]
-  actual=$(git -C "$ROOT/tf" rev-parse --show-toplevel)
+  actual=$(git -C "$ROOT/src" rev-parse --show-toplevel)
   [[ "$actual" == "$ROOT" ]] || { printf 'Expected check root %s; got %s\\n' "$ROOT" "$actual" >&2; exit 1; }
   git clone --quiet "$REMOTE" "$LOG/module"
   [[ "$(git -C "$LOG/module" rev-parse --show-toplevel)" == "$LOG/module" ]]

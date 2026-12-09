@@ -1,10 +1,7 @@
 import { spawn } from "node:child_process";
 import {
-  appendFileSync,
   chmodSync,
   closeSync,
-  lstatSync,
-  mkdirSync,
   mkdtempSync,
   openSync,
   readFileSync,
@@ -29,20 +26,6 @@ export type Execute = (
   args: readonly string[],
   execution?: Execution,
 ) => Promise<string>;
-export interface ActionInput {
-  planFile: string;
-  logFile: string;
-  signal?: AbortSignal;
-}
-export type Action = (input: ActionInput) => Promise<void>;
-export interface TransportOptions {
-  bucket: string;
-  repositoryId: string;
-  runId: string;
-  attempt: string;
-  scratchDirectory: string;
-  signal?: AbortSignal;
-}
 export class CommandFailure extends Error {
   readonly exitCode: number;
 
@@ -52,7 +35,7 @@ export class CommandFailure extends Error {
   }
 }
 
-// The caller supplies the process environment. Transport never reads GitHub or TF variables.
+// The caller supplies the process environment; commands inherit nothing else.
 export function processRunner(environment: NodeJS.ProcessEnv): Execute {
   return (program, args, options = {}) =>
     new Promise((resolve, reject) => {
@@ -96,13 +79,13 @@ export function processRunner(environment: NodeJS.ProcessEnv): Execute {
       options.signal?.addEventListener("abort", cancel, { once: true });
       const output: Buffer[] = [];
       child.stdout?.on("data", (data: Buffer) => output.push(data));
-      // Diagnostics from unlogged storage commands are deliberately not forwarded.
+      // Diagnostics from unlogged commands are deliberately not forwarded.
       child.stderr?.resume();
       child.stdin?.on("error", () => {
         failedToWriteInput = true;
       });
       if (options.input !== undefined) child.stdin?.end(options.input);
-      // Spawn/abort errors must not settle transport before the process closes.
+      // Spawn/abort errors must not settle the command before the process closes.
       child.on("error", () => {
         failedToSpawn = true;
       });
@@ -299,152 +282,5 @@ export async function publishNixCache(
     });
   } finally {
     rmSync(directory, { recursive: true, force: true });
-  }
-}
-
-function validate(options: TransportOptions) {
-  if (!/^[a-z0-9][a-z0-9._-]*$/.test(options.bucket))
-    throw new Error("Invalid state bucket");
-  for (const value of [options.repositoryId, options.runId, options.attempt]) {
-    if (!/^[1-9][0-9]*$/.test(value))
-      throw new Error("Invalid repository/run/attempt ID");
-  }
-  if (!isAbsolute(options.scratchDirectory))
-    throw new Error("Runner scratch directory must be absolute");
-}
-function privatePaths(options: TransportOptions, phase: string) {
-  const directory = join(options.scratchDirectory, "saved-plan");
-  // Atomic ownership: never reuse, chmod, upload or remove somebody else's path.
-  try {
-    mkdirSync(directory, { mode: 0o700 });
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "EEXIST")
-      throw new Error("Private scratch path already exists");
-    throw error;
-  }
-  const planFile = join(directory, "plan.tfplan");
-  const logFile = join(directory, `${phase}.log`);
-  try {
-    closeSync(openSync(logFile, "wx", 0o600));
-  } catch (error) {
-    rmSync(directory, { recursive: true, force: true });
-    throw error;
-  }
-  return { directory, planFile, logFile };
-}
-function requirePlan(path: string) {
-  const info = lstatSync(path, { throwIfNoEntry: false });
-  if (!info?.isFile() || info.size === 0)
-    throw new Error("No regular saved plan produced");
-  chmodSync(path, 0o600);
-}
-function base(options: TransportOptions) {
-  return `gs://${options.bucket}/plans/${options.repositoryId}`;
-}
-async function failureLog(
-  execute: Execute,
-  logFile: string,
-  destination: string,
-) {
-  try {
-    await execute(
-      "gcloud",
-      [
-        "storage",
-        "cp",
-        logFile,
-        destination,
-        "--if-generation-match=0",
-        "--quiet",
-      ],
-      { signal: AbortSignal.timeout(10_000) },
-    );
-  } catch {
-    /* Failure-log upload must not replace the original failure/cancellation. */
-  }
-}
-
-export async function plan(
-  options: TransportOptions & { summaryFile: string },
-  action: Action,
-  execute: Execute,
-): Promise<string> {
-  validate(options);
-  if (!isAbsolute(options.summaryFile))
-    throw new Error("Step summary path must be absolute");
-  const paths = privatePaths(options, "plan");
-  const destination = `${base(options)}/${options.runId}/${options.attempt}`;
-  try {
-    await action({ ...paths, signal: options.signal });
-    requirePlan(paths.planFile);
-    await execute(
-      "gcloud",
-      [
-        "storage",
-        "cp",
-        "--recursive",
-        paths.directory,
-        `${destination}/`,
-        "--if-generation-match=0",
-        "--quiet",
-      ],
-      { signal: options.signal },
-    );
-    const generation = await execute(
-      "gcloud",
-      [
-        "storage",
-        "objects",
-        "describe",
-        `${destination}/saved-plan/plan.tfplan`,
-        "--raw",
-        "--format=value(generation)",
-      ],
-      { signal: options.signal },
-    );
-    if (!/^[1-9][0-9]*$/.test(generation))
-      throw new Error("Invalid saved-plan generation");
-    const reference = `${options.runId}/${options.attempt}/${generation}`;
-    appendFileSync(options.summaryFile, `Plan reference: ${reference}\n`, {
-      mode: 0o600,
-    });
-    return reference;
-  } catch (error) {
-    await failureLog(execute, paths.logFile, `${destination}/plan.log`);
-    throw error;
-  } finally {
-    rmSync(paths.directory, { recursive: true, force: true });
-  }
-}
-
-export async function apply(
-  options: TransportOptions & { planReference: string },
-  action: Action,
-  execute: Execute,
-): Promise<void> {
-  validate(options);
-  const reference = /^([1-9][0-9]*)\/([1-9][0-9]*)\/([1-9][0-9]*)$/.exec(
-    options.planReference,
-  );
-  if (!reference) throw new Error("Expected reviewed run/attempt/generation");
-  const source = `${base(options)}/${reference[1]}/${reference[2]}/saved-plan/plan.tfplan#${reference[3]}`;
-  const paths = privatePaths(options, "apply");
-  try {
-    await execute(
-      "gcloud",
-      ["storage", "cp", source, paths.planFile, "--quiet"],
-      { logFile: paths.logFile, signal: options.signal },
-    );
-    requirePlan(paths.planFile);
-    await action({ ...paths, signal: options.signal });
-  } catch (error) {
-    await failureLog(
-      execute,
-      paths.logFile,
-      `${base(options)}/apply/${options.runId}/${options.attempt}/apply.log`,
-    );
-    throw error;
-  } finally {
-    rmSync(paths.directory, { recursive: true, force: true });
   }
 }

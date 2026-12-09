@@ -78,9 +78,9 @@ it("tests selected Semgrep fixtures and scans source without modifying it", () =
     const tested = run(test);
     expect(tested.status, tested.output).toBe(0);
     expect(tested.output).toContain("Semgrep rule tests passed.");
-    const ruleFixture = join(work, ".semgrep/tf/sensitive-inputs.tf");
+    const ruleFixture = join(work, ".semgrep/go/error-wrap-wording.go");
     const annotated = readFileSync(ruleFixture, "utf8");
-    writeFileSync(ruleFixture, annotated.replace("# ruleid:", "# ok:"));
+    writeFileSync(ruleFixture, annotated.replace("// ruleid:", "// ok:"));
     const failingTests = run(test);
     expect(failingTests.status).not.toBe(0);
     expect(failingTests.output).toContain("Semgrep rule tests failed.");
@@ -90,57 +90,43 @@ it("tests selected Semgrep fixtures and scans source without modifying it", () =
     const empty = run(test, { SEMGREP_TESTS_DIR: missingTests });
     expect(empty.status).not.toBe(0);
     expect(empty.output).toContain("No Semgrep rule tests selected.");
-    const source = join(work, "bad.tf");
+    const source = join(work, "bad.go");
     const original =
-      'variable "password" {\n  type = string\n  sensitive = true\n}\n';
+      'package bad\n\nimport "fmt"\n\nfunc wrap(err error) error {\n\treturn fmt.Errorf("Failed opening file: %w", err)\n}\n';
     writeFileSync(source, original);
     const checked = run(check);
     expect(checked.status).not.toBe(0);
-    expect(checked.output).toContain(
-      "terraform-sensitive-input-must-be-ephemeral",
-    );
-    expect(checked.output).toContain("bad.tf");
+    expect(checked.output).toContain("go-error-wrap-wording");
+    expect(checked.output).toContain("bad.go");
     expect(readFileSync(source, "utf8")).toBe(original);
     writeFileSync(
       source,
-      original.replace(
-        "sensitive = true",
-        "sensitive = true\n  ephemeral = true",
-      ),
+      original.replace("Failed opening file", "opening file"),
     );
     const clean = run(check);
     expect(clean.status, clean.output).toBe(0);
     // Native policy excludes generated trees without relying on a Gitignore file.
-    for (const generated of [
-      "result",
-      "result-cache",
-      "nested/result-build",
-      ".terraform",
-      "nested/.terraform",
-    ]) {
+    for (const generated of ["result", "result-cache", "nested/result-build"]) {
       const output = join(work, generated);
       mkdirSync(output, { recursive: true });
-      writeFileSync(join(output, "ignored.tf"), original);
+      writeFileSync(join(output, "ignored.go"), original);
     }
     const ignoredBuildOutputs = run(check);
     expect(ignoredBuildOutputs.status, ignoredBuildOutputs.output).toBe(0);
     for (const skill of [".agents/skills/native"]) {
       const ownedSkill = join(work, skill);
       mkdirSync(ownedSkill, { recursive: true });
-      writeFileSync(join(ownedSkill, "source.tf"), original);
+      writeFileSync(join(ownedSkill, "source.go"), original);
       expect(run(check).status).not.toBe(0);
       rmSync(ownedSkill, { recursive: true });
     }
     const fixtures = join(work, "selected-fixtures");
-    mkdirSync(join(fixtures, "tf"), { recursive: true });
-    copyFileSync(
-      join(work, ".semgrep/tf/sensitive-inputs.tf"),
-      join(fixtures, "tf/sensitive-inputs.tf"),
-    );
+    mkdirSync(join(fixtures, "go"), { recursive: true });
+    copyFileSync(ruleFixture, join(fixtures, "go/error-wrap-wording.go"));
     const separate = run(test, { SEMGREP_TESTS_DIR: fixtures });
     expect(separate.status, separate.output).toBe(0);
     mkdirSync(join(work, "selected"));
-    writeFileSync(join(work, "selected/good.tf"), readFileSync(source));
+    writeFileSync(join(work, "selected/good.go"), readFileSync(source));
     writeFileSync(source, original);
     const scoped = run(check, {}, ["selected"]);
     expect(scoped.status, scoped.output).toBe(0);
@@ -173,7 +159,7 @@ it("tests selected Semgrep fixtures and scans source without modifying it", () =
   }
 }, 150_000);
 
-it("Factory's checked-in rules cover TypeScript, Terraform and GitHub Actions", () => {
+it("Factory's checked-in rules cover TypeScript and GitHub Actions", () => {
   const root = new URL("../../", import.meta.url);
   const work = mkdtempSync(join(tmpdir(), "factory-development-rules-"));
   try {
@@ -194,7 +180,7 @@ it("Factory's checked-in rules cover TypeScript, Terraform and GitHub Actions", 
     const scan = () =>
       spawnSync(
         join(built.stdout.trim(), "bin/check-semgrep"),
-        ["sample.ts", "sample.tf", "workflow.yaml"],
+        ["sample.ts", "workflow.yaml"],
         {
           cwd: work,
           env: {
@@ -207,23 +193,14 @@ it("Factory's checked-in rules cover TypeScript, Terraform and GitHub Actions", 
       );
     writeFileSync(join(work, "sample.ts"), "eval(location.hash);\n");
     writeFileSync(
-      join(work, "sample.tf"),
-      'resource "google_storage_bucket" "sample" {\n  public_access_prevention = "enforced"\n}\n',
-    );
-    writeFileSync(
       join(work, "workflow.yaml"),
       `jobs:\n  sample:\n    steps:\n      - run: echo "\${{ github.event.issue.title }}"\n`,
     );
     const bad = scan();
     expect(bad.status, bad.stdout + bad.stderr).toBe(1);
     expect(bad.stdout).toContain("detect-eval-with-expression");
-    expect(bad.stdout).toContain("gcp-cloud-storage-logging");
     expect(bad.stdout).toContain("run-shell-injection");
     writeFileSync(join(work, "sample.ts"), "console.log(location.hash);\n");
-    writeFileSync(
-      join(work, "sample.tf"),
-      'resource "google_storage_bucket" "sample" {\n  public_access_prevention = "enforced"\n  logging {\n    log_bucket = "logs"\n  }\n}\n',
-    );
     writeFileSync(
       join(work, "workflow.yaml"),
       `jobs:\n  sample:\n    steps:\n      - env:\n          TITLE: \${{ github.event.issue.title }}\n        run: echo "$TITLE"\n`,
@@ -256,7 +233,7 @@ it("scans with pinned packs and local rules together", () => {
     expect(built.status, built.stderr).toBe(0);
     const check = join(built.stdout.trim(), "bin/check-semgrep");
     const scan = () =>
-      spawnSync(check, ["sample.py", "sample.tf"], {
+      spawnSync(check, ["sample.py", "sample.go"], {
         cwd: work,
         env: {
           ...process.env,
@@ -270,21 +247,21 @@ it("scans with pinned packs and local rules together", () => {
       "import yaml\nvalue = yaml.unsafe_load(raw)\n",
     );
     writeFileSync(
-      join(work, "sample.tf"),
-      'variable "password" {\n  type = string\n  sensitive = true\n}\n',
+      join(work, "sample.go"),
+      'package sample\n\nimport "fmt"\n\nfunc wrap(err error) error {\n\treturn fmt.Errorf("Failed opening file: %w", err)\n}\n',
     );
     const bad = scan();
     if (bad.error) throw bad.error;
     expect(bad.status, bad.stdout + bad.stderr).toBe(1);
     expect(bad.stdout).toContain("avoid-pyyaml-load");
-    expect(bad.stdout).toContain("terraform-sensitive-input-must-be-ephemeral");
+    expect(bad.stdout).toContain("go-error-wrap-wording");
     writeFileSync(
       join(work, "sample.py"),
       "import yaml\nvalue = yaml.safe_load(raw)\n",
     );
     writeFileSync(
-      join(work, "sample.tf"),
-      'variable "password" {\n  type = string\n  sensitive = true\n  ephemeral = true\n}\n',
+      join(work, "sample.go"),
+      'package sample\n\nimport "fmt"\n\nfunc wrap(err error) error {\n\treturn fmt.Errorf("opening file: %w", err)\n}\n',
     );
     const good = scan();
     if (good.error) throw good.error;

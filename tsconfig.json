@@ -13,7 +13,6 @@
   "include": [
     "*.test.ts",
     "nix/**/*.test.ts",
-    "tf/**/*.test.ts",
     "apps/**/*.ts",
     "packages/**/*.ts"
   ]

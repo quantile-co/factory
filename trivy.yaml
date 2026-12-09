@@ -24,20 +24,17 @@ scan:
     - .devenv
     - .direnv
     - .semgrep
-    - .terraform
-    - "**/.terraform"
     - "**/node_modules"
     - "**/build"
     - "**/dist"
     - "**/target"
     - "**/.next"
     - result
-  # Semgrep rule fixtures deliberately contain insecure manifests and Terraform.
+  # Semgrep rule fixtures deliberately contain insecure manifests.
   skip-files:
     - nix/semgrep/fixtures/k8s/docker-socket-hostpath.test.yaml
     - nix/semgrep/fixtures/k8s/host-namespaces.test.yaml
     - nix/semgrep/fixtures/k8s/privileged-container.test.yaml
-    - nix/semgrep/fixtures/tf/gcs-bucket-public-access-prevention.tf
   skip-version-check: true
 severity: [HIGH, CRITICAL]
 exit-code: 1

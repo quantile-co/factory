@@ -51,22 +51,6 @@ switch (action) {
         run("test-semgrep", [], { SEMGREP_TESTS_DIR: ".semgrep/tests" });
       run(check);
     }
-    run("check-terraform-nonempty", ["tf"]);
-    run("check-terraform-format", [], { TF_DIR: "tf" });
-    run("check-terraform", [], { TF_DIR: "tf/infrastructure" });
-    run("check-tflint", [], { TF_DIR: "tf/infrastructure" });
-    for (const [path, namespace] of [
-      ["tf/modules/project/github", "terraform.project.github"],
-      ["tf/modules/project/gcp", "terraform.project.gcp"],
-    ])
-      run("check-opa", [
-        "--policy",
-        path,
-        "--namespace",
-        namespace,
-        "--",
-        `${path}/main.tf`,
-      ]);
     run("pnpm", ["exec", "tsc", "--noEmit"]);
     run("pnpm", [
       "exec",
@@ -74,7 +58,6 @@ switch (action) {
       "check",
       "--error-on-warnings",
       "nix",
-      "tf",
       "apps",
       "packages",
       "package.json",
@@ -92,7 +75,6 @@ switch (action) {
       "vitest",
       "run",
       "nix",
-      "tf",
       "--exclude",
       "packages/**",
       "--maxWorkers=4",
@@ -100,7 +82,6 @@ switch (action) {
     break;
   case "fix":
     run("factory-files", ["write"]);
-    run("fix-terraform", [], { TF_DIR: "tf" });
     for (const fix of [
       "fix-nixfmt",
       "fix-shfmt",
@@ -115,7 +96,6 @@ switch (action) {
       "--write",
       "--error-on-warnings",
       "nix",
-      "tf",
       "apps",
       "packages",
       "package.json",

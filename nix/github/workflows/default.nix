@@ -1,7 +1,6 @@
 {
   config,
   lib,
-  options,
   ...
 }:
 let
@@ -66,15 +65,6 @@ let
           ((goCachePaths volume) + "\n" + install)
         ]
         source;
-  loadTaskShell =
-    builtins.replaceStrings
-      [ "\"$direnv\" exec . pnpm run github:" ]
-      [
-        (
-          "shell=$(\"$direnv\" export bash)\n"
-          + "          eval \"$shell\"\n          unset shell\n          pnpm run github:"
-        )
-      ];
   # Each Nix output goes to one cache. Public repositories push to Cachix: the
   # runner profile's egress policy injects its writer token. Private ones push
   # only to Namespace and read Cachix: their withNixCache wrapper reads the
@@ -95,8 +85,6 @@ let
           "Run checks"
           "Run checks, then tests"
           "Build"
-          "Plan"
-          "Apply"
         ]
       );
       value = builtins.toJSON;
@@ -147,73 +135,6 @@ let
       in
       assert lib.assertMsg (lib.hasInfix permissions source) "Workflow permissions changed";
       builtins.replaceStrings [ permissions ] [ (permissions + "  id-token: write\n") ] source;
-  hindsightJob =
-    phase: source:
-    if
-      !(options.quantile-co.factory.hindsight.bankId.isDefined or false)
-      || !(builtins.elem phase [
-        "plan"
-        "apply"
-      ])
-    then
-      source
-    else
-      let
-        marker = "          GH_REPO_TOKEN: \${{ secrets.GH_REPO_TOKEN }}\n";
-      in
-      assert lib.assertMsg (lib.hasInfix marker source)
-        "Workflow provider credential environment changed";
-      builtins.replaceStrings
-        [ marker "        run: |\n" "          pnpm run github:" ]
-        [
-          (marker + "          HINDSIGHT_API_TOKEN: \${{ secrets.HINDSIGHT_API_TOKEN }}\n")
-          "        run: |\n          export -n HINDSIGHT_API_TOKEN\n"
-          "          export HINDSIGHT_API_TOKEN\n          pnpm run github:"
-        ]
-        (loadTaskShell source);
-  render =
-    name: source: layers:
-    let
-      # Select the two native job blocks without reserializing the YAML layout.
-      parts = lib.splitString "\njobs:\n" (builtins.readFile source);
-      sections = lib.splitString "\n  application:\n" (builtins.elemAt parts 1);
-      jobs = {
-        infrastructure = builtins.head sections;
-        application = "  application:\n" + builtins.elemAt sections 1;
-      };
-      choices = "          - infrastructure\n          - application\n";
-      header = builtins.head parts;
-      selectedHeader =
-        builtins.replaceStrings
-          [ "        default: infrastructure\n" choices ]
-          [
-            "        default: ${builtins.head layers}\n"
-            (lib.concatMapStrings (layer: "          - ${layer}\n") layers)
-          ]
-          header;
-    in
-    assert lib.assertMsg (
-      layers != [ ] && lib.length layers == lib.length (lib.unique layers)
-    ) "Select distinct workflow layers.";
-    assert lib.assertMsg (
-      lib.length parts == 2
-      && lib.length sections == 2
-      && lib.hasInfix choices header
-      && lib.hasInfix "        default: infrastructure\n" header
-    ) "Workflow template sections changed.";
-    builtins.toFile name (
-      idToken selectedHeader
-      + "\njobs:\n"
-      + lib.concatStringsSep "\n" (
-        map (
-          layer:
-          let
-            phase = lib.removeSuffix ".yaml" name;
-          in
-          hindsightJob phase (cacheJob jobs.${layer})
-        ) layers
-      )
-    );
 in
 {
   options.quantile-co.factory.github.workflows = {
@@ -236,7 +157,7 @@ in
         "namespace"
       ];
       default = "cachix";
-      description = "Where every Check/Test/Build/Plan/Apply job publishes Nix outputs. Public repositories use cachix. Private repositories use namespace: they sign and publish to the Namespace cache only and read Cachix; it needs nixcache.publicKey, tenant and signingSecret.";
+      description = "Where every Check/Test/Build job publishes Nix outputs. Public repositories use cachix. Private repositories use namespace: they sign and publish to the Namespace cache only and read Cachix; it needs nixcache.publicKey, tenant and signingSecret.";
     };
     turboCache = lib.mkOption {
       type = lib.types.enum [
@@ -244,20 +165,7 @@ in
         "namespace"
       ];
       default = if cfg.nixCache == "namespace" then "namespace" else "local";
-      description = "Remote Turbo cache. namespace gives every Check/Test/Build/Plan/Apply task a short-lived Namespace Turbo token from the runner's identity through the github:check, github:test and github:<phase> tasks; the namespace Nix cache requires it.";
-    };
-    layers = lib.mkOption {
-      type = lib.types.listOf (
-        lib.types.enum [
-          "infrastructure"
-          "application"
-        ]
-      );
-      default = [
-        "infrastructure"
-        "application"
-      ];
-      description = "Default jobs offered by Build/Plan/Apply; each dispatch selects exactly one layer.";
+      description = "Remote Turbo cache. namespace gives every Check/Test/Build task a short-lived Namespace Turbo token from the runner's identity through the github:check, github:test and github:build tasks; the namespace Nix cache requires it.";
     };
     goCaches = lib.mkOption {
       type = lib.types.bool;
@@ -274,30 +182,12 @@ in
       default = builtins.toFile "test.yaml" (idToken (cacheJob (ordinaryWorkflow "test")));
       description = "Test workflow.";
     };
-    build.layers = lib.mkOption {
-      type = lib.types.listOf (
-        lib.types.enum [
-          "infrastructure"
-          "application"
-        ]
-      );
-      default = cfg.layers;
-      description = "Build jobs when artifact layers differ from deployment layers.";
-    };
     build.configFile = lib.mkOption {
       type = lib.types.path;
-      default = render "build.yaml" ../../../etc/github/workflows/build.yaml cfg.build.layers;
+      default = builtins.toFile "build.yaml" (
+        idToken (cacheJob (builtins.readFile ../../../etc/github/workflows/build.yaml))
+      );
       description = "Build workflow.";
-    };
-    plan.configFile = lib.mkOption {
-      type = lib.types.path;
-      default = render "plan.yaml" ../../../etc/github/workflows/plan.yaml cfg.layers;
-      description = "Plan workflow.";
-    };
-    apply.configFile = lib.mkOption {
-      type = lib.types.path;
-      default = render "apply.yaml" ../../../etc/github/workflows/apply.yaml cfg.layers;
-      description = "Apply workflow.";
     };
   };
 }

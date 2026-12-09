@@ -11,10 +11,3 @@ result-*
 *.lock
 *.log
 *.tmp
-
-# Terraform dependency downloads, lock metadata, state and saved plans.
-.terraform/
-.terraform.lock.hcl
-*.tfstate
-*.tfstate.*
-*.tfplan

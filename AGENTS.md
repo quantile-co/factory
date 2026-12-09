@@ -22,9 +22,7 @@ repository guides rather than copying their contents.
 - [etc/](etc/): reusable native-format configuration assets.
 - [etc/flake/](etc/flake/): native downstream flake starter.
 - [etc/pnpm/](etc/pnpm/) and [etc/turbo/](etc/turbo/): repository-owned workspace seeds.
-- [tf/infrastructure/](tf/infrastructure/): this repository's deployment root.
-- [tf/modules/project/](tf/modules/project/): independent GitHub and GCP modules.
-- [.github/workflows/](.github/workflows/): checked-in CI and protected deployment workflows.
+- [.github/workflows/](.github/workflows/): checked-in CI and protected Build workflows.
 - [etc/github/workflows/](etc/github/workflows/): native workflow templates.
 - [nix/github/workflows/](nix/github/workflows/): workflow template options and guard tests.
 - [package.json](package.json): TypeScript checks, colocated Vitest tests and Amp skill selections.

@@ -4,7 +4,6 @@
     ./actionlint
     ./amp
     ./biome
-    ./checkov
     ./clang-format
     ./clang-tidy
     ./clickhousectl
@@ -37,7 +36,6 @@
     ./nixcache
     ./nixfmt
     ./opa
-    ./opentofu
     ./playwright
     ./pnpm
     ./prek
@@ -54,7 +52,6 @@
     ./sonarqube
     ./statix
     ./taplo
-    ./tflint
     ./trivy
     ./turbo
     ./typescript

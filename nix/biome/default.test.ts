@@ -187,7 +187,7 @@ it("checks without editing and safely fixes consumer files using the store-backe
     for (const dir of [
       "home",
       "nix",
-      "tf",
+      "src",
       ".biome",
       "etc/biome",
       "etc/semgrep",
@@ -238,7 +238,7 @@ it("checks without editing and safely fixes consumer files using the store-backe
     ).toContain("format");
     const untouched = [
       "README.md",
-      "tf/README.md",
+      "src/README.md",
       "ignored.ts",
       "etc/semgrep/fixture.jsonc",
     ];
@@ -246,7 +246,7 @@ it("checks without editing and safely fixes consumer files using the store-backe
       writeFileSync(join(work, file), "deliberately unformatted fixture\n");
     const selected = [
       "nix",
-      "tf",
+      "src",
       "package.json",
       "tsconfig.json",
       "etc/biome",

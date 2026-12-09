@@ -10,13 +10,6 @@ on:
         options:
           - github
           - namespace
-      tf_layer:
-        description: Layer
-        required: true
-        type: choice
-        default: application
-        options:
-          - application
 
 permissions:
   contents: read
@@ -29,12 +22,9 @@ env:
   pnpm_config_store_dir: /home/runner/.cache/pnpm-store
 
 jobs:
-  application:
-    name: Application
-    if: >-
-      github.event_name == 'workflow_dispatch' &&
-      github.ref == 'refs/heads/main' &&
-      inputs.tf_layer == 'application'
+  build:
+    name: Build
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: namespace-profile-factory-4x8
     environment: prod
     timeout-minutes: 30
@@ -81,4 +71,4 @@ jobs:
           direnv="$(nix build --no-link --print-out-paths '.#direnv')/bin/direnv"
           "$direnv" allow .
           "$direnv" exec . pnpm install --frozen-lockfile
-          "$direnv" exec . pnpm run github:build --tf-layer application
+          "$direnv" exec . pnpm run github:build

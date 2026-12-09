@@ -31,20 +31,6 @@
             inherit source;
             mode = "copy";
           };
-          planFile =
-            let
-              source = builtins.readFile factory.github.workflows.plan.configFile;
-              runner = "    runs-on: namespace-profile-factory-4x8\n    environment: prod\n";
-            in
-            assert lib.assertMsg (
-              lib.length (lib.splitString runner source) == 2
-            ) "Factory expects one selected Plan job";
-            pkgs.writeText "plan.yaml" (
-              builtins.replaceStrings
-                [ runner ]
-                [ "    runs-on: namespace-profile-factory-8x16\n    environment: prod\n" ]
-                source
-            );
           buildFile =
             let
               source = builtins.readFile factory.github.workflows.build.configFile;
@@ -55,11 +41,12 @@
             ) "Factory expects one selected Build job";
             pkgs.writeText "build.yaml" (
               builtins.replaceStrings
-                [ marker "    inputs:\n" ]
+                [ marker "  workflow_dispatch:\n" ]
                 [
                   "      - name: Build\n        env:\n          NPM_TOKEN: \${{ secrets.NPM_TOKEN }}\n          NPM_PACKAGE: \${{ inputs.npm_package }}\n"
                   (
-                    "    inputs:\n"
+                    "  workflow_dispatch:\n"
+                    + "    inputs:\n"
                     + "      npm_package:\n"
                     + "        description: Package to release\n"
                     + "        type: choice\n"
@@ -81,8 +68,6 @@
             github.workflows = {
               context = "public";
               turboCache = "namespace";
-              layers = [ "infrastructure" ];
-              build.layers = [ "application" ];
             };
 
             # Public package outputs.
@@ -178,12 +163,9 @@
                 factory.amp.nixcache.package
                 pkgs.nodejs_24
                 pkgs.pnpm
-                pkgs.conftest
                 pkgs.gh
                 pkgs.google-cloud-sdk
                 pkgs.gitleaks
-                pkgs.opentofu
-                pkgs.tflint
                 pkgs.actionlint
                 pkgs.semgrep
                 pkgs.shellcheck
@@ -220,12 +202,6 @@
                 factory.yamllint.check.package
                 factory.taplo.check.package
                 factory.taplo.format.package
-                factory.opentofu.nonempty.package
-                factory.opentofu.format.package
-                factory.opentofu.check.package
-                factory.tflint.check.package
-                factory.conftest.check.package
-                factory.opentofu.fix.package
                 factory.nixfmt.fix.package
                 factory.shfmt.fix.package
                 factory.taplo.fix.package
@@ -267,7 +243,6 @@
               ".gitleaks.toml" = copy factory.gitleaks.configFile;
               ".cz.toml" = copy factory.commitizen.configFile;
               ".shellcheckrc" = copy factory.shellcheck.configFile;
-              ".tflint.hcl" = copy factory.tflint.configFile;
               "statix.toml" = copy (
                 pkgs.writeText "statix.toml" ''
                   # Prefer explicit, qualified package assignments in this repository.
@@ -290,7 +265,6 @@
                     "etc/pnpm/apps/repo"
                     "nix"
                     "packages"
-                    "tf"
                   ];
                 }
               );
@@ -305,7 +279,6 @@
                   include = [
                     "*.test.ts"
                     "nix/**/*.test.ts"
-                    "tf/**/*.test.ts"
                     "apps/**/*.ts"
                     "packages/**/*.ts"
                   ];
@@ -320,15 +293,10 @@
               ".github/workflows/github-code-quality.yaml" = copy factory.github.workflows.codeQuality.configFile;
               ".github/workflows/test.yaml" = copy factory.github.workflows.test.configFile;
               ".github/workflows/build.yaml" = copy buildFile;
-              ".github/workflows/plan.yaml" = copy planFile;
-              ".github/workflows/apply.yaml" = copy factory.github.workflows.apply.configFile;
               ".github/renovate.json" = copy factory.renovate.configFile;
-              ".semgrep/tf" = copy (factory.semgrep.rulesDir + "/tf");
-              ".semgrep/tests/tf" = copy (factory.semgrep.test.fixturesDir + "/tf");
               ".semgrep/typescript" = copy (factory.semgrep.rulesDir + "/typescript");
               ".semgrep/tests/typescript" = copy (factory.semgrep.test.fixturesDir + "/typescript");
               ".semgrep/packs/typescript.yaml" = copy factory.semgrep.packs.typescript;
-              ".semgrep/packs/terraform.yaml" = copy factory.semgrep.packs.terraform;
               ".semgrep/packs/github-actions.yaml" = copy factory.semgrep.packs.github-actions;
               ".semgrepignore" = copy factory.semgrep.ignoreFile;
             };
@@ -360,7 +328,6 @@
         amp = ./nix/amp;
         actionlint = ./nix/actionlint;
         biome = ./nix/biome;
-        checkov = ./nix/checkov;
         clang-format = ./nix/clang-format;
         clang-tidy = ./nix/clang-tidy;
         clickhousectl = ./nix/clickhousectl;
@@ -391,7 +358,6 @@
         nixcache = ./nix/nixcache;
         nixfmt = ./nix/nixfmt;
         opa = ./nix/opa;
-        opentofu = ./nix/opentofu;
         playwright = ./nix/playwright;
         pnpm = ./nix/pnpm;
         prek = ./nix/prek;
@@ -409,7 +375,6 @@
         sonarqube = ./nix/sonarqube;
         statix = ./nix/statix;
         taplo = ./nix/taplo;
-        tflint = ./nix/tflint;
         trivy = ./nix/trivy;
         turbo = ./nix/turbo;
         typescript = ./nix/typescript;

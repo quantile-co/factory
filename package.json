@@ -20,14 +20,11 @@
     "github:build": "tsx apps/github/cli.ts build",
     "github:check": "tsx apps/github/cli.ts check",
     "github:test": "tsx apps/github/cli.ts test",
-    "github:code-quality": "tsx apps/github/cli.ts code-quality",
-    "github:plan": "tsx apps/github/cli.ts plan",
-    "github:apply": "tsx apps/github/cli.ts apply"
+    "github:code-quality": "tsx apps/github/cli.ts code-quality"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.5",
     "@types/node": "26.6.6",
-    "fflate": "0.8.3",
     "husky": "9.1.7",
     "rolldown-plugin-dts": "0.30.2",
     "skills": "1.7.4",
