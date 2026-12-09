@@ -1,8 +1,6 @@
 name: Check
 
 on:
-  # GitHub fork approval must admit the revision before allocating a runner.
-  pull_request:
   push:
   workflow_dispatch:
 

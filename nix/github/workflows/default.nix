@@ -29,11 +29,11 @@ let
     let
       source = builtins.readFile (../../../etc/github/workflows + "/${phase}.yaml");
       check = phase == "check";
-      admission =
-        if check then
-          "github.event_name != 'pull_request' || github.event.pull_request.head.repo.id == github.event.repository.id"
-        else
-          "github.event_name == 'workflow_dispatch' && github.ref_type == 'branch'";
+      # Check runs only on pushes and dispatches, so it needs no admission;
+      # internal Test also runs from branches.
+      admission = lib.optionalString (
+        !check
+      ) "    if: github.event_name == 'workflow_dispatch' && github.ref_type == 'branch'\n";
       gate =
         if check then
           "    name: All\n"
@@ -62,7 +62,7 @@ let
       builtins.replaceStrings
         [ gate install ]
         [
-          ((lib.optionalString check gate) + "    if: ${admission}\n")
+          ((lib.optionalString check gate) + admission)
           ((goCachePaths volume) + "\n" + install)
         ]
         source;

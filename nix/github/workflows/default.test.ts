@@ -188,7 +188,7 @@ it("keeps public Check and Test free of secrets and environments while they use 
       const steps = data.jobs.all.steps;
       expect(steps[0].with["persist-credentials"]).toBe(false);
       expect(files[name]).not.toMatch(
-        /secrets\.|nscloud-cache-action|NIX_CACHE_PRIVATE_KEY|TURBO_|pull_request_target/,
+        /secrets\.|nscloud-cache-action|NIX_CACHE_PRIVATE_KEY|TURBO_|pull_request/,
       );
       const task = steps.at(-1);
       expectCacheTask(task);
@@ -198,7 +198,6 @@ it("keeps public Check and Test free of secrets and environments while they use 
         expect(data.jobs.all.name).toBe("All");
         expect(data.jobs.all.if).toBeUndefined();
         expect(Object.keys(data.on).sort()).toEqual([
-          "pull_request",
           "push",
           "workflow_dispatch",
         ]);
@@ -269,7 +268,7 @@ it("gives internal checks and tests read-only Turbo and every task the Nix cache
         if (ordinary) {
           expect(job.if).toBe(
             name === "check"
-              ? "github.event_name != 'pull_request' || github.event.pull_request.head.repo.id == github.event.repository.id"
+              ? undefined
               : "github.event_name == 'workflow_dispatch' && github.ref_type == 'branch'",
           );
           continue;
