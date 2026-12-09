@@ -17,7 +17,6 @@ repository guides rather than copying their contents.
 - [nix/](nix/): reusable Nix modules and executables.
 - [nix/hindsight/](nix/hindsight/): Hindsight CLI package and bank option.
 - [nix/files/](nix/files/): generic manifest and cold-bootstrap command module.
-- [packages/otel/](packages/otel/): shared Collector endpoint configuration and OTLP metadata export.
 - [apps/github/](apps/github/): GitHub CLI.
 - [nix/flake/](nix/flake/): per-system output module and consumer-bootstrap tests.
 - [etc/](etc/): reusable native-format configuration assets.

@@ -12,7 +12,6 @@ permissions:
 
 env:
   pnpm_config_store_dir: /home/runner/.cache/pnpm-store
-  OTEL_RESOURCE_ATTRIBUTES: service.namespace=${{ github.repository_owner }},service.name=${{ github.event.repository.name }}
 
 jobs:
   all:

@@ -35,9 +35,5 @@
     "build": "vite build",
     "check": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run --maxWorkers=4"
-  },
-  "dependencies": {
-    "@quantile-co/factory-github": "workspace:*",
-    "@quantile-co/factory-otel": "workspace:*"
   }
 }

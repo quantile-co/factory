@@ -196,20 +196,12 @@ it("loads the packed GitHub library with its published declarations and dependen
       cwd: fileURLToPath(new URL("..", import.meta.url)),
       encoding: "utf8",
     });
-    const telemetry = join(root, "otel.tgz");
-    execFileSync("pnpm", ["pack", "--out", telemetry], {
-      cwd: fileURLToPath(new URL("../../otel", import.meta.url)),
-    });
     writeFileSync(
       join(root, "package.json"),
       JSON.stringify({
         private: true,
         dependencies: { "@quantile-co/factory-github": "file:transport.tgz" },
       }),
-    );
-    writeFileSync(
-      join(root, "pnpm-workspace.yaml"),
-      "overrides:\n  '@quantile-co/factory-otel': file:otel.tgz\n",
     );
     execFileSync(
       "pnpm",
@@ -330,7 +322,7 @@ it("cache publication validates keys and removes its private scratch after succe
 it.each([
   ["github", 17, 0],
   ["github", 0, 23],
-  ["otel", 0, 0],
+  ["namespace", 0, 0],
 ] as const)(
   "Build isolates npm credentials (%s, pack=%i, stage=%i)",
   (npmPackage, packExit, stageExit) => {

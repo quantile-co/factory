@@ -248,9 +248,11 @@ it("gives internal checks and tests read-only Turbo and every task the Nix cache
         const tasks = job.steps.filter(
           (step) => step.env?.NIX_CACHE_PROVIDER === "namespace",
         );
-        // Runners need no job hook or tailnet enrollment from the image.
+        // Runners need no job hook, tailnet enrollment or telemetry settings.
         expect(job.steps[0].name).toBe("Check out repository");
-        expect(source).not.toMatch(/\/opt\/factory-github|tailscale\.spec/);
+        expect(source).not.toMatch(
+          /\/opt\/factory-github|tailscale\.spec|OTEL_/,
+        );
         expect(job.environment).toBe(
           ordinary || name === "codeQuality" ? undefined : "prod",
         );

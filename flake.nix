@@ -67,7 +67,6 @@
                     + "        options:\n"
                     + "          - github\n"
                     + "          - namespace\n"
-                    + "          - otel\n"
                   )
                 ]
                 source

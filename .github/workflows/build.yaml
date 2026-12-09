@@ -10,7 +10,6 @@ on:
         options:
           - github
           - namespace
-          - otel
       tf_layer:
         description: Layer
         required: true
@@ -29,7 +28,6 @@ concurrency:
 
 env:
   pnpm_config_store_dir: /home/runner/.cache/pnpm-store
-  OTEL_RESOURCE_ATTRIBUTES: service.namespace=${{ github.repository_owner }},service.name=${{ github.event.repository.name }}
 
 jobs:
   application:

@@ -12,7 +12,6 @@
   "dependencies": {
     "@quantile-co/factory-namespace": "workspace:*",
     "@quantile-co/factory-github": "workspace:*",
-    "commander": "15.1.0",
-    "@quantile-co/factory-otel": "workspace:*"
+    "commander": "15.1.0"
   }
 }

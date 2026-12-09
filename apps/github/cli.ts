@@ -10,10 +10,8 @@ import {
   plan,
   processRunner,
   type TransportOptions,
-  withWorkflowTrace,
 } from "@quantile-co/factory-github";
 import { withNixCache } from "@quantile-co/factory-namespace";
-import { withSpan } from "@quantile-co/factory-otel";
 import { Command, Option } from "commander";
 import { syncCodeQuality } from "../../packages/github/src/code-quality.ts";
 
@@ -79,7 +77,7 @@ program
   )
   .addOption(
     new Option("--npm-package <package>", "Release selection")
-      .choices(["github", "namespace", "otel"])
+      .choices(["github", "namespace"])
       .env("NPM_PACKAGE")
       .default("github"),
   )
@@ -105,9 +103,7 @@ program
           if (result.status !== 0)
             throw new CommandFailure(result.status ?? 1, `${task} failed`);
         };
-        await withSpan("build.pack", async () =>
-          run(`${options.npmPackage}:pack`, buildEnvironment),
-        );
+        run(`${options.npmPackage}:pack`, buildEnvironment);
         execFileSync("git", ["diff", "--exit-code", "HEAD"], {
           cwd: root,
           env: buildEnvironment,
@@ -123,13 +119,11 @@ program
               mode: 0o600,
             },
           );
-          await withSpan("build.stage", async () =>
-            run(`${options.npmPackage}:stage`, {
-              ...buildEnvironment,
-              NPM_TOKEN: options.npmToken,
-              NPM_CONFIG_USERCONFIG: config,
-            }),
-          );
+          run(`${options.npmPackage}:stage`, {
+            ...buildEnvironment,
+            NPM_TOKEN: options.npmToken,
+            NPM_CONFIG_USERCONFIG: config,
+          });
         } finally {
           rmSync(directory, { recursive: true, force: true });
         }
@@ -311,7 +305,7 @@ for (const task of ["check", "test"])
   );
 
 try {
-  await withWorkflowTrace("factory.github", () => program.parseAsync());
+  await program.parseAsync();
 } catch (error) {
   console.error(error instanceof Error ? error.message : String(error));
   process.exitCode = abort.signal.aborted

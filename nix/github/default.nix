@@ -19,8 +19,6 @@ let
       ../../packages/github/src/code-quality.ts
       ../../packages/namespace/package.json
       ../../packages/namespace/src/index.ts
-      ../../packages/otel/package.json
-      ../../packages/otel/src/index.ts
     ];
   };
   pnpmWorkspaces = [ "@quantile-co/factory-github-cli..." ];
@@ -43,7 +41,7 @@ in
           inherit (pkgs) pnpm;
           inherit pnpmWorkspaces pnpmInstallFlags;
           fetcherVersion = 5;
-          hash = "sha256-7jSniMRv3tl03O1O8rERzgSB3GCfAnzC4yhliqbjZvc=";
+          hash = "sha256-4pqi4hiYLoclgSzIPuegYk+TSQEqCGFVstQw0mRuVL4=";
         };
         nativeBuildInputs = [
           pkgs.nodejs_24
