@@ -10,7 +10,6 @@ import { isAbsolute, join } from "node:path";
 import type { Execute } from "./index.ts";
 
 const registry = "vcr.vercel.com";
-const branch = "production";
 // Vercel's built-in Container Registry app; the team's OIDC policy limits it to the registry.
 const vcrClient = "cl_inrfNy8noLlhRrGbPEm0z47woXNcJVZ0";
 const slug = /^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$/;
@@ -20,17 +19,11 @@ export interface Daemon {
   name: string;
   /** Nix installable that builds the image archive, such as `.#worker-image`. */
   installable: string;
-  /** The daemon's Containerfile on main; Build replaces its single FROM line. */
-  containerfile: string;
 }
 
 export interface BuildOptions {
-  /** `owner/name`; Vercel builds this repository's `production` branch. */
-  repository: string;
-  /** The main revision to release. Test must have passed on it. */
+  /** The main revision; each image is tagged with it. */
   sha: string;
-  /** Job token with `contents: write` and `actions: read`. */
-  token: string;
   /** The job's OIDC request URL and token (`id-token: write`). */
   oidc: { url: string; token: string };
   team: { id: string; slug: string };
@@ -48,19 +41,18 @@ function object(value: unknown): Record<string, unknown> {
     : {};
 }
 
-// Stage a tested main revision for Vercel: push each daemon's Nix image to
-// Vercel Container Registry, then fast-forward `production` to a generated
-// commit of main's tree with the images pinned by digest. Vercel builds and
-// stages `production`; a Vercel Owner promotes. Returns the new commit, or
-// undefined when there was nothing to release. Credentials never reach
-// `execute`; it only runs nix and skopeo.
+// Push each daemon's Nix image to Vercel Container Registry, tagged with the
+// main revision. The daemon's Containerfile builds FROM that tag through the
+// VERCEL_GIT_COMMIT_SHA build argument, so a deployment of the same revision
+// runs exactly this image. Build never writes to Git; an owner releases by
+// pushing the revision to `production`. Returns the pushed digest references.
+// Credentials never reach `execute`; it only runs nix and skopeo.
 export async function build(
   options: BuildOptions,
   execute: Execute,
-): Promise<string | undefined> {
-  const { repository, sha, team, project, signal } = options;
+): Promise<string[]> {
+  const { sha, team, project } = options;
   if (
-    !/^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/.test(repository) ||
     !/^[0-9a-f]{40}$/.test(sha) ||
     !/^team_[A-Za-z0-9]+$/.test(team.id) ||
     !slug.test(team.slug) ||
@@ -71,157 +63,14 @@ export async function build(
   )
     throw new Error("Invalid build identity");
   const request = options.request ?? fetch;
-  const github = async (path: string, method = "GET", body?: unknown) => {
-    const response = await request(
-      `https://api.github.com/repos/${repository}/${path}`,
-      {
-        method,
-        redirect: "error",
-        signal,
-        headers: {
-          Accept: "application/vnd.github+json",
-          Authorization: `Bearer ${options.token}`,
-          "X-GitHub-Api-Version": "2022-11-28",
-        },
-        body: body === undefined ? undefined : JSON.stringify(body),
-      },
-    );
-    if (!response.ok)
-      throw new Error(
-        `GitHub ${method} ${path.split("?")[0]} failed (HTTP ${response.status})`,
-      );
-    return (await response.json()) as unknown;
-  };
-  const note = (message: string) =>
-    appendFileSync(options.summaryFile, `${message}\n`);
-
-  // Build runs by hand; it only ships a revision Test already passed on main.
-  const runs = object(
-    await github(
-      `actions/workflows/test.yaml/runs?branch=main&head_sha=${sha}&status=success&per_page=100`,
-    ),
-  ).workflow_runs;
-  if (
-    !Array.isArray(runs) ||
-    !runs.some(
-      (run) =>
-        object(run).head_sha === sha &&
-        object(run).path === ".github/workflows/test.yaml" &&
-        object(run).conclusion === "success",
-    )
-  )
-    throw new Error(`Test has not passed on main for ${sha}; run Test first`);
-
-  // Never release a revision that main has already moved past.
-  if (object(object(await github("git/ref/heads/main")).object).sha !== sha) {
-    note(`Skipped: \`main\` no longer points to \`${sha}\`.`);
-    return undefined;
-  }
-  const refs = await github(`git/matching-refs/heads/${branch}`);
-  if (!Array.isArray(refs)) throw new Error("Malformed ref listing");
-  const head = object(
-    object(refs.find((ref) => object(ref).ref === `refs/heads/${branch}`))
-      .object,
-  ).sha;
-  if (typeof head === "string") {
-    const message = String(object(await github(`git/commits/${head}`)).message);
-    const previous = /^Source-Commit: ([0-9a-f]{40})$/m.exec(message)?.[1];
-    if (previous === undefined)
-      throw new Error(`The ${branch} head is not a Build commit`);
-    const status = object(await github(`compare/${previous}...${sha}`)).status;
-    if (status === "identical") {
-      note(`Skipped: \`${branch}\` already releases \`${sha}\`.`);
-      return undefined;
-    }
-    if (status !== "ahead")
-      throw new Error(`Refusing to move ${branch} off main's history`);
-  }
-
-  const entries: unknown[] = [];
   const images: string[] = [];
-  for (const daemon of options.daemons) {
-    const file = object(
-      await github(
-        `contents/${daemon.containerfile.split("/").map(encodeURIComponent).join("/")}?ref=${sha}`,
-      ),
-    );
-    if (file.encoding !== "base64" || typeof file.content !== "string")
-      throw new Error(`Cannot read ${daemon.containerfile}`);
-    const lines = Buffer.from(file.content, "base64")
-      .toString("utf8")
-      .split("\n");
-    const from = lines.flatMap((line, index) =>
-      /^FROM\s/i.test(line) ? [index] : [],
-    );
-    if (from.length !== 1)
-      throw new Error(`${daemon.containerfile} needs exactly one FROM line`);
-    const image = await publish(options, daemon, execute, request);
-    lines[from[0]] = `FROM ${image}`;
-    images.push(image);
-    entries.push({
-      path: daemon.containerfile,
-      mode: "100644",
-      type: "blob",
-      content: lines.join("\n"),
-    });
-  }
-
-  const source = object(object(await github(`git/commits/${sha}`)).tree).sha;
-  const root = object(await github(`git/trees/${source}`)).tree;
-  if (!Array.isArray(root)) throw new Error("Malformed source tree");
-  // A job token cannot write workflow files, and `production` runs none.
-  const dotGithub = object(
-    root.find((entry) => object(entry).path === ".github"),
+  for (const daemon of options.daemons)
+    images.push(await publish(options, daemon, execute, request));
+  appendFileSync(
+    options.summaryFile,
+    `Published for \`${sha}\`:${images.map((image) => `\n- \`${image}\``).join("")}\n\nAn owner releases by pushing \`${sha}\` to \`production\`.\n`,
   );
-  if (typeof dotGithub.sha === "string") {
-    const kept = object(await github(`git/trees/${dotGithub.sha}`)).tree;
-    if (!Array.isArray(kept)) throw new Error("Malformed .github tree");
-    const rest = kept
-      .map(object)
-      .filter((entry) => entry.path !== "workflows")
-      .map(({ path, mode, type, sha }) => ({ path, mode, type, sha }));
-    entries.push({
-      path: ".github",
-      mode: "040000",
-      type: "tree",
-      sha: rest.length
-        ? object(await github("git/trees", "POST", { tree: rest })).sha
-        : null,
-    });
-  }
-  const tree = object(
-    await github("git/trees", "POST", { base_tree: source, tree: entries }),
-  ).sha;
-  const commit = object(
-    await github("git/commits", "POST", {
-      message: [
-        `release: main ${sha.slice(0, 7)}`,
-        "",
-        `Source-Commit: ${sha}`,
-        ...images.map((image) => `Image: ${image}`),
-        "",
-      ].join("\n"),
-      tree,
-      parents: typeof head === "string" ? [head] : [],
-    }),
-  );
-  if (typeof commit.sha !== "string" || !/^[0-9a-f]{40}$/.test(commit.sha))
-    throw new Error("Invalid Build commit");
-  // A non-forced update fails if anything else moved the branch meanwhile.
-  if (typeof head === "string")
-    await github(`git/refs/heads/${branch}`, "PATCH", {
-      sha: commit.sha,
-      force: false,
-    });
-  else
-    await github("git/refs", "POST", {
-      ref: `refs/heads/${branch}`,
-      sha: commit.sha,
-    });
-  note(
-    `Advanced \`${branch}\` to \`${commit.sha}\` (signed: ${object(commit.verification).verified === true}) from main \`${sha}\`${images.map((image) => `\n- \`${image}\``).join("")}\n\nA Vercel Owner promotes the staged deployment.`,
-  );
-  return commit.sha;
+  return images;
 }
 
 // Build one daemon image with Nix, push it with a registry-only token and

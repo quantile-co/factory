@@ -220,7 +220,7 @@ it("loads the packed GitHub library with its published declarations and dependen
       export function preview(opts: TransportOptions, action: Action, run: Execute): Promise<string> {
         return plan({ ...opts, summaryFile: "/summary" }, action, run);
       }
-      export function stage(opts: BuildOptions, run: Execute): Promise<string | undefined> {
+      export function stage(opts: BuildOptions, run: Execute): Promise<string[]> {
         return build(opts, run);
       }
     `,
