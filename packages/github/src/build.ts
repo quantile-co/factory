@@ -42,9 +42,9 @@ function object(value: unknown): Record<string, unknown> {
 }
 
 // Push each daemon's Nix image to Vercel Container Registry, tagged with the
-// main revision. The daemon's Containerfile builds FROM that tag through the
-// VERCEL_GIT_COMMIT_SHA build argument, so a deployment of the same revision
-// runs exactly this image. Build never writes to Git; an owner releases by
+// main revision. The app's vercel.ts writes each daemon's Containerfile FROM
+// the tag in VERCEL_GIT_COMMIT_SHA, so a deployment of the same revision runs
+// exactly this image. Build never writes to Git; an owner releases by
 // pushing the revision to `production`. Returns the pushed digest references.
 // Credentials never reach `execute`; it only runs nix and skopeo.
 export async function build(
