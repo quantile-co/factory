@@ -94,6 +94,7 @@
               namespace-cli = pkgs.namespace-cli;
               factory-github = factory.github.package;
               github-code-quality = factory.github.codeQuality.package;
+              renovate = factory.renovate.package;
               nixcache = factory.nixcache.package;
               shfmt = pkgs.shfmt;
               age = pkgs.age;
@@ -289,6 +290,7 @@
               ".github/workflows/test.yaml" = copy factory.github.workflows.test.configFile;
               ".github/workflows/build.yaml" = copy buildFile;
               ".github/renovate.json" = copy factory.renovate.configFile;
+              ".github/workflows/renovate.yaml" = copy factory.github.workflows.renovate.configFile;
               ".semgrep/typescript" = copy (factory.semgrep.rulesDir + "/typescript");
               ".semgrep/tests/typescript" = copy (factory.semgrep.test.fixturesDir + "/typescript");
               ".semgrep/packs/typescript.yaml" = copy factory.semgrep.packs.typescript;

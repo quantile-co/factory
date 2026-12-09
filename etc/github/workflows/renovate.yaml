@@ -1,0 +1,83 @@
+name: Renovate
+
+on:
+  schedule:
+    - cron: '17 */4 * * *'
+  workflow_dispatch:
+  # A ticked Dependency Dashboard checkbox runs Renovate now.
+  issues:
+    types: [edited]
+  # A finished Check on a Renovate branch lets Renovate automerge it now.
+  workflow_run:
+    workflows: [Check]
+    types: [completed]
+    branches: ['renovate/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: renovate
+  cancel-in-progress: false
+
+env:
+  pnpm_config_store_dir: /home/runner/.cache/pnpm-store
+
+jobs:
+  renovate:
+    # Repositories opt in by setting the app's client ID. Only a person's edit
+    # of the bot's dashboard runs Renovate; the bot's own edits must not loop.
+    if: >-
+      vars.RENOVATE_CLIENT_ID != '' && github.ref == 'refs/heads/main' && (github.event_name != 'issues' ||
+      (github.event.issue.title == 'Dependency Dashboard' && github.event.issue.user.type == 'Bot' &&
+      github.event.sender.type == 'User'))
+    runs-on: namespace-profile-factory-4x8
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Mount the Nix store and pnpm store
+        uses: namespacelabs/nscloud-cache-action@1124a6f3ce44e5cf84cc22111530961f4d2a15f9 # v1
+        with:
+          path: |
+            /nix
+            /home/runner/.cache/pnpm-store
+          spacectl-version: 0.12.3
+          spacectl-system-binary: ignore
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31.11.5
+        with:
+          install_options: --no-daemon
+          extra_nix_config: require-sigs = true
+
+      # Renovate updates lockfiles with the repository's own pnpm and Nix.
+      - name: Prepare dev shell
+        run: |
+          direnv_bin="$(nix build --no-link --print-out-paths '.#direnv')/bin"
+          "$direnv_bin/direnv" allow .
+          "$direnv_bin/direnv" exec . true
+          echo "$direnv_bin" >> "$GITHUB_PATH"
+
+      - name: Build the pinned CLI
+        run: nix build .#renovate --out-link "$RUNNER_TEMP/renovate"
+
+      # Pushes made with the workflow token start no workflows, so Check
+      # would never run on Renovate's branches; the app's token starts them.
+      - name: Create the Renovate token
+        id: token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RENOVATE_CLIENT_ID }}
+          private-key: ${{ secrets.RENOVATE_PRIVATE_KEY }}
+
+      - name: Run Renovate
+        env:
+          RENOVATE_TOKEN: ${{ steps.token.outputs.token }}
+          RENOVATE_PLATFORM: github
+          RENOVATE_REPOSITORIES: ${{ github.repository }}
+          RENOVATE_ONBOARDING: 'false'
+        run: direnv exec . "$RUNNER_TEMP/renovate/bin/renovate"

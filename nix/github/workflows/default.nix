@@ -151,6 +151,11 @@ in
       default = ../../../etc/github/workflows/github-code-quality.yaml;
       description = "Scheduled workflow for synchronizing open Standard findings to one issue.";
     };
+    renovate.configFile = lib.mkOption {
+      type = lib.types.path;
+      default = ../../../etc/github/workflows/renovate.yaml;
+      description = "Scheduled Renovate workflow; it needs the flake's renovate package, the Renovate GitHub App's RENOVATE_CLIENT_ID variable and RENOVATE_PRIVATE_KEY secret, and .github/renovate.json.";
+    };
     nixCache = lib.mkOption {
       type = lib.types.enum [
         "cachix"

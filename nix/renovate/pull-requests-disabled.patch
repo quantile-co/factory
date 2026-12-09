@@ -1,0 +1,24 @@
+diff --git a/lib/modules/platform/github/pr.ts b/lib/modules/platform/github/pr.ts
+index e19ec26..35cbe80 100644
+--- a/lib/modules/platform/github/pr.ts
++++ b/lib/modules/platform/github/pr.ts
+@@ -7,6 +7,7 @@ import { logger } from '../../../logger/index.ts';
+ import { ExternalHostError } from '../../../types/errors/external-host-error.ts';
+ import { getCache } from '../../../util/cache/repository/index.ts';
+ import { repoCacheProvider } from '../../../util/http/cache/repository-http-cache-provider.ts';
++import { isNotFound } from '../../../util/http/status.ts';
+ import type {
+   GithubHttp,
+   GithubHttpOptions,
+@@ -187,6 +188,11 @@ export async function getPrCache(
+       `PR cache: getPrList success`,
+     );
+   } catch (err) /* v8 ignore next -- PR cache sync failures are wrapped as ExternalHostError, not simulated in specs */ {
++    // A repository with pull requests disabled answers 404; it has no PRs.
++    if (isNotFound(err)) {
++      logger.debug('PR cache: pull requests are disabled');
++      return {};
++    }
+     logger.debug({ err }, 'PR cache: getPrList err');
+     throw new ExternalHostError(err, 'github');
+   }
