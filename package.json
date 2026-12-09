@@ -21,9 +21,12 @@
     "github:code-quality": "tsx apps/github/cli.ts code-quality"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.5",
+    "@oxlint/plugins": "1.91.0",
     "@types/node": "26.6.11",
     "husky": "9.1.7",
+    "oxfmt": "0.75.0",
+    "oxlint": "1.91.0",
+    "oxlint-tsgolint": "7.0.2009",
     "rolldown-plugin-dts": "0.30.2",
     "skills": "1.7.4",
     "tsx": "4.23.15",

@@ -1,5 +1,5 @@
 import { guardWebhook } from "./_lib/guard-webhook.ts";
 
-export function POST(request: Request) {
+export async function POST(request: Request): Promise<Response> {
   return guardWebhook(request, process.env);
 }

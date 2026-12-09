@@ -1,7 +1,7 @@
 import { createHmac, generateKeyPairSync } from "node:crypto";
 import { expect, it } from "vitest";
-import { renovateBot } from "./guard.ts";
 import { checkName, guardWebhook } from "./guard-webhook.ts";
+import { renovateBot } from "./guard.ts";
 
 const env = {
   GUARD_APP_ID: "4242",
@@ -53,7 +53,7 @@ function github({
 } = {}) {
   const calls: { method: string; path: string; body: unknown }[] = [];
   const request: typeof fetch = async (input, init) => {
-    const url = new URL(String(input));
+    const url = new URL(input instanceof Request ? input.url : input);
     const method = init?.method ?? "GET";
     const body =
       typeof init?.body === "string" ? JSON.parse(init.body) : undefined;

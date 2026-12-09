@@ -12,12 +12,12 @@ import { isAbsolute, join } from "node:path";
 export { type BuildOptions, build, type Daemon } from "./build.ts";
 
 export interface Execution {
-  input?: string;
-  logFile?: string;
-  append?: boolean;
-  signal?: AbortSignal;
+  readonly input?: string;
+  readonly logFile?: string;
+  readonly append?: boolean;
+  readonly signal?: AbortSignal;
   /** Forward diagnostics to this process's stderr when there is no log file. */
-  inheritStderr?: boolean;
+  readonly inheritStderr?: boolean;
 }
 export type Execute = (
   program: string,
@@ -35,15 +35,20 @@ export class CommandFailure extends Error {
 
 // The caller supplies the process environment; commands inherit nothing else.
 export function processRunner(environment: NodeJS.ProcessEnv): Execute {
-  return (program, args, options = {}) =>
+  return async (program, args, options = {}) =>
     new Promise((resolve, reject) => {
-      if (options.signal?.aborted) {
+      if (options.signal?.aborted === true) {
         reject(new CommandFailure(130, "Command cancelled"));
         return;
       }
-      const fd = options.logFile
-        ? openSync(options.logFile, options.append ? "a" : "w", 0o600)
-        : undefined;
+      const fd =
+        options.logFile === undefined
+          ? undefined
+          : openSync(
+              options.logFile,
+              options.append === true ? "a" : "w",
+              0o600,
+            );
       // A separate process group owns descendants of wrappers such as pnpm, too.
       const grouped = process.platform !== "win32";
       const child = spawn(program, [...args], {
@@ -52,7 +57,7 @@ export function processRunner(environment: NodeJS.ProcessEnv): Execute {
         stdio: [
           options.input === undefined ? "ignore" : "pipe",
           fd ?? "pipe",
-          fd ?? (options.inheritStderr ? "inherit" : "pipe"),
+          fd ?? (options.inheritStderr === true ? "inherit" : "pipe"),
         ],
       });
       let cancelled = false;
@@ -60,11 +65,12 @@ export function processRunner(environment: NodeJS.ProcessEnv): Execute {
       let failedToWriteInput = false;
       let killTimer: ReturnType<typeof setTimeout> | undefined;
       const terminate = (signal: NodeJS.Signals) => {
-        if (!child.pid) return;
+        if (child.pid === undefined) return;
         try {
           if (grouped) process.kill(-child.pid, signal);
           else child.kill(signal);
         } catch (error) {
+          // process.kill throws only Node system errors, which carry a code.
           if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
         }
       };
@@ -93,7 +99,7 @@ export function processRunner(environment: NodeJS.ProcessEnv): Execute {
         if (cancelled) terminate("SIGKILL");
         if (fd !== undefined) closeSync(fd);
         const status =
-          code && code > 0
+          code !== null && code > 0
             ? code
             : signal
               ? 128 + constants.signals[signal]
@@ -122,10 +128,10 @@ export function processRunner(environment: NodeJS.ProcessEnv): Execute {
 
 export async function publishNixCache(
   options: {
-    scratchDirectory: string;
-    privateKey: string;
-    publicKey: string;
-    signal?: AbortSignal;
+    readonly scratchDirectory: string;
+    readonly privateKey: string;
+    readonly publicKey: string;
+    readonly signal?: AbortSignal;
   },
   execute: Execute,
 ): Promise<void> {

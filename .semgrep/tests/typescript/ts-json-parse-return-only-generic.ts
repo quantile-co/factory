@@ -1,4 +1,4 @@
-// biome-ignore-all lint/nursery/noUnsafeReturn: Contains intentionally unchecked JSON for the Semgrep regression test.
+// oxlint-disable typescript/no-unsafe-return, typescript/no-unnecessary-type-parameters, typescript/explicit-module-boundary-types, factory/explain-type-assertions -- Semgrep regression fixtures that must keep the patterns the rule matches.
 
 // ruleid: ts-json-parse-return-only-generic
 export function decode<T>(input: string): T {

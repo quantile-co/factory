@@ -18,10 +18,14 @@ interface Asset {
   url: string;
   digest?: string;
 }
+interface Manifest {
+  name: string;
+  version: string;
+}
 
 function required(name: string): string {
   const value = process.env[name];
-  if (!value) throw new Error(`Missing ${name}`);
+  if (value === undefined || value === "") throw new Error(`Missing ${name}`);
   return value;
 }
 
@@ -50,21 +54,29 @@ async function stage(selection: string, expected: string): Promise<void> {
     );
 
   // The checkout is the dispatched commit; its manifest names the candidate.
+  // Every Factory package manifest names its package and version.
   const { name, version } = JSON.parse(
     readFileSync(`packages/${selection}/package.json`, "utf8"),
-  );
+  ) as Manifest;
   const tag = `factory-${selection}-v${version}`;
   const file = `factory-${selection}-${version}.tgz`;
   const line = `${expected}  ${file}\n`;
 
-  const tagged = await (await github(`${api}/commits/${tag}`)).json();
+  // GitHub's REST API documents both response shapes.
+  const tagged = (await (await github(`${api}/commits/${tag}`)).json()) as {
+    sha: string;
+  };
   if (tagged.sha !== sha)
     throw new Error(`${tag} points at ${tagged.sha}, not ${sha}`);
-  const release = await (await github(`${api}/releases/tags/${tag}`)).json();
-  const assets: Asset[] = release.assets;
+  // Same documented shape as the commit above.
+  const release = (await (
+    await github(`${api}/releases/tags/${tag}`)
+  ).json()) as { assets: Asset[]; draft: boolean };
+  const { assets } = release;
   const names = assets.map((asset) => asset.name).sort();
-  if (release.draft || names.join() !== `${file},${file}.sha256`)
+  if (release.draft === true || names.join() !== `${file},${file}.sha256`)
     throw new Error(`Release ${tag} must hold only ${file} and its digest`);
+  // The exact name check above guarantees both assets exist.
   const asset = (assetName: string) =>
     assets.find((entry) => entry.name === assetName) as Asset;
   const tarball = await download(asset(file).url);
@@ -74,12 +86,13 @@ async function stage(selection: string, expected: string): Promise<void> {
     (await download(asset(`${file}.sha256`).url)).toString() !== line
   )
     throw new Error(`Release ${tag} does not hold the tarball Build packed`);
+  // npm requires the packed manifest to name the package and version.
   const packed = JSON.parse(
     execFileSync("tar", ["-xzOf", "-", "package/package.json"], {
       input: tarball,
       encoding: "utf8",
     }),
-  );
+  ) as Manifest;
   if (packed.name !== name || packed.version !== version)
     throw new Error(
       `Tarball holds ${packed.name}@${packed.version}, not ${name}@${version}`,

@@ -89,7 +89,7 @@ function copy(source: string, target: string, root: string): void {
   try {
     const staged = join(temporary, "copy");
     writableCopy(source, staged);
-    if (old?.isDirectory()) rmSync(target, { recursive: true });
+    if (old?.isDirectory() === true) rmSync(target, { recursive: true });
     renameSync(staged, target);
   } finally {
     rmSync(temporary, { recursive: true, force: true });
@@ -107,7 +107,7 @@ function indexedDrift(
   root: string,
   name: string,
   source: string,
-  files: string[],
+  files: readonly string[],
 ): boolean {
   const expectedFiles: string[] = [];
   const collect = (path: string, destination: string): void => {
@@ -135,13 +135,13 @@ function indexedDrift(
 
 export function manageFiles(
   root: string,
-  entries: Record<string, FileEntry>,
+  entries: Readonly<Record<string, Readonly<FileEntry>>>,
   action: string,
 ): void {
   if (action !== "write" && action !== "check")
     throw new Error("Expected write or check");
-  const drift = [];
-  const untracked = [];
+  const drift: string[] = [];
+  const untracked: string[] = [];
   for (const [name, { source, mode }] of Object.entries(entries).sort(
     ([a], [b]) => a.localeCompare(b),
   )) {
@@ -159,7 +159,8 @@ export function manageFiles(
     statSync(source);
     const target = resolve(root, name);
     const old = exists(target);
-    if (old?.isSymbolicLink()) throw new Error(`Refusing symlink: ${target}`);
+    if (old?.isSymbolicLink() === true)
+      throw new Error(`Refusing symlink: ${target}`);
     if (action === "check") {
       const tracked = trackedFiles(root, name);
       if (tracked.length === 0) untracked.push(name);

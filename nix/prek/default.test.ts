@@ -131,7 +131,11 @@ it("generates an opt-in pre-push config without enabling fixes or changing other
     if (result.error) throw result.error;
     return result;
   };
-  type Hook = { id: string; entry: string; stages?: string[] };
+  interface Hook {
+    id: string;
+    entry: string;
+    stages?: string[];
+  }
   const hooks = (input: string) => {
     const config = parse(input) as {
       default_stages: string[];

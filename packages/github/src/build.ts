@@ -16,26 +16,27 @@ const slug = /^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$/;
 
 export interface Daemon {
   /** Image name under the Vercel project in the registry, such as `worker`. */
-  name: string;
+  readonly name: string;
   /** Nix installable that builds the image archive, such as `.#worker-image`. */
-  installable: string;
+  readonly installable: string;
 }
 
 export interface BuildOptions {
   /** The main revision; each image is tagged with it. */
-  sha: string;
+  readonly sha: string;
   /** The job's OIDC request URL and token (`id-token: write`). */
-  oidc: { url: string; token: string };
-  team: { id: string; slug: string };
-  project: string;
-  daemons: readonly Daemon[];
-  scratchDirectory: string;
-  summaryFile: string;
-  signal?: AbortSignal;
-  request?: typeof fetch;
+  readonly oidc: { readonly url: string; readonly token: string };
+  readonly team: { readonly id: string; readonly slug: string };
+  readonly project: string;
+  readonly daemons: readonly Daemon[];
+  readonly scratchDirectory: string;
+  readonly summaryFile: string;
+  readonly signal?: AbortSignal;
+  readonly request?: typeof fetch;
 }
 
 function object(value: unknown): Record<string, unknown> {
+  // Any non-null object can be read by key; readers check each value.
   return value !== null && typeof value === "object"
     ? (value as Record<string, unknown>)
     : {};

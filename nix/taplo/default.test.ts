@@ -112,7 +112,7 @@ it("validates and formats consumer TOML with native policy and an explicit track
     const schema = join(work, "schema.json");
     writeFileSync(
       config,
-      configured + `\n[schema]\nenabled = true\npath = "file://${schema}"\n`,
+      `${configured}\n[schema]\nenabled = true\npath = "file://${schema}"\n`,
     );
     // Taplo can lose asynchronous stderr on exit; assert validation, not log text.
     expect(run(check).status).toBe(1);

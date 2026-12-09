@@ -5,7 +5,7 @@
 import { execFileSync } from "node:child_process";
 import { isGuarded } from "./api/_lib/guard.ts";
 
-const git = (...args: string[]) =>
+const git = (...args: readonly string[]) =>
   execFileSync("git", args, { encoding: "utf8" }).trim();
 
 let files: string[];

@@ -35,7 +35,8 @@ it("gofumpt simplifies grouped declarations only in selected tracked files", () 
     const path = outputs
       .map((output) => join(output, "bin", name))
       .find((path) => existsSync(path));
-    if (!path) throw new Error(`Missing ${name} in ${built.stdout}`);
+    if (path === undefined)
+      throw new Error(`Missing ${name} in ${built.stdout}`);
     return path;
   };
   const check = binary("check-gofumpt");

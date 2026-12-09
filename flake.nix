@@ -353,8 +353,9 @@
               ".vale.ini" = copy factory.vale.configFile;
               ".vale" = copy factory.vale.stylesDirectory;
               ".yamllint.yaml" = copy factory.yamllint.configFile;
-              "biome.json" = copy factory.biome.configFile;
-              ".biome/no-literal-type-assertions.grit" = copy factory.biome.literalAssertionsPluginFile;
+              ".oxlintrc.json" = copy factory.oxlint.configFile;
+              ".oxlint/plugin.ts" = copy factory.oxlint.pluginFile;
+              ".oxfmtrc.json" = copy factory.oxfmt.configFile;
               "sonar-project.properties" = copy (
                 factory.sonarqube.withProject {
                   projectKey = "quantile-co_factory";
@@ -379,6 +380,8 @@
                     "nix/**/*.test.ts"
                     "apps/**/*.ts"
                     "packages/**/*.ts"
+                    "etc/oxlint/*.ts"
+                    "etc/pnpm/**/*.ts"
                   ];
                   exclude = [
                     "**/dist/**"
@@ -426,7 +429,6 @@
         default = ./nix;
         amp = ./nix/amp;
         actionlint = ./nix/actionlint;
-        biome = ./nix/biome;
         clang-format = ./nix/clang-format;
         clang-tidy = ./nix/clang-tidy;
         clickhousectl = ./nix/clickhousectl;
@@ -457,6 +459,8 @@
         nixcache = ./nix/nixcache;
         nixfmt = ./nix/nixfmt;
         opa = ./nix/opa;
+        oxfmt = ./nix/oxfmt;
+        oxlint = ./nix/oxlint;
         playwright = ./nix/playwright;
         pnpm = ./nix/pnpm;
         prek = ./nix/prek;

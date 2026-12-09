@@ -7,10 +7,16 @@ export function assemblePacks(
   sourceDirectory: string,
   outputDirectory: string,
 ): void {
-  const inventory: Record<string, Record<string, string>> = JSON.parse(
-    readFileSync(inventoryFile, "utf8"),
-  );
-  const documents = new Map<string, { id: string; [key: string]: unknown }[]>();
+  // Nix renders the inventory from an attribute set of rule paths.
+  const inventory = JSON.parse(readFileSync(inventoryFile, "utf8")) as Record<
+    string,
+    Record<string, string>
+  >;
+  interface Rule {
+    id: string;
+    [key: string]: unknown;
+  }
+  const documents = new Map<string, Rule[]>();
   mkdirSync(outputDirectory, { recursive: true });
   for (const [pack, entries] of Object.entries(inventory)) {
     if (!/^[a-z0-9-]+$/.test(pack)) throw new Error("Invalid rule-pack name");
@@ -20,15 +26,16 @@ export function assemblePacks(
         throw new Error("Rule path escapes pinned source");
       let document = documents.get(relativePath);
       if (!document) {
+        // Semgrep rule files hold a rules list whose entries have ids.
         const parsed = JSON.parse(
           execFileSync("yq", ["--output-format", "json", ".", source], {
             encoding: "utf8",
             maxBuffer: 64 * 1024 * 1024,
           }),
-        );
-        document = parsed.rules;
-        if (!Array.isArray(document))
+        ) as { rules?: Rule[] };
+        if (!Array.isArray(parsed.rules))
           throw new Error(`No rules in ${relativePath}`);
+        document = parsed.rules;
         documents.set(relativePath, document);
       }
       const matches = document.filter(
@@ -43,7 +50,7 @@ export function assemblePacks(
     const fd = openSync(join(outputDirectory, `${pack}.yaml`), "w");
     try {
       execFileSync("yq", ["--prettyPrint", "--output-format", "yaml", "."], {
-        input: JSON.stringify({ rules }) + "\n",
+        input: `${JSON.stringify({ rules })}\n`,
         stdio: ["pipe", fd, "pipe"],
       });
     } finally {

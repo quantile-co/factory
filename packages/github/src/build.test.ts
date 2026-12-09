@@ -14,7 +14,7 @@ let calls: string[];
 
 // The job's OIDC endpoint and Vercel's token exchange and revocation.
 const request: typeof fetch = async (input, init) => {
-  const url = String(input);
+  const url = new Request(input).url;
   calls.push(url);
   if (url === "https://oidc.example/token") {
     expect(new Headers(init?.headers).get("authorization")).toBe(
@@ -22,7 +22,7 @@ const request: typeof fetch = async (input, init) => {
     );
     return Response.json({ value: "github-identity" });
   }
-  const form = new URLSearchParams(String(init?.body));
+  const form = new URLSearchParams(init?.body as string);
   expect(form.get("client_id")).toBe("cl_inrfNy8noLlhRrGbPEm0z47woXNcJVZ0");
   if (url === "https://api.vercel.com/login/oauth/token") {
     expect(Object.fromEntries(form)).toMatchObject({

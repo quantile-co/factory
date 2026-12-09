@@ -294,12 +294,13 @@ it("initializes the native downstream starter and preserves repository-owned wor
     ).trim();
     expect(manifest.packageManager).toBe(`pnpm@${version}`);
     expect(manifest.private).toBe(true);
-    const biome = JSON.parse(readFileSync(join(root, "biome.json"), "utf8"));
-    const plugin = biome.plugins.find((entry: { path: string }) =>
-      entry.path.endsWith("/no-literal-type-assertions.grit"),
-    );
-    expect(plugin).toBeDefined();
-    expect(existsSync(join(root, plugin.path))).toBe(true);
+    const oxlint = JSON.parse(
+      readFileSync(join(root, ".oxlintrc.json"), "utf8"),
+    ) as { jsPlugins: string[] };
+    expect(oxlint.jsPlugins).toEqual(["./.oxlint/plugin.ts"]);
+    expect(existsSync(join(root, oxlint.jsPlugins[0]))).toBe(true);
+    expect(existsSync(join(root, ".oxfmtrc.json"))).toBe(true);
+    expect(existsSync(join(root, "biome.json"))).toBe(false);
     expect(readFileSync(join(root, ".envrc"), "utf8")).toContain("use flake");
     const selected = {
       "package.json": `${JSON.stringify({ ...manifest, name: "reviewed-project" }, null, 2)}\n`,
@@ -321,13 +322,13 @@ it("initializes the native downstream starter and preserves repository-owned wor
     const clean = check();
     expect(clean.status, clean.stderr).toBe(0);
     // A shell refresh repairs the working copy, but the generated command must reject indexed drift.
-    const managed = readFileSync(join(root, "biome.json"), "utf8");
-    writeFileSync(join(root, "biome.json"), "{}\n");
-    execFileSync("git", ["add", "biome.json"], options);
+    const managed = readFileSync(join(root, ".oxlintrc.json"), "utf8");
+    writeFileSync(join(root, ".oxlintrc.json"), "{}\n");
+    execFileSync("git", ["add", ".oxlintrc.json"], options);
     const drift = check();
     expect(drift.status).not.toBe(0);
-    expect(drift.stderr + drift.stdout).toContain("biome.json");
-    expect(readFileSync(join(root, "biome.json"), "utf8")).toBe(managed);
+    expect(drift.stderr + drift.stdout).toContain(".oxlintrc.json");
+    expect(readFileSync(join(root, ".oxlintrc.json"), "utf8")).toBe(managed);
     for (const [name, contents] of Object.entries(selected))
       expect(readFileSync(join(root, name), "utf8")).toBe(contents);
   } finally {

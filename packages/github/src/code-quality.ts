@@ -3,9 +3,9 @@ const title = "Code Quality findings";
 const severities = ["error", "warning", "note", "none"];
 
 interface Finding {
-  number: number;
-  rule: { severity: string };
-  location: { path: string; start_line?: number };
+  readonly number: number;
+  readonly rule: { readonly severity: string };
+  readonly location: { readonly path: string; readonly start_line?: number };
 }
 
 interface Issue {
@@ -15,7 +15,7 @@ interface Issue {
   pull_request?: object;
 }
 
-function renderIssue(findings: Finding[], dashboard: string): string {
+function renderIssue(findings: readonly Finding[], dashboard: string): string {
   const lines = [
     marker,
     "",
@@ -48,11 +48,11 @@ export async function syncCodeQuality({
   serverUrl = "https://github.com",
   request = fetch,
 }: {
-  repository: string;
-  token: string;
-  apiUrl?: string;
-  serverUrl?: string;
-  request?: typeof fetch;
+  readonly repository: string;
+  readonly token: string;
+  readonly apiUrl?: string;
+  readonly serverUrl?: string;
+  readonly request?: typeof fetch;
 }): Promise<"created" | "updated" | "closed" | "reopened" | "unchanged"> {
   if (!/^[\w.-]+\/[\w.-]+$/.test(repository) || !token)
     throw new Error("Set GITHUB_REPOSITORY (owner/repo) and GH_TOKEN");
@@ -87,11 +87,12 @@ export async function syncCodeQuality({
       const page: unknown = await response.json();
       if (!Array.isArray(page))
         throw new Error(`Expected a GitHub list from ${url.pathname}`);
+      // Each caller names the documented item type of the list it requests.
       yield* page as T[];
       const next = response.headers
         .get("link")
         ?.match(/<([^>]+)>;\s*rel="next"/)?.[1];
-      url = next ? new URL(next, url) : undefined;
+      url = next === undefined ? undefined : new URL(next, url);
     }
   }
 
@@ -120,7 +121,11 @@ export async function syncCodeQuality({
   for await (const issue of list<Issue>(
     "/issues?state=all&per_page=100&creator=github-actions%5Bbot%5D",
   )) {
-    if (issue.pull_request || !issue.body?.startsWith(marker)) continue;
+    if (
+      issue.pull_request !== undefined ||
+      issue.body?.startsWith(marker) !== true
+    )
+      continue;
     if (issue.body === body && issue.state === state) return "unchanged";
     await send(new URL(`${issues}/${issue.number}`), "PATCH", { body, state });
     if (issue.state === state) return "updated";

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { readFileSync } from "node:fs";
-import { manageFiles } from "@quantile-co/factory-nix/files";
+import { type FileEntry, manageFiles } from "@quantile-co/factory-nix/files";
 import { assemblePacks } from "@quantile-co/factory-nix/semgrep";
 
 try {
@@ -12,7 +12,8 @@ try {
         throw new Error("Usage: factory-nix files write|check <manifest>");
       manageFiles(
         process.cwd(),
-        JSON.parse(readFileSync(manifest, "utf8")),
+        // Nix renders this manifest from the files.entries option's type.
+        JSON.parse(readFileSync(manifest, "utf8")) as Record<string, FileEntry>,
         action,
       );
       break;

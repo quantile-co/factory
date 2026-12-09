@@ -33,6 +33,7 @@ it("guards dependency, check and workflow files but not tests or ordinary source
     "etc/renovate/renovate.json",
     "nix/.hidden/default.nix",
     "apps/web/.oxlintrc.json",
+    ".oxlint/plugin.ts",
   ])
     expect(isGuarded(path), path).toBe(true);
   for (const path of [

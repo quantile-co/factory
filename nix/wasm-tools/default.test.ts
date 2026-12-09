@@ -34,7 +34,8 @@ it("validates selected WASM binaries without executing or rewriting them", () =>
       "bin/check-wasm-tools",
     );
     const wabt = paths.find((path) => /-wabt-\d/.test(path));
-    if (!wabt) throw new Error("Expected WABT package for fixture generation");
+    if (wabt === undefined)
+      throw new Error("Expected WABT package for fixture generation");
     const run = (args: string[] = []) => {
       const result = spawnSync(check, args, {
         cwd: work,

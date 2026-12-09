@@ -16,7 +16,7 @@ in
     };
     packageJsonFile = lib.mkOption {
       type = lib.types.path;
-      default = config.quantile-co.factory.biome.formatFile "package.json" (
+      default = config.quantile-co.factory.oxfmt.formatFile "package.json" (
         pkgs.writeText "package.json" (
           # Preserve the native task order while pinning the selected runtime.
           builtins.replaceStrings

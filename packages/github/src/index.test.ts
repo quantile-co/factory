@@ -374,6 +374,7 @@ it.each([
         [`${file}.sha256`]: Buffer.from(fault.line ?? `${expected}  ${file}\n`),
         ...(fault.extra === true ? { "notes.txt": Buffer.from("extra") } : {}),
       };
+      let origin = "";
       const server = createServer((request, response) => {
         const url = request.url ?? "";
         const json = (body: unknown) => response.end(JSON.stringify(body));
@@ -403,7 +404,7 @@ it.each([
       await new Promise<void>((resolve) =>
         server.listen(0, "127.0.0.1", resolve),
       );
-      const origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+      origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
       const bin = join(temporary, "bin");
       mkdirSync(bin);
       const log = join(temporary, "npm.json");
@@ -487,14 +488,19 @@ it("cancellation waits for process close and terminates owned wrapper descendant
     );
     const abort = new AbortController();
     let settled = false;
-    const running = processRunner({ PATH: dirname(process.execPath) })(
-      process.execPath,
-      [child],
-      { signal: abort.signal, logFile: join(root, "private.log") },
-    ).catch((error) => {
-      settled = true;
-      return error;
-    });
+    const running = (async () => {
+      try {
+        return await processRunner({ PATH: dirname(process.execPath) })(
+          process.execPath,
+          [child],
+          { signal: abort.signal, logFile: join(root, "private.log") },
+        );
+      } catch (error: unknown) {
+        return error;
+      } finally {
+        settled = true;
+      }
+    })();
     for (let i = 0; i < 100 && !existsSync(ready); i++) await delay(10);
     expect(existsSync(ready)).toBe(true);
     abort.abort();

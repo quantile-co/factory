@@ -24,12 +24,13 @@ function github(tokenLifetime = 3600) {
   const calls: { method: string; url: string; jwt: string }[] = [];
   const request: typeof fetch = async (input, init) => {
     const headers = new Headers(init?.headers);
+    const url = input instanceof Request ? input.url : input.toString();
     calls.push({
       method: init?.method ?? "GET",
-      url: String(input),
+      url,
       jwt: (headers.get("authorization") ?? "").replace(/^Bearer /, ""),
     });
-    if (String(input).endsWith("/orgs/quantile-co/installation"))
+    if (url.endsWith("/orgs/quantile-co/installation"))
       return Response.json({ id: 77 });
     return Response.json(
       {

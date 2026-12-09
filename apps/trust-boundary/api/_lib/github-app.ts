@@ -7,7 +7,7 @@ const base64url = (value: string | Buffer) =>
   Buffer.from(value).toString("base64url");
 
 /** A ten-minute JWT that authenticates as the GitHub App itself. */
-export function appJwt(appId: string, privateKey: string, now: number) {
+export function appJwt(appId: string, privateKey: string, now: number): string {
   const header = base64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
   const claims = base64url(
     JSON.stringify({ iat: now - 60, exp: now + 540, iss: appId }),
@@ -21,7 +21,7 @@ export function appJwt(appId: string, privateKey: string, now: number) {
   return `${unsigned}.${base64url(signature)}`;
 }
 
-export function githubHeaders(authorization: string) {
+export function githubHeaders(authorization: string): Record<string, string> {
   return {
     Accept: "application/vnd.github+json",
     Authorization: authorization,
@@ -47,8 +47,8 @@ export async function installationToken(
   jwt: string,
   installationId: number,
   request: typeof fetch,
-  repositories?: string[],
-) {
+  repositories?: readonly string[],
+): Promise<{ token: string; expires_at: string }> {
   const response = await request(
     `${githubApi}/app/installations/${installationId}/access_tokens`,
     {
@@ -58,5 +58,6 @@ export async function installationToken(
     },
   );
   if (!response.ok) throw new GitHubFailure("token", response.status);
+  // GitHub documents this response shape for a successful token request.
   return (await response.json()) as { token: string; expires_at: string };
 }

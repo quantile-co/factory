@@ -21,17 +21,17 @@ import { parseArgs } from "node:util";
 
 type Environment = NodeJS.ProcessEnv;
 interface Context {
-  env: Environment;
-  signal?: AbortSignal;
+  readonly env: Environment;
+  readonly signal?: AbortSignal;
 }
 interface Proxy {
-  pid: number;
-  binary: string;
-  url: string;
+  readonly pid: number;
+  readonly binary: string;
+  readonly url: string;
 }
 interface State extends Proxy {
-  purpose: "factory-namespace/nixcache";
-  publicKey: string;
+  readonly purpose: "factory-namespace/nixcache";
+  readonly publicKey: string;
 }
 
 function childEnvironment(env: Environment): Environment {
@@ -43,14 +43,14 @@ function childEnvironment(env: Environment): Environment {
   return result;
 }
 
-function run(
+async function run(
   program: string,
-  args: string[],
+  args: readonly string[],
   context: Context,
   input?: string,
 ): Promise<string> {
   return new Promise((resolveOutput, reject) => {
-    if (context.signal?.aborted) {
+    if (context.signal?.aborted === true) {
       reject(new Error("Namespace cache command cancelled"));
       return;
     }
@@ -64,10 +64,11 @@ function run(
     let failed = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const kill = (signal: NodeJS.Signals) => {
-      if (!child.pid) return;
+      if (child.pid === undefined) return;
       try {
         process.kill(grouped ? -child.pid : child.pid, signal);
       } catch (error) {
+        // process.kill throws only Node system errors, which carry a code.
         if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
       }
     };
@@ -89,7 +90,7 @@ function run(
     child.on("close", (code) => {
       context.signal?.removeEventListener("abort", cancel);
       if (timer) clearTimeout(timer);
-      if (context.signal?.aborted) {
+      if (context.signal?.aborted === true) {
         kill("SIGKILL");
         reject(new Error("Namespace cache command cancelled"));
       } else if (failed || code !== 0) {
@@ -106,7 +107,7 @@ function run(
 
 function required(env: Environment, name: string): string {
   const value = env[name];
-  if (!value) throw new Error(`Missing ${name}`);
+  if (value === undefined || value === "") throw new Error(`Missing ${name}`);
   return value;
 }
 function executable(env: Environment, name: string): string {
@@ -176,9 +177,10 @@ async function start(
   const url = `http://127.0.0.1:${port}`;
   if (await ready(url))
     throw new Error(`Unmanaged proxy already listening at ${url}`);
+  const persisted = context.env.NSC_CACHE_PATH ?? "";
   const cache =
-    mode === "persist" && context.env.NSC_CACHE_PATH
-      ? join(context.env.NSC_CACHE_PATH, "nixcache")
+    mode === "persist" && persisted !== ""
+      ? join(persisted, "nixcache")
       : join(directory, "archives");
   const log = join(directory, "proxy.log");
   const fd = openSync(log, "a", 0o600);
@@ -207,7 +209,7 @@ async function start(
     closeSync(fd);
   }
   child.unref();
-  if (!child.pid) throw new Error("No nixcache process ID");
+  if (child.pid === undefined) throw new Error("No nixcache process ID");
   const proxy = { pid: child.pid, binary, url };
   try {
     const deadline = Date.now() + 15_000;
@@ -227,7 +229,8 @@ async function start(
 function state(
   env: Environment,
 ): { directory: string; record: State } | undefined {
-  if (!env.NIXCACHE_STATE) return undefined;
+  if (env.NIXCACHE_STATE === undefined || env.NIXCACHE_STATE === "")
+    return undefined;
   const scratch = resolve(required(env, "RUNNER_TEMP"));
   const directory = resolve(env.NIXCACHE_STATE);
   if (
@@ -242,6 +245,7 @@ function state(
     !regularFile(join(directory, "state.json"))
   )
     throw new Error("Cache scratch is not owned by this helper");
+  // Asserted only to name the fields; the checks below validate each one.
   const record = JSON.parse(
     readFileSync(join(directory, "state.json"), "utf8"),
   ) as State;
@@ -302,7 +306,8 @@ async function signingKey(
     ACTIONS_ID_TOKEN_REQUEST_URL: url,
     ACTIONS_ID_TOKEN_REQUEST_TOKEN: bearer,
   } = context.env;
-  if (!url || !bearer) return undefined;
+  if (url === undefined || url === "" || bearer === undefined || bearer === "")
+    return undefined;
   const tenant = required(context.env, "NIX_CACHE_TENANT");
   const secret = required(context.env, "NIX_CACHE_SIGNING_SECRET");
   const request = new URL(url);
@@ -313,6 +318,7 @@ async function signingKey(
   });
   if (!response.ok)
     throw new Error(`GitHub OIDC token request failed (${response.status})`);
+  // GitHub's OIDC token endpoint documents this shape; the value is checked.
   const { value: jwt } = (await response.json()) as { value?: string };
   if (jwt === undefined || jwt === "")
     throw new Error("GitHub returned no OIDC token");
@@ -349,10 +355,15 @@ async function signingKey(
     )
       .split("\n")
       .at(-1);
-    if (!exported || dirname(resolve(exported)) !== home)
+    if (
+      exported === undefined ||
+      exported === "" ||
+      dirname(resolve(exported)) !== home
+    )
       throw new Error("Unexpected Vault export path");
     const key = /^KEY=(.+)$/m.exec(readFileSync(exported, "utf8"))?.[1];
-    if (!key) throw new Error("Vault export has no signing key");
+    if (key === undefined || key === "")
+      throw new Error("Vault export has no signing key");
     return key.trim();
   } finally {
     rmSync(home, { recursive: true, force: true });
@@ -408,7 +419,7 @@ async function ciCleanup(context: Context): Promise<void> {
 }
 
 export async function namespaceCli(
-  args: string[],
+  args: readonly string[],
   environment: Environment = process.env,
   signal?: AbortSignal,
 ): Promise<string | undefined> {
@@ -444,6 +455,7 @@ export async function namespaceCli(
 // The runner's own Namespace identity issues a short-lived Turbo token, so no
 // standing TURBO_TOKEN exists. Every branch reads and writes the shared team.
 async function turboCache(context: Context): Promise<Environment> {
+  // nsc's JSON output has these fields; the check below rejects missing ones.
   const setup = JSON.parse(
     await run(
       "nsc",
@@ -515,11 +527,12 @@ export async function main(): Promise<void> {
       process.env,
       abort.signal,
     );
-    if (process.argv[3] === "proxy" && process.env.GITHUB_ENV) {
+    const githubEnv = process.env.GITHUB_ENV ?? "";
+    if (process.argv[3] === "proxy" && githubEnv !== "") {
       for (const name of ["NIXCACHE_STATE", "NIX_CONFIG"]) {
         const delimiter = `NIXCACHE_${randomBytes(16).toString("hex")}`;
         appendFileSync(
-          process.env.GITHUB_ENV,
+          githubEnv,
           `${name}<<${delimiter}\n${process.env[name]}\n${delimiter}\n`,
           { mode: 0o600 },
         );

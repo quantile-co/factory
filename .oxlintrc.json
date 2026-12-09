@@ -1,0 +1,238 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["eslint", "typescript", "unicorn", "oxc"],
+  "jsPlugins": ["./.oxlint/plugin.ts"],
+  "categories": {
+    "correctness": "error"
+  },
+  "options": {
+    "typeAware": true,
+    "denyWarnings": true,
+    "reportUnusedDisableDirectives": "error"
+  },
+  "rules": {
+    "eslint/array-callback-return": [
+      "error",
+      {
+        "checkForEach": true,
+        "allowVoid": true
+      }
+    ],
+    "eslint/default-case-last": "error",
+    "eslint/eqeqeq": [
+      "error",
+      "always",
+      {
+        "null": "ignore"
+      }
+    ],
+    "eslint/no-array-constructor": "error",
+    "eslint/no-case-declarations": "error",
+    "eslint/no-constructor-return": "error",
+    "eslint/no-extend-native": "error",
+    "eslint/no-fallthrough": "error",
+    "eslint/no-inner-declarations": [
+      "error",
+      "both",
+      {
+        "blockScopedFunctions": "allow"
+      }
+    ],
+    "eslint/no-label-var": "error",
+    "eslint/no-labels": [
+      "error",
+      {
+        "allowLoop": true
+      }
+    ],
+    "eslint/no-new-wrappers": "error",
+    "eslint/no-object-constructor": "error",
+    "eslint/no-proto": "error",
+    "eslint/no-prototype-builtins": "error",
+    "eslint/no-redeclare": "error",
+    "eslint/no-regex-spaces": "error",
+    "eslint/no-script-url": "error",
+    "eslint/no-self-compare": "error",
+    "eslint/no-sequences": "error",
+    "eslint/no-template-curly-in-string": "error",
+    "eslint/no-use-before-define": [
+      "error",
+      {
+        "functions": false,
+        "classes": false,
+        "typedefs": false,
+        "ignoreTypeReferences": true
+      }
+    ],
+    "eslint/no-var": "error",
+    "eslint/object-shorthand": "error",
+    "eslint/prefer-arrow-callback": "error",
+    "eslint/prefer-const": "error",
+    "eslint/prefer-exponentiation-operator": "error",
+    "eslint/prefer-numeric-literals": "error",
+    "eslint/prefer-object-has-own": "error",
+    "eslint/prefer-object-spread": "error",
+    "eslint/prefer-regex-literals": "error",
+    "eslint/prefer-rest-params": "error",
+    "eslint/prefer-spread": "error",
+    "eslint/prefer-template": "error",
+    "oxc/approx-constant": "error",
+    "oxc/misrefactored-assign-op": "error",
+    "oxc/no-accumulating-spread": "error",
+    "unicorn/new-for-builtins": "error",
+    "unicorn/no-document-cookie": "error",
+    "unicorn/no-instanceof-array": "error",
+    "unicorn/no-static-only-class": "error",
+    "unicorn/prefer-date-now": "error",
+    "unicorn/prefer-dom-node-text-content": "error",
+    "unicorn/prefer-math-min-max": "error",
+    "unicorn/prefer-module": "error",
+    "unicorn/prefer-node-protocol": "error",
+    "unicorn/prefer-number-properties": [
+      "error",
+      {
+        "checkInfinity": false,
+        "checkNaN": false
+      }
+    ]
+  },
+  "overrides": [
+    {
+      "files": ["**/*.{ts,tsx,mts,cts}"],
+      "rules": {
+        "factory/explain-type-assertions": "error",
+        "factory/no-accessibility-modifiers": "error",
+        "factory/no-enum": "error",
+        "factory/no-evolving-types": "error",
+        "factory/no-jsdoc-types": "error",
+        "factory/no-nullable-type-alias": "error",
+        "factory/no-numeric-index-signature": "error",
+        "factory/require-disable-reason": "error",
+        "promise/prefer-await-to-callbacks": "error",
+        "promise/prefer-await-to-then": "error",
+        "typescript/adjacent-overload-signatures": "error",
+        "typescript/ban-ts-comment": [
+          "error",
+          {
+            "ts-check": false,
+            "ts-expect-error": false,
+            "ts-ignore": true,
+            "ts-nocheck": false
+          }
+        ],
+        "typescript/consistent-indexed-object-style": ["error", "record"],
+        "typescript/consistent-type-assertions": [
+          "error",
+          {
+            "assertionStyle": "as",
+            "objectLiteralTypeAssertions": "never",
+            "arrayLiteralTypeAssertions": "never"
+          }
+        ],
+        "typescript/consistent-type-definitions": ["error", "interface"],
+        "typescript/consistent-type-exports": "error",
+        "typescript/consistent-type-imports": "error",
+        "typescript/explicit-module-boundary-types": "error",
+        "typescript/method-signature-style": ["error", "property"],
+        "typescript/no-empty-object-type": [
+          "error",
+          {
+            "allowInterfaces": "with-single-extends"
+          }
+        ],
+        "typescript/no-explicit-any": "error",
+        "typescript/no-inferrable-types": "error",
+        "typescript/no-invalid-void-type": "error",
+        "typescript/no-misused-promises": "error",
+        "typescript/no-namespace": "error",
+        "typescript/no-non-null-assertion": "error",
+        "typescript/no-require-imports": "error",
+        "typescript/no-unnecessary-type-arguments": "error",
+        "typescript/no-unnecessary-type-assertion": "error",
+        "typescript/no-unnecessary-type-constraint": "error",
+        "typescript/no-unnecessary-type-parameters": "error",
+        "typescript/no-unsafe-argument": "error",
+        "typescript/no-unsafe-assignment": "error",
+        "typescript/no-unsafe-call": "error",
+        "typescript/no-unsafe-function-type": "error",
+        "typescript/no-unsafe-member-access": "error",
+        "typescript/no-unsafe-return": "error",
+        "typescript/parameter-properties": "error",
+        "typescript/prefer-as-const": "error",
+        "typescript/prefer-function-type": "error",
+        "typescript/prefer-literal-enum-member": "error",
+        "typescript/prefer-nullish-coalescing": "error",
+        "typescript/prefer-optional-chain": "error",
+        "typescript/prefer-readonly": "error",
+        "typescript/prefer-readonly-parameter-types": [
+          "error",
+          {
+            "ignoreInferredTypes": true,
+            "treatMethodsAsReadonly": true,
+            "allow": [
+              {
+                "from": "lib",
+                "name": ["AbortSignal", "URL"]
+              },
+              {
+                "from": "package",
+                "package": "@types/node",
+                "name": ["Buffer", "ProcessEnv"]
+              }
+            ]
+          }
+        ],
+        "typescript/prefer-reduce-type-parameter": "error",
+        "typescript/promise-function-async": "error",
+        "typescript/strict-boolean-expressions": "error",
+        "typescript/switch-exhaustiveness-check": [
+          "error",
+          {
+            "allowDefaultCaseForExhaustiveSwitch": false,
+            "considerDefaultExhaustiveForUnions": false
+          }
+        ],
+        "typescript/unified-signatures": "error",
+        "typescript/use-unknown-in-catch-callback-variable": "error"
+      },
+      "plugins": ["eslint", "typescript", "unicorn", "oxc", "promise"]
+    },
+    {
+      "files": ["**/*.{test,spec}.{js,jsx,mjs,cjs,ts,tsx,mts,cts}"],
+      "plugins": ["vitest"],
+      "rules": {
+        "vitest/no-conditional-expect": "off",
+        "vitest/require-mock-type-parameters": "off",
+        "vitest/require-to-throw-message": "off",
+        "vitest/valid-expect": [
+          "error",
+          {
+            "maxArgs": 2
+          }
+        ],
+        "vitest/no-duplicate-hooks": "error",
+        "vitest/no-focused-tests": "error",
+        "vitest/no-identical-title": "error"
+      }
+    },
+    {
+      "files": ["**/*.{test,spec}.{ts,tsx,mts,cts}"],
+      "rules": {
+        "factory/explain-type-assertions": "off",
+        "typescript/consistent-type-assertions": "off",
+        "typescript/no-unsafe-argument": "off",
+        "typescript/no-unsafe-assignment": "off",
+        "typescript/no-unsafe-call": "off",
+        "typescript/no-unsafe-member-access": "off",
+        "typescript/no-unsafe-return": "off",
+        "typescript/prefer-readonly-parameter-types": "off"
+      }
+    },
+    {
+      "files": ["etc/oxlint/*.ts", ".oxlint/*.ts"],
+      "rules": {
+        "typescript/prefer-readonly-parameter-types": "off"
+      }
+    }
+  ]
+}

@@ -284,7 +284,7 @@ it("replaces the pre-push hook once for all worktrees without installing other h
     ).toBe(join(commonDir, "hooks"));
     expect(
       run("git", ["config", "--get", "core.hooksPath"], branch).stdout.trim(),
-    ).toBe(commonDir + "/hooks");
+    ).toBe(`${commonDir}/hooks`);
     expect(
       run(
         "git",

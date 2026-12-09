@@ -15,9 +15,9 @@ const refreshMargin = 600;
 
 export interface RenovateTokenEnv {
   /** The app's PEM private key. */
-  RENOVATE_APP_PRIVATE_KEY?: string;
+  readonly RENOVATE_APP_PRIVATE_KEY?: string;
   /** Hex SHA-256 of the API key Namespace sends; the key itself stays in Vault. */
-  RENOVATE_ENDPOINT_KEY_SHA256?: string;
+  readonly RENOVATE_ENDPOINT_KEY_SHA256?: string;
 }
 
 function authorized(request: Request, expectedSha256: string) {
@@ -60,6 +60,7 @@ export async function renovateToken(
     );
     if (!installation.ok)
       throw new GitHubFailure("installation", installation.status);
+    // GitHub documents this response shape for an organization installation.
     const { id } = (await installation.json()) as { id: number };
     const { token, expires_at } = await installationToken(jwt, id, request_);
     const expiresIn = Math.floor(Date.parse(expires_at) / 1000) - now;

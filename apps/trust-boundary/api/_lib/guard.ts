@@ -18,6 +18,7 @@ export const guardedFiles = [
   "**/.oxlintrc*",
   "**/oxlint*.json",
   "**/.oxfmtrc*",
+  ".oxlint/**",
   ".semgrep/**",
   "**/.gitleaks.toml",
   "**/typos.toml",
@@ -99,11 +100,11 @@ function glob(pattern: string) {
 const matchesAny = (path: string, patterns: readonly string[]) =>
   patterns.some((pattern) => glob(pattern).test(path));
 
-export function isRenovateConfig(path: string) {
+export function isRenovateConfig(path: string): boolean {
   return matchesAny(path, renovateConfigFiles);
 }
 
-export function isGuarded(path: string) {
+export function isGuarded(path: string): boolean {
   if (isRenovateConfig(path)) return true;
   return matchesAny(path, guardedFiles) && !matchesAny(path, testFiles);
 }
@@ -112,10 +113,10 @@ export function isGuarded(path: string) {
 export const renovateBot = { login: "quantile-renovate[bot]", id: 366835745 };
 
 export interface Commit {
-  sha: string;
-  author: { login: string; id: number } | null;
-  committer: { login: string } | null;
-  commit: { verification: { verified: boolean } };
+  readonly sha: string;
+  readonly author: { readonly login: string; readonly id: number } | null;
+  readonly committer: { readonly login: string } | null;
+  readonly commit: { readonly verification: { readonly verified: boolean } };
 }
 
 /**
@@ -124,7 +125,7 @@ export interface Commit {
  * can set the bot as author through the API, but GitHub then leaves the
  * commit unsigned, and their own signed commit names them as committer.
  */
-export function isRenovateCommit(commit: Commit) {
+export function isRenovateCommit(commit: Commit): boolean {
   return (
     commit.commit.verification.verified &&
     commit.author?.login === renovateBot.login &&
@@ -135,20 +136,26 @@ export function isRenovateCommit(commit: Commit) {
 
 export interface Change {
   /** Paths changed since the default branch, including renamed-from paths. */
-  files: string[];
-  commits: Commit[];
+  readonly files: readonly string[];
+  readonly commits: readonly Commit[];
   /** GitHub returned only part of the comparison. */
-  truncated: boolean;
+  readonly truncated: boolean;
 }
 
-const listed = (paths: string[]) =>
+export interface Verdict {
+  readonly conclusion: "success" | "action_required";
+  readonly title: string;
+  readonly summary: string;
+}
+
+const listed = (paths: readonly string[]) =>
   paths
     .slice(0, 50)
     .map((path) => `- \`${path}\``)
     .concat(paths.length > 50 ? [`- and ${paths.length - 50} more`] : [])
     .join("\n");
 
-export function evaluate({ files, commits, truncated }: Change) {
+export function evaluate({ files, commits, truncated }: Change): Verdict {
   if (truncated)
     return {
       conclusion: "action_required",
@@ -177,5 +184,3 @@ export function evaluate({ files, commits, truncated }: Change) {
     summary: `${renovate ? "Renovate changed its own configuration" : "This change touches guarded files"}. An organization owner must approve:\n\n${listed(renovate ? renovateConfig : guarded)}`,
   };
 }
-
-export type Verdict = ReturnType<typeof evaluate>;

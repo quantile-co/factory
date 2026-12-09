@@ -125,10 +125,10 @@ it("gives internal checks and tests read-only Turbo and every task the Nix cache
     const files = namespaceWorkflows("internal");
     for (const [name, source] of Object.entries(files)) {
       const path = join(temporary, `${name}.yaml`);
-      writeFileSync(path, source as string);
+      writeFileSync(path, source);
       const data = workflow(path);
       const ordinary = name === "check" || name === "test";
-      for (const job of Object.values(data.jobs) as Array<{
+      for (const job of Object.values<{
         environment: string;
         permissions?: Record<string, string>;
         if: string;
@@ -139,7 +139,7 @@ it("gives internal checks and tests read-only Turbo and every task the Nix cache
           env?: Record<string, string>;
           run?: string;
         }>;
-      }>) {
+      }>(data.jobs)) {
         const paths = job.steps.flatMap(
           (step) => step.with?.path?.split("\n") ?? [],
         );
@@ -205,22 +205,22 @@ it("publishes Nix outputs to Cachix or Namespace, never both", () => {
           nixCache === "namespace" ? "write" : undefined,
         );
         expect(files[name]).not.toContain("TURBO_");
-        for (const job of Object.values(data.jobs) as Array<{
+        for (const job of Object.values<{
           steps: Array<{
             uses?: string;
             with?: Record<string, string>;
             env?: Record<string, string>;
           }>;
-        }>) {
-          const cachix = job.steps.find((step) =>
-            step.uses?.startsWith("cachix/cachix-action@"),
+        }>(data.jobs)) {
+          const cachix = job.steps.find(
+            (step) => step.uses?.startsWith("cachix/cachix-action@") === true,
           );
           expect(cachix?.with?.name).toBe(`\${{ github.repository_owner }}`);
           expect(cachix?.with?.authToken).toBe(
             nixCache === "cachix" ? "injected-by-namespace-egress" : undefined,
           );
           const tasks = job.steps.filter(
-            (step) => step.env?.NIX_CACHE_PROVIDER,
+            (step) => step.env?.NIX_CACHE_PROVIDER !== undefined,
           );
           expect(tasks).toHaveLength(1);
           if (nixCache === "namespace") expectCacheTask(tasks[0]);

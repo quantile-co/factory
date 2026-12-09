@@ -14,17 +14,17 @@ export const checkName = "Guard";
 const approve = "approve";
 
 export interface GuardEnv {
-  GUARD_APP_ID?: string;
+  readonly GUARD_APP_ID?: string;
   /** The guard app's PEM private key. */
-  GUARD_APP_PRIVATE_KEY?: string;
-  GUARD_WEBHOOK_SECRET?: string;
+  readonly GUARD_APP_PRIVATE_KEY?: string;
+  readonly GUARD_WEBHOOK_SECRET?: string;
 }
 
 interface Repository {
-  name: string;
-  full_name: string;
-  default_branch: string;
-  owner: { login: string };
+  readonly name: string;
+  readonly full_name: string;
+  readonly default_branch: string;
+  readonly owner: { readonly login: string };
 }
 
 interface Payload {
@@ -76,6 +76,7 @@ export async function guardWebhook(
     return plain(401, "Bad signature");
 
   const event = request.headers.get("x-github-event") ?? "";
+  // The signature proves GitHub sent this body, so it is a webhook payload.
   const payload = JSON.parse(body) as Payload;
   const { repository } = payload;
   if (repository?.owner.login !== organization) return plain(202, "Ignored");
@@ -107,13 +108,17 @@ export async function guardWebhook(
       request_,
       [repository.name],
     );
-    const github = async (path: string, init: RequestInit = {}) => {
+    const github = async (
+      path: string,
+      init: { readonly method?: string; readonly body?: string } = {},
+    ): Promise<unknown> => {
       const response = await request_(`${githubApi}${path}`, {
         ...init,
         headers: githubHeaders(`token ${token}`),
       });
       if (!response.ok) throw new GitHubFailure(path, response.status);
-      return response.json();
+      const data: unknown = await response.json();
+      return data;
     };
     const checkRuns = `/repos/${repository.full_name}/check-runs`;
 
@@ -161,6 +166,7 @@ async function isOwner(login: string, request: typeof fetch, token: string) {
   );
   if (response.status === 404) return false;
   if (!response.ok) throw new GitHubFailure("membership", response.status);
+  // GitHub documents this response shape for an organization membership.
   const { role, state } = (await response.json()) as {
     role: string;
     state: string;
@@ -172,15 +178,16 @@ async function check(
   repository: Repository,
   headSha: string,
   github: (path: string) => Promise<unknown>,
-) {
+): Promise<Verdict> {
   const base = encodeURIComponent(repository.default_branch);
+  // GitHub documents this response shape for a commit comparison.
   const compare = (await github(
     `/repos/${repository.full_name}/compare/${base}...${headSha}?per_page=100`,
   )) as { files?: CompareFile[]; commits: Commit[]; total_commits: number };
   const files = (compare.files ?? []).flatMap((file) =>
-    file.previous_filename
-      ? [file.filename, file.previous_filename]
-      : [file.filename],
+    file.previous_filename === undefined
+      ? [file.filename]
+      : [file.filename, file.previous_filename],
   );
   return evaluate({
     files,

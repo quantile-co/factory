@@ -22,7 +22,8 @@ async function fixture() {
   const server = createServer();
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   const address = server.address();
-  if (!address || typeof address === "string") throw new Error("No test port");
+  if (address === null || typeof address === "string")
+    throw new Error("No test port");
   const port = address.port;
   await new Promise<void>((done) => server.close(() => done()));
   const executable = (name: string, code: string) => {
@@ -95,7 +96,7 @@ if (args[0] === "auth") {
   });
   await new Promise<void>((done) => oidc.listen(0, "127.0.0.1", done));
   const oidcAddress = oidc.address();
-  if (!oidcAddress || typeof oidcAddress === "string")
+  if (oidcAddress === null || typeof oidcAddress === "string")
     throw new Error("No OIDC port");
   const env = {
     ...process.env,

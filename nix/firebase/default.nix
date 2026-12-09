@@ -26,7 +26,7 @@
           base = builtins.fromJSON (builtins.readFile config.quantile-co.factory.firebase.configFile);
           source = pkgs.writeText "firebase.json" (builtins.toJSON (lib.recursiveUpdate base overrides));
         in
-        config.quantile-co.factory.biome.formatFile "firebase.json" source;
+        config.quantile-co.factory.oxfmt.formatFile "firebase.json" source;
       description = "Render Firebase configuration with project overrides.";
     };
   };

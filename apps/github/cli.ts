@@ -26,7 +26,7 @@ program
   )
   // Test and pack one package into dist/npm with its SHA-256 digest. Build
   // holds no registry credential; a GitHub-hosted job stages these bytes.
-  .action((options: { npmPackage: string }) =>
+  .action(async (options: Readonly<{ npmPackage: string }>) =>
     withNixCache(
       async (taskEnvironment) => {
         const root = execFileSync("git", ["rev-parse", "--show-toplevel"], {
@@ -49,12 +49,13 @@ program
           env: taskEnvironment,
           stdio: "inherit",
         });
+        // Every Factory package manifest has a version.
         const { version } = JSON.parse(
           readFileSync(
             join(root, "packages", options.npmPackage, "package.json"),
             "utf8",
           ),
-        );
+        ) as { version: string };
         const file = `factory-${options.npmPackage}-${version}.tgz`;
         const sha256 = createHash("sha256")
           .update(readFileSync(join(output, file)))
@@ -62,9 +63,10 @@ program
         writeFileSync(join(output, `${file}.sha256`), `${sha256}  ${file}\n`);
         console.log(`Packed ${file} (sha256 ${sha256})`);
         // The release and stage jobs check the bytes they receive against this.
-        if (process.env.GITHUB_OUTPUT)
+        const outputs = process.env.GITHUB_OUTPUT ?? "";
+        if (outputs !== "")
           appendFileSync(
-            process.env.GITHUB_OUTPUT,
+            outputs,
             `tag=factory-${options.npmPackage}-v${version}\nfile=${file}\nsha256=${sha256}\n`,
           );
       },
@@ -86,7 +88,7 @@ program
   });
 // Check and Test share the Nix cache wrapper; Test runs the checks first.
 for (const task of ["check", "test"])
-  program.command(task).action(() =>
+  program.command(task).action(async () =>
     withNixCache(
       async (environment) => {
         await new Promise<void>((resolve, reject) => {

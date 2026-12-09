@@ -11,7 +11,7 @@ it("keeps loopback emulator defaults and deny-all Rules when a site adds hosting
   const expr = `let
     f = builtins.getFlake ${JSON.stringify(`git+${root.href}`)};
     pkgs = f.inputs.nixpkgs.legacyPackages.\${builtins.currentSystem};
-    config = (pkgs.lib.evalModules { modules = [ f.nixModules.firebase f.nixModules.biome ]; specialArgs = { inherit pkgs; }; }).config;
+    config = (pkgs.lib.evalModules { modules = [ f.nixModules.firebase f.nixModules.oxfmt ]; specialArgs = { inherit pkgs; }; }).config;
   in pkgs.linkFarm "firebase-consumer-test" [
     { name = "config"; path = config.quantile-co.factory.firebase.withOverrides { hosting.public = "out"; }; }
     { name = "jdk"; path = pkgs.jdk21_headless; }
@@ -43,7 +43,8 @@ it("keeps loopback emulator defaults and deny-all Rules when a site adds hosting
   socket.listen(0, "127.0.0.1");
   await once(socket, "listening");
   const address = socket.address();
-  if (!address || typeof address === "string") throw new Error("No local port");
+  if (address === null || typeof address === "string")
+    throw new Error("No local port");
   await new Promise<void>((resolve) => socket.close(() => resolve()));
   const child = spawn(
     join(bundle, "jdk/bin/java"),

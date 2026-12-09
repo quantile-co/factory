@@ -3,7 +3,6 @@
   imports = [
     ./actionlint
     ./amp
-    ./biome
     ./clang-format
     ./clang-tidy
     ./clickhousectl
@@ -35,6 +34,8 @@
     ./nixcache
     ./nixfmt
     ./opa
+    ./oxfmt
+    ./oxlint
     ./playwright
     ./pnpm
     ./prek

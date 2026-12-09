@@ -14,6 +14,8 @@
     "*.test.ts",
     "nix/**/*.test.ts",
     "apps/**/*.ts",
-    "packages/**/*.ts"
+    "packages/**/*.ts",
+    "etc/oxlint/*.ts",
+    "etc/pnpm/**/*.ts"
   ]
 }

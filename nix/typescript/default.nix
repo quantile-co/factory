@@ -20,7 +20,7 @@
           base = builtins.fromJSON (builtins.readFile config.quantile-co.factory.typescript.configFile);
           source = pkgs.writeText "tsconfig.json" (builtins.toJSON (lib.recursiveUpdate base overrides));
         in
-        config.quantile-co.factory.biome.formatFile "tsconfig.json" source;
+        config.quantile-co.factory.oxfmt.formatFile "tsconfig.json" source;
       description = "Render TypeScript configuration with project overrides.";
     };
 
