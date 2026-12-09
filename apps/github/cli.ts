@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { createHash } from "node:crypto";
+import { appendFileSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { CommandFailure } from "@quantile-co/factory-github";
 import { withNixCache } from "@quantile-co/factory-namespace";
@@ -19,62 +19,54 @@ const program = new Command()
 program
   .command("build")
   .addOption(
-    new Option("--npm-token <token>", "Stage-only credential; prefer NPM_TOKEN")
-      .env("NPM_TOKEN")
-      .makeOptionMandatory(),
-  )
-  .addOption(
-    new Option("--npm-package <package>", "Release selection")
+    new Option("--npm-package <package>", "Package to pack")
       .choices(["github", "namespace"])
       .env("NPM_PACKAGE")
       .default("github"),
   )
-  .action((options: { npmToken: string; npmPackage: string }) =>
+  // Test and pack one package into dist/npm with its SHA-256 digest. Build
+  // holds no registry credential; a GitHub-hosted job stages these bytes.
+  .action((options: { npmPackage: string }) =>
     withNixCache(
       async (taskEnvironment) => {
         const root = execFileSync("git", ["rev-parse", "--show-toplevel"], {
           encoding: "utf8",
           env: taskEnvironment,
         }).trim();
-        const buildEnvironment = { ...taskEnvironment };
-        delete buildEnvironment.NPM_TOKEN;
-        delete buildEnvironment.NPM_PACKAGE;
-        delete buildEnvironment.NPM_CONFIG_USERCONFIG;
-        delete buildEnvironment.npm_config_userconfig;
-        const run = (task: string, env: NodeJS.ProcessEnv) => {
-          const result = spawnSync("pnpm", ["run", task], {
-            cwd: root,
-            env,
-            stdio: "inherit",
-          });
-          if (result.error) throw result.error;
-          if (result.status !== 0)
-            throw new CommandFailure(result.status ?? 1, `${task} failed`);
-        };
-        run(`${options.npmPackage}:pack`, buildEnvironment);
-        execFileSync("git", ["diff", "--exit-code", "HEAD"], {
+        const output = join(root, "dist", "npm");
+        rmSync(output, { recursive: true, force: true });
+        const task = `${options.npmPackage}:pack`;
+        const result = spawnSync("pnpm", ["run", task], {
           cwd: root,
-          env: buildEnvironment,
+          env: taskEnvironment,
           stdio: "inherit",
         });
-        const directory = mkdtempSync(join(tmpdir(), "factory-npm-"));
-        try {
-          const config = join(directory, "npmrc");
-          writeFileSync(
-            config,
-            `//registry.npmjs.org/:_authToken=\${NPM_TOKEN}\n`,
-            {
-              mode: 0o600,
-            },
+        if (result.error) throw result.error;
+        if (result.status !== 0)
+          throw new CommandFailure(result.status ?? 1, `${task} failed`);
+        execFileSync("git", ["diff", "--exit-code", "HEAD"], {
+          cwd: root,
+          env: taskEnvironment,
+          stdio: "inherit",
+        });
+        const { version } = JSON.parse(
+          readFileSync(
+            join(root, "packages", options.npmPackage, "package.json"),
+            "utf8",
+          ),
+        );
+        const file = `factory-${options.npmPackage}-${version}.tgz`;
+        const sha256 = createHash("sha256")
+          .update(readFileSync(join(output, file)))
+          .digest("hex");
+        writeFileSync(join(output, `${file}.sha256`), `${sha256}  ${file}\n`);
+        console.log(`Packed ${file} (sha256 ${sha256})`);
+        // The release and stage jobs check the bytes they receive against this.
+        if (process.env.GITHUB_OUTPUT)
+          appendFileSync(
+            process.env.GITHUB_OUTPUT,
+            `tag=factory-${options.npmPackage}-v${version}\nfile=${file}\nsha256=${sha256}\n`,
           );
-          run(`${options.npmPackage}:stage`, {
-            ...buildEnvironment,
-            NPM_TOKEN: options.npmToken,
-            NPM_CONFIG_USERCONFIG: config,
-          });
-        } finally {
-          rmSync(directory, { recursive: true, force: true });
-        }
       },
       process.env,
       abort.signal,

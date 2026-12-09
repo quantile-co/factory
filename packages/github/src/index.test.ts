@@ -1,14 +1,16 @@
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import {
   chmodSync,
   existsSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -206,16 +208,24 @@ it("cache publication validates keys and removes its private scratch after succe
 });
 
 it.each([
-  ["github", 17, 0],
-  ["github", 0, 23],
-  ["namespace", 0, 0],
+  ["github", 0],
+  ["namespace", 0],
+  ["github", 17],
 ] as const)(
-  "Build isolates npm credentials (%s, pack=%i, stage=%i)",
-  (npmPackage, packExit, stageExit) => {
+  "Build packs %s without npm credentials and reports the digest (pack=%i)",
+  (npmPackage, packExit) => {
     const temporary = mkdtempSync(join(tmpdir(), "factory-build-cli-"));
     try {
       const bin = join(temporary, "bin");
       mkdirSync(bin);
+      mkdirSync(join(temporary, "packages", npmPackage), { recursive: true });
+      writeFileSync(
+        join(temporary, "packages", npmPackage, "package.json"),
+        JSON.stringify({ version: "9.8.7" }),
+      );
+      // A stale tarball from an earlier run must not reach the release.
+      mkdirSync(join(temporary, "dist", "npm"), { recursive: true });
+      writeFileSync(join(temporary, "dist", "npm", "stale.tgz"), "stale");
       const log = join(temporary, "calls");
       const git = join(bin, "git");
       writeFileSync(
@@ -231,17 +241,20 @@ else if (args !== "diff --exit-code HEAD") process.exit(80);
       writeFileSync(
         pnpm,
         `#!${process.execPath}
-const fs = require("node:fs"), e = process.env, config = e.NPM_CONFIG_USERCONFIG;
+const fs = require("node:fs"), e = process.env;
 fs.appendFileSync(e.TEST_BUILD_LOG, JSON.stringify({
-  args: process.argv.slice(2), token: e.NPM_TOKEN, config,
-  contents: config ? fs.readFileSync(config, "utf8") : undefined,
-  mode: config ? fs.statSync(config).mode & 0o777 : undefined
+  args: process.argv.slice(2), cwd: process.cwd(),
+  credentials: Object.keys(e).filter((name) => /^(NPM_TOKEN|NODE_AUTH_TOKEN|NPM_CONFIG_USERCONFIG)$/i.test(name))
 }) + "\\n");
-process.exit(Number(process.argv[3].endsWith(":pack") ? e.TEST_PACK_EXIT : e.TEST_STAGE_EXIT));
+if (e.TEST_PACK_EXIT !== "0") process.exit(Number(e.TEST_PACK_EXIT));
+fs.mkdirSync("dist/npm", { recursive: true });
+fs.writeFileSync("dist/npm/factory-${npmPackage}-9.8.7.tgz", "packed bytes");
 `,
       );
       chmodSync(pnpm, 0o755);
       writeFileSync(log, "");
+      const output = join(temporary, "github-output");
+      writeFileSync(output, "earlier=kept\n");
       const result = spawnSync(
         process.execPath,
         [
@@ -257,36 +270,199 @@ process.exit(Number(process.argv[3].endsWith(":pack") ? e.TEST_PACK_EXIT : e.TES
           env: {
             ...process.env,
             PATH: `${bin}:${process.env.PATH}`,
-            NPM_TOKEN: "fixture-credential",
             NPM_PACKAGE: npmPackage,
-            NPM_CONFIG_USERCONFIG: "unapproved-config",
+            GITHUB_OUTPUT: output,
             TEST_BUILD_LOG: log,
             TEST_PACK_EXIT: String(packExit),
-            TEST_STAGE_EXIT: String(stageExit),
           },
         },
       );
-      expect(result.status, result.stderr + result.stdout).toBe(
-        packExit || stageExit,
-      );
-      expect(result.stdout + result.stderr).not.toContain("fixture-credential");
+      expect(result.status, result.stderr + result.stdout).toBe(packExit);
       const calls = readFileSync(log, "utf8")
         .trim()
         .split("\n")
         .map((line) => JSON.parse(line));
-      expect(calls[0].args).toEqual(["run", `${npmPackage}:pack`]);
-      expect(calls[0].token).toBeUndefined();
-      expect(calls[0].config).toBeUndefined();
-      expect(calls).toHaveLength(packExit ? 1 : 2);
-      if (!packExit) {
-        expect(calls[1].args).toEqual(["run", `${npmPackage}:stage`]);
-        expect(calls[1].token).toBe("fixture-credential");
-        expect(calls[1].contents).toBe(
-          `//registry.npmjs.org/:_authToken=\${NPM_TOKEN}\n`,
-        );
-        expect(calls[1].mode).toBe(0o600);
-        expect(existsSync(calls[1].config)).toBe(false);
+      expect(calls).toEqual([
+        {
+          args: ["run", `${npmPackage}:pack`],
+          cwd: temporary,
+          credentials: [],
+        },
+      ]);
+      const file = `factory-${npmPackage}-9.8.7.tgz`;
+      // sha256("packed bytes"), computed independently with sha256sum.
+      const sha256 =
+        "3fec6560dab8767aa346a99d67fefbffa29f48370837460f5a754faa33d82b9a";
+      if (packExit) {
+        expect(readFileSync(output, "utf8")).toBe("earlier=kept\n");
+        return;
       }
+      expect(readdirSync(join(temporary, "dist", "npm")).sort()).toEqual([
+        file,
+        `${file}.sha256`,
+      ]);
+      expect(
+        readFileSync(join(temporary, "dist", "npm", `${file}.sha256`), "utf8"),
+      ).toBe(`${sha256}  ${file}\n`);
+      expect(readFileSync(output, "utf8")).toBe(
+        `earlier=kept\ntag=factory-${npmPackage}-v9.8.7\nfile=${file}\nsha256=${sha256}\n`,
+      );
+    } finally {
+      rmSync(temporary, { recursive: true, force: true });
+    }
+  },
+);
+
+it.each([
+  ["stages the released bytes", {}],
+  ["rejects a tag at another commit", { tagSha: "f".repeat(40) }],
+  ["rejects a draft release", { draft: true }],
+  ["rejects an extra release asset", { extra: true }],
+  ["rejects other bytes", { bytes: "other" }],
+  ["rejects a mismatched asset digest", { digest: `sha256:${"0".repeat(64)}` }],
+  ["rejects a mismatched digest file", { line: "tampered\n" }],
+  ["rejects another version in the tarball", { packedVersion: "9.8.6" }],
+  [
+    "rejects another package in the tarball",
+    { packedName: "@quantile-co/factory-namespace" },
+  ],
+] as const)(
+  "Stage %s",
+  async (_case, fault: {
+    tagSha?: string;
+    draft?: boolean;
+    extra?: boolean;
+    bytes?: string;
+    digest?: string;
+    line?: string;
+    packedVersion?: string;
+    packedName?: string;
+  }) => {
+    const temporary = mkdtempSync(join(tmpdir(), "factory-stage-"));
+    const sha = "a".repeat(40);
+    const tag = "factory-github-v9.8.7";
+    const file = "factory-github-9.8.7.tgz";
+    try {
+      mkdirSync(join(temporary, "packages", "github"), { recursive: true });
+      writeFileSync(
+        join(temporary, "packages", "github", "package.json"),
+        JSON.stringify({
+          name: "@quantile-co/factory-github",
+          version: "9.8.7",
+        }),
+      );
+      const pack = (name: string, version: string) => {
+        const source = join(temporary, `pack-${version}-${name.length}`);
+        mkdirSync(join(source, "package"), { recursive: true });
+        writeFileSync(
+          join(source, "package", "package.json"),
+          JSON.stringify({ name, version }),
+        );
+        return execFileSync("tar", ["-czf", "-", "-C", source, "package"]);
+      };
+      const packed = pack(
+        fault.packedName ?? "@quantile-co/factory-github",
+        fault.packedVersion ?? "9.8.7",
+      );
+      const expected = execFileSync("sha256sum", { input: packed })
+        .toString()
+        .slice(0, 64);
+      const served =
+        fault.bytes === undefined ? packed : Buffer.from(fault.bytes);
+      const assets: Record<string, Buffer> = {
+        [file]: served,
+        [`${file}.sha256`]: Buffer.from(fault.line ?? `${expected}  ${file}\n`),
+        ...(fault.extra === true ? { "notes.txt": Buffer.from("extra") } : {}),
+      };
+      const server = createServer((request, response) => {
+        const url = request.url ?? "";
+        const json = (body: unknown) => response.end(JSON.stringify(body));
+        if (request.headers.authorization !== "Bearer fixture-github-token")
+          response.writeHead(401).end();
+        else if (url === `/repos/quantile-co/factory/commits/${tag}`)
+          json({ sha: fault.tagSha ?? sha });
+        else if (url === `/repos/quantile-co/factory/releases/tags/${tag}`)
+          json({
+            draft: fault.draft ?? false,
+            assets: Object.entries(assets).map(([name, bytes]) => ({
+              name,
+              url: `${origin}/assets/${name}`,
+              digest:
+                name === file && fault.digest !== undefined
+                  ? fault.digest
+                  : `sha256:${execFileSync("sha256sum", { input: bytes }).toString().slice(0, 64)}`,
+            })),
+          });
+        else if (
+          url.startsWith("/assets/") &&
+          request.headers.accept === "application/octet-stream"
+        )
+          response.end(assets[url.slice("/assets/".length)]);
+        else response.writeHead(404).end();
+      });
+      await new Promise<void>((resolve) =>
+        server.listen(0, "127.0.0.1", resolve),
+      );
+      const origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+      const bin = join(temporary, "bin");
+      mkdirSync(bin);
+      const log = join(temporary, "npm.json");
+      writeFileSync(
+        join(bin, "npm"),
+        `#!${process.execPath}
+const fs = require("node:fs"), e = process.env, args = process.argv.slice(2);
+fs.writeFileSync(${JSON.stringify(log)}, JSON.stringify({
+  args, cwd: process.cwd(), config: fs.readFileSync(e.NPM_CONFIG_USERCONFIG, "utf8"),
+  tokens: ["GH_TOKEN", "GITHUB_TOKEN", "NPM_TOKEN", "NODE_AUTH_TOKEN"].filter((name) => name in e),
+  sha256: require("node:crypto").createHash("sha256").update(fs.readFileSync(args[2])).digest("hex"),
+}));
+`,
+        { mode: 0o755 },
+      );
+      const child = spawn(
+        process.execPath,
+        [
+          fileURLToPath(
+            new URL("../../../apps/github/stage.ts", import.meta.url),
+          ),
+          "github",
+          expected,
+        ],
+        {
+          cwd: temporary,
+          env: {
+            ...process.env,
+            PATH: `${bin}:${process.env.PATH}`,
+            GITHUB_API_URL: origin,
+            GITHUB_REPOSITORY: "quantile-co/factory",
+            GITHUB_SHA: sha,
+            GH_TOKEN: "fixture-github-token",
+            NPM_TOKEN: "fixture-npm-token",
+            NODE_AUTH_TOKEN: "fixture-node-token",
+          },
+        },
+      );
+      let output = "";
+      child.stdout.on("data", (chunk) => (output += chunk));
+      child.stderr.on("data", (chunk) => (output += chunk));
+      const status = await new Promise((resolve) => child.on("close", resolve));
+      server.close();
+      expect(output).not.toMatch(/fixture-(github|npm|node)-token/);
+      if (Object.keys(fault).length) {
+        expect(status, output).toBe(1);
+        expect(existsSync(log)).toBe(false);
+        return;
+      }
+      expect(status, output).toBe(0);
+      const npm = JSON.parse(readFileSync(log, "utf8"));
+      expect(npm).toEqual({
+        args: ["stage", "publish", join(npm.cwd, file)],
+        cwd: npm.cwd,
+        config: "",
+        tokens: [],
+        sha256: expected,
+      });
+      expect(existsSync(npm.cwd)).toBe(false);
     } finally {
       rmSync(temporary, { recursive: true, force: true });
     }

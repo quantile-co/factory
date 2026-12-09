@@ -31,32 +31,134 @@
             inherit source;
             mode = "copy";
           };
+          # Build tests and packs one npm package on Namespace without registry
+          # credentials. GitHub-hosted jobs then attach those bytes to a
+          # release tagged at the dispatched commit and stage them on npm with
+          # the job's OIDC identity: npm trusted publishing needs a
+          # GitHub-hosted runner. A package maintainer approves on npm with 2FA.
           buildFile =
             let
               source = builtins.readFile factory.github.workflows.build.configFile;
-              marker = "      - name: Build\n        env:\n";
+              markers = [
+                "  workflow_dispatch:\n"
+                "    timeout-minutes: 30\n"
+                "      - name: Build\n        env:\n"
+              ];
             in
-            assert lib.assertMsg (
-              lib.length (lib.splitString marker source) == 2
-            ) "Factory expects one selected Build job";
+            assert lib.assertMsg (lib.all (
+              marker: lib.length (lib.splitString marker source) == 2
+            ) markers) "Factory expects one selected Build job";
             pkgs.writeText "build.yaml" (
-              builtins.replaceStrings
-                [ marker "  workflow_dispatch:\n" ]
-                [
-                  "      - name: Build\n        env:\n          NPM_TOKEN: \${{ secrets.NPM_TOKEN }}\n          NPM_PACKAGE: \${{ inputs.npm_package }}\n"
-                  (
-                    "  workflow_dispatch:\n"
-                    + "    inputs:\n"
-                    + "      npm_package:\n"
-                    + "        description: Package to release\n"
-                    + "        type: choice\n"
-                    + "        default: github\n"
-                    + "        options:\n"
-                    + "          - github\n"
-                    + "          - namespace\n"
-                  )
-                ]
-                source
+              builtins.replaceStrings markers [
+                (
+                  "  workflow_dispatch:\n"
+                  + "    inputs:\n"
+                  + "      npm_package:\n"
+                  + "        description: Package to stage on npm\n"
+                  + "        type: choice\n"
+                  + "        default: github\n"
+                  + "        options:\n"
+                  + "          - github\n"
+                  + "          - namespace\n"
+                )
+                (
+                  "    timeout-minutes: 30\n"
+                  + "    outputs:\n"
+                  + "      tag: \${{ steps.build.outputs.tag }}\n"
+                  + "      file: \${{ steps.build.outputs.file }}\n"
+                  + "      sha256: \${{ steps.build.outputs.sha256 }}\n"
+                )
+                (
+                  "      - name: Build\n"
+                  + "        id: build\n"
+                  + "        env:\n"
+                  + "          NPM_PACKAGE: \${{ inputs.npm_package }}\n"
+                )
+              ] source
+              # Indented strings drop their common indent; jobs sit two deeper.
+              + lib.concatMapStrings (line: lib.optionalString (line != "") "  ${line}" + "\n") (
+                lib.splitString "\n" (
+                  lib.removeSuffix "\n" ''
+
+                        - name: Upload the tarball and its digest
+                          uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+                          with:
+                            name: npm
+                            path: dist/npm/
+                            if-no-files-found: error
+                            retention-days: 7
+
+                    release:
+                      name: Release candidate
+                      needs: build
+                      runs-on: ubuntu-24.04
+                      permissions:
+                        checks: read
+                        contents: write # Creates the tag and release; nothing else.
+                      timeout-minutes: 10
+                      steps:
+                        - name: Require a signed commit that passed All
+                          env:
+                            GH_TOKEN: ''${{ github.token }}
+                            GH_REPO: ''${{ github.repository }}
+                          run: |
+                            commit="repos/$GH_REPO/commits/$GITHUB_SHA"
+                            [ "$(gh api "$commit" --jq .commit.verification.verified)" = true ]
+                            [ "$(gh api "$commit/check-runs?check_name=All&status=completed" \
+                              --jq '[.check_runs[] | select(.conclusion == "success")] | length')" -gt 0 ]
+
+                        - name: Download the tarball and its digest
+                          uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+                          with:
+                            name: npm
+                            path: npm
+
+                        - name: Attach them to a release tagged at this commit
+                          working-directory: npm
+                          env:
+                            GH_TOKEN: ''${{ github.token }}
+                            GH_REPO: ''${{ github.repository }}
+                            TAG: ''${{ needs.build.outputs.tag }}
+                            FILE: ''${{ needs.build.outputs.file }}
+                            SHA256: ''${{ needs.build.outputs.sha256 }}
+                          run: |
+                            [ "$(ls)" = "$FILE"$'\n'"$FILE.sha256" ]
+                            printf '%s  %s\n' "$SHA256" "$FILE" | cmp - "$FILE.sha256"
+                            sha256sum --strict --check "$FILE.sha256"
+                            # Fails if the tag exists: stage a new version instead.
+                            gh release create "$TAG" "$FILE" "$FILE.sha256" \
+                              --target "$GITHUB_SHA" --title "$TAG" --latest=false \
+                              --notes "Staged on npm for a package maintainer to approve with 2FA."
+
+                    stage:
+                      name: Stage on npm
+                      needs: [build, release]
+                      runs-on: ubuntu-24.04
+                      permissions:
+                        contents: read
+                        id-token: write # npm trusted publishing allows this workflow to stage only.
+                      timeout-minutes: 10
+                      steps:
+                        - name: Check out repository
+                          uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+                          with:
+                            persist-credentials: false
+
+                        - name: Set up Node
+                          uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+                          with:
+                            node-version: 24
+                            package-manager-cache: false
+
+                        - name: Stage the released tarball
+                          env:
+                            GH_TOKEN: ''${{ github.token }}
+                            NPM_PACKAGE: ''${{ inputs.npm_package }}
+                            SHA256: ''${{ needs.build.outputs.sha256 }}
+                          run: node apps/github/stage.ts "$NPM_PACKAGE" "$SHA256"
+                  ''
+                )
+              )
             );
         in
         {

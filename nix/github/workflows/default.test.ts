@@ -19,10 +19,11 @@ function workflow(path: string) {
   return parseWorkflow(readFileSync(path, "utf8"));
 }
 
-function expectProtected(job: { if: string; environment: string }) {
+function expectProtected(job: { if: string; environment?: string }) {
   expect(job.if).toContain("github.event_name == 'workflow_dispatch'");
   expect(job.if).toContain("github.ref == 'refs/heads/main'");
-  expect(job.environment).toBe("prod");
+  // npm approval, not a GitHub environment, gates what Build stages.
+  expect(job.environment).toBeUndefined();
 }
 
 function namespaceWorkflows(
@@ -163,9 +164,7 @@ it("gives internal checks and tests read-only Turbo and every task the Nix cache
         expect(source).not.toMatch(
           /\/opt\/factory-github|tailscale\.spec|OTEL_/,
         );
-        expect(job.environment).toBe(
-          ordinary || name === "codeQuality" ? undefined : "prod",
-        );
+        expect(job.environment).toBeUndefined();
         expect(source).not.toContain("NIX_CACHE_PRIVATE_KEY");
         expect(source).not.toContain("TURBO_");
         if (name === "codeQuality") {
@@ -328,34 +327,64 @@ process.exit(result.status ?? 1);
 it("keeps protected deployment gates and signed Nix substitutions", () => {
   for (const directory of [".github/workflows", "etc/github/workflows"]) {
     for (const name of ["check", "test", "build"]) {
-      const data = workflow(join(root, directory, `${name}.yaml`));
-      for (const key of Object.keys(data.jobs)) {
-        const job = data.jobs[key];
-        const installer = job.steps.find((step: { uses?: string }) =>
-          step.uses?.startsWith("cachix/install-nix-action@"),
+      const path = join(root, directory, `${name}.yaml`);
+      const data = workflow(path);
+      if (name === "build") {
+        expect(readFileSync(path, "utf8")).not.toMatch(
+          /secrets\.|environment:/,
         );
-        expect(
-          installer.with.extra_nix_config
-            .trim()
-            .split("\n")
-            .map((line: string) => line.trim())
-            .filter((line: string) => /^require-sigs\s*=/.test(line)),
-        ).toEqual(["require-sigs = true"]);
-        // The runner profile's egress policy injects the Cachix writer token;
-        // no job holds it.
-        const cachix = job.steps.find((step: { uses?: string }) =>
-          step.uses?.startsWith("cachix/cachix-action@"),
-        );
-        expect(cachix.with.authToken).toBe("injected-by-namespace-egress");
-        if (name !== "build") continue;
-        expectProtected(job);
         expect(data.concurrency["cancel-in-progress"]).toBe(false);
-        expect(
-          job.steps.some((step: { uses?: string }) =>
-            step.uses?.startsWith("actions/upload-artifact@"),
-          ),
-        ).toBe(false);
+        expectProtected(data.jobs.build);
       }
+      const job = data.jobs[name === "build" ? "build" : "all"];
+      const installer = job.steps.find((step: { uses?: string }) =>
+        step.uses?.startsWith("cachix/install-nix-action@"),
+      );
+      expect(
+        installer.with.extra_nix_config
+          .trim()
+          .split("\n")
+          .map((line: string) => line.trim())
+          .filter((line: string) => /^require-sigs\s*=/.test(line)),
+      ).toEqual(["require-sigs = true"]);
+      // The runner profile's egress policy injects the Cachix writer token;
+      // no job holds it.
+      const cachix = job.steps.find((step: { uses?: string }) =>
+        step.uses?.startsWith("cachix/cachix-action@"),
+      );
+      expect(cachix.with.authToken).toBe("injected-by-namespace-egress");
     }
   }
+  // The template builds only; Factory adds the npm release and stage jobs.
+  expect(
+    Object.keys(workflow(join(root, "etc/github/workflows/build.yaml")).jobs),
+  ).toEqual(["build"]);
+});
+
+it("stages Factory's npm package from released bytes with OIDC on a GitHub-hosted runner", () => {
+  const data = workflow(join(root, ".github/workflows/build.yaml"));
+  expect(data.permissions).toEqual({ contents: "read" });
+  expect(Object.keys(data.on)).toEqual(["workflow_dispatch"]);
+  expect(data.on.workflow_dispatch.inputs.npm_package.options).toEqual([
+    "github",
+    "namespace",
+  ]);
+  const { build, release, stage } = data.jobs;
+  expect(Object.keys(data.jobs)).toEqual(["build", "release", "stage"]);
+  // Build packs without registry credentials and passes on what it packed.
+  expect(build.permissions).toBeUndefined();
+  expect(build.steps.at(-2).env.NPM_PACKAGE).toBe(`\${{ inputs.npm_package }}`);
+  expect(build.steps.at(-1).with.path).toBe("dist/npm/");
+  expect(release.needs).toBe("build");
+  expect(release.permissions).toEqual({ checks: "read", contents: "write" });
+  // npm trusts only GitHub-hosted runners, and only this job holds id-token.
+  expect(stage.needs).toEqual(["build", "release"]);
+  expect(stage.permissions).toEqual({ contents: "read", "id-token": "write" });
+  for (const job of [release, stage]) {
+    expect(job["runs-on"]).toBe("ubuntu-24.04");
+    expect(job.if).toBeUndefined();
+  }
+  expect(stage.steps.at(-1).run).toBe(
+    'node apps/github/stage.ts "$NPM_PACKAGE" "$SHA256"',
+  );
 });
