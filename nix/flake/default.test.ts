@@ -179,7 +179,7 @@ it("wires explicit packages and local/generated files without repository policy"
       ],
       { encoding: "utf8", timeout: 120_000 },
     );
-    const enter = (cache?: string) =>
+    const enter = (cache?: string, orb = "") =>
       execFileSync(
         "bash",
         [
@@ -199,6 +199,7 @@ printf '%s\\0%s\\0%s\\0%s' "$UV_PYTHON" "$UV_PYTHON_DOWNLOADS" "$LD_LIBRARY_PATH
             UV_PYTHON_DOWNLOADS: "automatic",
             LD_LIBRARY_PATH: "/existing/library",
             TURBO_CACHE: cache,
+            AMP_ORB: orb,
           },
         },
       ).split("\0");
@@ -214,6 +215,9 @@ printf '%s\\0%s\\0%s\\0%s' "$UV_PYTHON" "$UV_PYTHON_DOWNLOADS" "$LD_LIBRARY_PATH
       ...expectedEnvironment.slice(0, -1),
       "local:rw,remote:r",
     ]);
+    // Amp orbs read the remote cache by default but never write it.
+    expect(enter(undefined, "1").at(-1)).toBe("local:rw,remote:r");
+    expect(enter("local:rw", "1").at(-1)).toBe("local:rw");
     const run = (action: string) =>
       execFileSync(join(output, "bin/factory-files"), [action], {
         cwd: root,

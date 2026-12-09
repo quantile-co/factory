@@ -72,6 +72,18 @@ in
                         exit 1
                     fi
                     unset jwt
+                    # The same identity may read the Namespace Turbo cache. Turbo
+                    # reads its token from its global config, so every shell sees
+                    # the refreshed token; the turbo module requests remote reads.
+                    if turbo=$(NSC_TOKEN_FILE=$config/ns/keychain/factory-nixcache.json \
+                        nsc cache turborepo setup --team main --read-only --token_duration 23h) &&
+                        token=$(sed -n 's/^TURBO_TOKEN=//p' <<<"$turbo") && [[ -n $token ]]; then
+                        mkdir -p "$config/turborepo"
+                        printf '{"token":"%s"}\n' "$token" >"$config/turborepo/config.json"
+                    else
+                        echo 'Namespace Turbo cache: token setup failed; Turbo stays local.' >&2
+                    fi
+                    unset turbo token
                     status=0
                     NSC_TOKEN_FILE=$config/ns/keychain/factory-nixcache.json timeout 23h \
                         nixcache -foreground -listen "127.0.0.1:$port" \
@@ -87,7 +99,7 @@ in
             esac
           '';
         };
-        description = "Amp orb Namespace Nix cache reader: exchanges Amp workload identity for a read-only token and supervises the proxy. Put it in the dev shell; resume runs it.";
+        description = "Amp orb Namespace cache reader: exchanges Amp workload identity for a read-only token, supervises the Nix proxy and keeps a read-only Turbo token in Turbo's global config. Put it in the dev shell; resume runs it.";
       };
     };
   };

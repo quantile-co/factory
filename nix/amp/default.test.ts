@@ -167,7 +167,12 @@ it("nixcache reader gives orbs a read-only workspace-federated proxy and one Nix
     `
 const dir = process.env.XDG_CONFIG_HOME + "/ns/keychain";
 fs.mkdirSync(dir, { recursive: true });
-fs.writeFileSync(dir + "/factory-nixcache.json", JSON.stringify({ bearer_token: "exchanged" }));
+if (process.argv[2] === "cache") {
+  if (process.env.NSC_TOKEN_FILE !== dir + "/factory-nixcache.json") process.exit(9);
+  process.stdout.write("TURBO_API=https://turbo.example\\nTURBO_TEAM=main\\nTURBO_TOKEN=nsct_fixture\\nTURBO_CACHE=local:rw,remote:r\\n");
+} else {
+  fs.writeFileSync(dir + "/factory-nixcache.json", JSON.stringify({ bearer_token: "exchanged" }));
+}
 `,
   );
   executable(
@@ -253,9 +258,19 @@ fs.writeFileSync(dir + "/factory-nixcache.json", JSON.stringify({ bearer_token: 
     rmSync(log);
     // A crashed proxy exits so the service supervisor restarts it.
     expect(run("run").status).toBe(3);
-    const [identity, exchange, proxy, token] = readFileSync(log, "utf8")
+    const [identity, exchange, turbo, proxy, token] = readFileSync(log, "utf8")
       .trimEnd()
       .split("\n");
+    // The exchanged identity, not a stored token, issues a read-only Turbo
+    // token that Turbo reads from its global config.
+    expect(turbo).toBe(
+      "nsc cache turborepo setup --team main --read-only --token_duration 23h",
+    );
+    expect(
+      JSON.parse(
+        readFileSync(join(temporary, "turborepo", "config.json"), "utf8"),
+      ),
+    ).toEqual({ token: "nsct_fixture" });
     expect(identity).toBe(
       "amp orb id-token --audience namespace-nixcache --subject-scope workspace --ttl-seconds 600",
     );
