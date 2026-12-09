@@ -15,6 +15,8 @@ on:
 
 permissions:
   contents: read
+  # Reveals the app's private key from Namespace Vault; no GitHub secret.
+  id-token: write
 
 concurrency:
   group: renovate
@@ -22,13 +24,20 @@ concurrency:
 
 env:
   pnpm_config_store_dir: /home/runner/.cache/pnpm-store
+  # The quantile-renovate GitHub App, installed on every quantile-co
+  # repository. Its private key is a Namespace Vault object that only a
+  # factory main-branch job's OIDC token for this audience may reveal.
+  RENOVATE_APP_ID: 6128963
+  RENOVATE_KEY_SECRET: sec_5usods3q60
+  NAMESPACE_TENANT: tenant_0e7ev46jjuep2
+  NAMESPACE_AUDIENCE: namespace-renovate
 
 jobs:
   renovate:
-    # Repositories opt in by setting the app's client ID. Only a person's edit
-    # of the bot's dashboard runs Renovate; the bot's own edits must not loop.
+    # Only a person's edit of the bot's dashboard runs Renovate; the bot's own
+    # edits must not loop.
     if: >-
-      vars.RENOVATE_CLIENT_ID != '' && github.ref == 'refs/heads/main' && (github.event_name != 'issues' ||
+      github.ref == 'refs/heads/main' && (github.event_name != 'issues' ||
       (github.event.issue.title == 'Dependency Dashboard' && github.event.issue.user.type == 'Bot' &&
       github.event.sender.type == 'User'))
     runs-on: namespace-profile-factory-4x8
@@ -67,17 +76,36 @@ jobs:
 
       # Pushes made with the workflow token start no workflows, so Check
       # would never run on Renovate's branches; the app's token starts them.
-      - name: Create the Renovate token
-        id: token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
-        with:
-          client-id: ${{ vars.RENOVATE_CLIENT_ID }}
-          private-key: ${{ secrets.RENOVATE_PRIVATE_KEY }}
-
+      # The private key exists only in this step, in a directory removed on
+      # exit, and the repository-scoped installation token is revoked then.
       - name: Run Renovate
         env:
-          RENOVATE_TOKEN: ${{ steps.token.outputs.token }}
           RENOVATE_PLATFORM: github
           RENOVATE_REPOSITORIES: ${{ github.repository }}
           RENOVATE_ONBOARDING: 'false'
-        run: direnv exec . "$RUNNER_TEMP/renovate/bin/renovate"
+        # The dev shell provides nsc, jq and openssl.
+        shell: direnv exec . bash -euo pipefail {0}
+        run: |
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          oidc=$(curl -fsS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$NAMESPACE_AUDIENCE" | jq -r .value)
+          vault() { XDG_CONFIG_HOME="$work" TMPDIR="$work" nsc --keychain renovate "$@"; }
+          vault auth exchange-oidc-token --tenant_id "$NAMESPACE_TENANT" --token "$oidc" --duration 15m
+          printf 'KEY=%s\n' "$RENOVATE_KEY_SECRET" > "$work/envdef"
+          exported=$(vault vault export --envdef "$work/envdef" | tail -n 1)
+          sed -n 's/^KEY=//p' "$exported" | base64 -d > "$work/key.pem"
+          b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
+          now=$(date +%s)
+          claims=$(jq -cn --arg iss "$RENOVATE_APP_ID" --argjson now "$now" \
+            '{iat: ($now - 60), exp: ($now + 540), iss: $iss}')
+          unsigned="$(printf '{"alg":"RS256","typ":"JWT"}' | b64url).$(printf '%s' "$claims" | b64url)"
+          jwt="$unsigned.$(printf '%s' "$unsigned" | openssl dgst -sha256 -sign "$work/key.pem" -binary | b64url)"
+          rm -rf "$work"
+          api() { curl -fsS -H 'Accept: application/vnd.github+json' "$@"; }
+          installation=$(api -H "Authorization: Bearer $jwt" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/installation" | jq -r .id)
+          token=$(api -X POST -H "Authorization: Bearer $jwt" -d "{\"repositories\":[\"${GITHUB_REPOSITORY#*/}\"]}" \
+            "$GITHUB_API_URL/app/installations/$installation/access_tokens" | jq -r .token)
+          revoke() { api -X DELETE -H "Authorization: Bearer $token" "$GITHUB_API_URL/installation/token" || true; }
+          trap revoke EXIT
+          RENOVATE_TOKEN=$token "$RUNNER_TEMP/renovate/bin/renovate"

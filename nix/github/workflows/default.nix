@@ -154,7 +154,7 @@ in
     renovate.configFile = lib.mkOption {
       type = lib.types.path;
       default = ../../../etc/github/workflows/renovate.yaml;
-      description = "Scheduled Renovate workflow; it needs the flake's renovate package, the Renovate GitHub App's RENOVATE_CLIENT_ID variable and RENOVATE_PRIVATE_KEY secret, and .github/renovate.json.";
+      description = "Scheduled Renovate workflow; it needs the flake's renovate package, .github/renovate.json, and a Namespace trust relationship that lets the repository's main-branch OIDC token reveal the quantile-renovate app key from Vault.";
     };
     nixCache = lib.mkOption {
       type = lib.types.enum [
