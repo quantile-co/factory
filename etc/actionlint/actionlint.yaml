@@ -1,7 +1,7 @@
 self-hosted-runner:
   labels:
-    - namespace-profile-factory-4x8;tailscale.spec=quantile
-    - namespace-profile-factory-8x16;tailscale.spec=quantile
+    - namespace-profile-factory-4x8
+    - namespace-profile-factory-8x16
 paths:
   .github/workflows/github-code-quality.yaml:
     ignore:

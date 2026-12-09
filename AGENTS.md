@@ -18,7 +18,7 @@ repository guides rather than copying their contents.
 - [nix/hindsight/](nix/hindsight/): Hindsight CLI package and bank option.
 - [nix/files/](nix/files/): generic manifest and cold-bootstrap command module.
 - [packages/otel/](packages/otel/): shared Collector endpoint configuration and OTLP metadata export.
-- [apps/github/](apps/github/) and [runner collector](packages/github/src/runner/): GitHub CLI, runner hooks and Collector lifecycle.
+- [apps/github/](apps/github/): GitHub CLI.
 - [nix/flake/](nix/flake/): per-system output module and consumer-bootstrap tests.
 - [etc/](etc/): reusable native-format configuration assets.
 - [etc/flake/](etc/flake/): native downstream flake starter.

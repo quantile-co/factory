@@ -16,10 +16,6 @@ import { withNixCache } from "@quantile-co/factory-namespace";
 import { withSpan } from "@quantile-co/factory-otel";
 import { Command, Option } from "commander";
 import { syncCodeQuality } from "../../packages/github/src/code-quality.ts";
-import {
-  completeRunnerJob,
-  startRunnerJob,
-} from "../../packages/github/src/runner/job.ts";
 
 const deployments = {
   infrastructure: {
@@ -285,11 +281,6 @@ program
     });
     console.log(`Code Quality tracking issue: ${result}`);
   });
-const runner = program
-  .command("runner")
-  .description("Manage the self-hosted runner collector");
-runner.command("job-started").action(() => startRunnerJob(process.env));
-runner.command("job-completed").action(() => completeRunnerJob(process.env));
 // Check and Test share the Nix cache wrapper; Test runs the checks first.
 for (const task of ["check", "test"])
   program.command(task).action(() =>

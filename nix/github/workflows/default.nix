@@ -11,24 +11,6 @@ let
     lib.concatMapStrings (
       line: (if line == "" then "" else lib.concatStrings (lib.replicate spaces " ") + line) + "\n"
     ) (lib.splitString "\n" (lib.removeSuffix "\n" value));
-  # Namespace completes runner enrollment before workflow steps. The image
-  # provides the executable and completion hook, not a second startup hook.
-  withCollector =
-    source:
-    let
-      checkout = "      - name: Check out repository\n";
-    in
-    assert lib.hasInfix checkout source;
-    builtins.replaceStrings
-      [ checkout ]
-      [
-        (
-          "      - name: Start OpenTelemetry Collector\n        run: /opt/factory-github/bin/job-started.sh\n\n"
-          + checkout
-        )
-      ]
-      source;
-  withInternalCollector = if cfg.context == "internal" then withCollector else lib.id;
   goCachePaths =
     source:
     if cfg.goCaches then
@@ -45,7 +27,7 @@ let
   ordinaryWorkflow =
     phase:
     let
-      source = withCollector (builtins.readFile (../../../etc/github/workflows + "/${phase}.yaml"));
+      source = builtins.readFile (../../../etc/github/workflows + "/${phase}.yaml");
       check = phase == "check";
       admission =
         if check then
@@ -224,7 +206,7 @@ let
           let
             phase = lib.removeSuffix ".yaml" name;
           in
-          withInternalCollector (hindsightJob phase (cacheJob jobs.${layer}))
+          hindsightJob phase (cacheJob jobs.${layer})
         ) layers
       )
     );
@@ -237,13 +219,11 @@ in
         "internal"
       ];
       default = "public";
-      description = "Ordinary CI trust context. Internal repositories opt into signed-runner startup and ordinary cache reads without a GitHub environment; platform admission and runner isolation are separate requirements.";
+      description = "Ordinary CI trust context. Internal repositories opt into ordinary cache reads without a GitHub environment; platform admission and runner isolation are separate requirements.";
     };
     codeQuality.configFile = lib.mkOption {
       type = lib.types.path;
-      default = builtins.toFile "github-code-quality.yaml" (
-        withInternalCollector (builtins.readFile ../../../etc/github/workflows/github-code-quality.yaml)
-      );
+      default = ../../../etc/github/workflows/github-code-quality.yaml;
       description = "Scheduled workflow for synchronizing open Standard findings to one issue.";
     };
     nixCache = lib.mkOption {

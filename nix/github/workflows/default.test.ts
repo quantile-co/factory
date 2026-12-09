@@ -172,9 +172,6 @@ function expectCacheTask(step: { env?: Record<string, string> }) {
 
 it("keeps public Check and Test free of secrets and environments while they use the Nix cache", () => {
   const files = namespaceWorkflows("public");
-  for (const [name, source] of Object.entries(files))
-    if (name !== "check" && name !== "test")
-      expect(source).not.toContain("/opt/factory-github/bin/job-started.sh");
   const temporary = mkdtempSync(join(tmpdir(), "factory-public-workflow-"));
   try {
     for (const name of ["check", "test"]) {
@@ -187,13 +184,7 @@ it("keeps public Check and Test free of secrets and environments while they use 
       });
       expect(data.jobs.all.environment).toBeUndefined();
       const steps = data.jobs.all.steps;
-      expect(
-        steps.filter(
-          (s: { run?: string }) =>
-            s.run === "/opt/factory-github/bin/job-started.sh",
-        ),
-      ).toEqual([steps[0]]);
-      expect(steps[1].with["persist-credentials"]).toBe(false);
+      expect(steps[0].with["persist-credentials"]).toBe(false);
       expect(files[name]).not.toMatch(
         /secrets\.|nscloud-cache-action|cachix\/cachix-action|NIX_CACHE_PRIVATE_KEY|TURBO_|pull_request_target/,
       );
@@ -257,11 +248,9 @@ it("gives internal checks and tests read-only Turbo and every task the Nix cache
         const tasks = job.steps.filter(
           (step) => step.env?.NIX_CACHE_PROVIDER === "namespace",
         );
-        expect(
-          job.steps.filter(
-            (s) => s.run === "/opt/factory-github/bin/job-started.sh",
-          ),
-        ).toEqual([job.steps[0]]);
+        // Runners need no job hook or tailnet enrollment from the image.
+        expect(job.steps[0].name).toBe("Check out repository");
+        expect(source).not.toMatch(/\/opt\/factory-github|tailscale\.spec/);
         expect(job.environment).toBe(
           ordinary || name === "codeQuality" ? undefined : "prod",
         );
