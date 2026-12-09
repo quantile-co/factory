@@ -16,6 +16,7 @@ let
       ../../apps/github/cli.ts
       ../../packages/github/package.json
       ../../packages/github/src/index.ts
+      ../../packages/github/src/build.ts
       ../../packages/github/src/code-quality.ts
       ../../packages/namespace/package.json
       ../../packages/namespace/src/index.ts

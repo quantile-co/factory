@@ -216,9 +216,12 @@ it("loads the packed GitHub library with its published declarations and dependen
     writeFileSync(
       join(root, "consumer.mts"),
       `
-      import { plan, type TransportOptions, type Action, type Execute } from "@quantile-co/factory-github";
+      import { build, plan, type BuildOptions, type TransportOptions, type Action, type Execute } from "@quantile-co/factory-github";
       export function preview(opts: TransportOptions, action: Action, run: Execute): Promise<string> {
         return plan({ ...opts, summaryFile: "/summary" }, action, run);
+      }
+      export function stage(opts: BuildOptions, run: Execute): Promise<string | undefined> {
+        return build(opts, run);
       }
     `,
     );
@@ -245,7 +248,7 @@ it("loads the packed GitHub library with its published declarations and dependen
       [
         "--input-type=module",
         "-e",
-        'import { plan, apply, processRunner, publishNixCache } from "@quantile-co/factory-github"; if ([plan, apply, processRunner, publishNixCache].some(value => typeof value !== "function")) process.exit(1);',
+        'import { build, plan, apply, processRunner, publishNixCache } from "@quantile-co/factory-github"; if ([build, plan, apply, processRunner, publishNixCache].some(value => typeof value !== "function")) process.exit(1);',
       ],
       { cwd: root, encoding: "utf8" },
     );

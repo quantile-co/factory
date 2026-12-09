@@ -14,11 +14,15 @@ import {
 import { constants } from "node:os";
 import { isAbsolute, join } from "node:path";
 
+export { type BuildOptions, build, type Daemon } from "./build.ts";
+
 export interface Execution {
   input?: string;
   logFile?: string;
   append?: boolean;
   signal?: AbortSignal;
+  /** Forward diagnostics to this process's stderr when there is no log file. */
+  inheritStderr?: boolean;
 }
 export type Execute = (
   program: string,
@@ -67,7 +71,7 @@ export function processRunner(environment: NodeJS.ProcessEnv): Execute {
         stdio: [
           options.input === undefined ? "ignore" : "pipe",
           fd ?? "pipe",
-          fd ?? "pipe",
+          fd ?? (options.inheritStderr ? "inherit" : "pipe"),
         ],
       });
       let cancelled = false;

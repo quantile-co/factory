@@ -1,8 +1,8 @@
 {
   "name": "@quantile-co/factory-github",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "license": "MIT",
-  "description": "Saved-plan transport and signed Nix cache publication for repository workflows.",
+  "description": "Vercel production builds, saved-plan transport and signed Nix cache publication for repository workflows.",
   "type": "module",
   "engines": {
     "node": ">=24"
