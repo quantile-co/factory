@@ -226,6 +226,8 @@ importers:
 
   apps/repo: {}
 
+  apps/trust-boundary: {}
+
   packages/github: {}
 
   packages/namespace: {}

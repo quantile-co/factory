@@ -1,0 +1,30 @@
+{
+  "tag": "renovate",
+  "description": "Renovate runners: inject the quantile-renovate token from the trust-boundary endpoint (#186)",
+  "mode": "ADVISORY",
+  "deep_packet_inspection": true,
+  "additional_rulesets": ["github-actions"],
+  "rules": [
+    {
+      "op": "INJECT",
+      "matcher": {
+        "match_domains": ["github.com", "api.github.com"]
+      },
+      "inject": {
+        "header_name": "Authorization",
+        "resolution_policy": "RESOLUTION_POLICY_WHEN_STALE",
+        "from_endpoint": {
+          "url": "https://factory-trust-boundary.vercel.app/api/renovate-token",
+          "headers": [
+            {
+              "name": "X-API-Key",
+              "value_from": {
+                "from_secret_id": "sec_ENDPOINT_KEY"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}
