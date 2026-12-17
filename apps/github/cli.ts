@@ -3,10 +3,9 @@ import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { appendFileSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { CommandFailure } from "@quantile-co/factory-github";
+import { CommandFailure, syncCodeQuality } from "@quantile-co/factory-github";
 import { withNixCache } from "@quantile-co/factory-namespace";
 import { Command, Option } from "commander";
-import { syncCodeQuality } from "../../packages/github/src/code-quality.ts";
 
 const abort = new AbortController();
 for (const signal of ["SIGINT", "SIGTERM"] as const)

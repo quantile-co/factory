@@ -10,6 +10,7 @@ import { constants } from "node:os";
 import { isAbsolute, join } from "node:path";
 
 export { type BuildOptions, build, type Daemon } from "./build.ts";
+export { syncCodeQuality } from "./code-quality.ts";
 
 export interface Execution {
   readonly input?: string;
