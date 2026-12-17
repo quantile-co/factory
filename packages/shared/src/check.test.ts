@@ -2,16 +2,17 @@ import { expect, it } from "vitest";
 import {
   type Commit,
   evaluate,
+  githubActionsBot,
   isRewardHackFile,
-  renovateBot,
 } from "./check.ts";
 
 const renovate: Commit = {
   sha: "a",
-  author: { ...renovateBot },
+  author: { ...githubActionsBot },
   committer: { login: "web-flow" },
   commit: { verification: { verified: true } },
 };
+const marked = new Set(["a"]);
 const person: Commit = {
   sha: "b",
   author: { login: "aj-welch", id: 1 },
@@ -56,12 +57,17 @@ it("flags dependency, check and workflow files but not tests or ordinary source"
 
 it("passes an ordinary change and holds one that touches a check file", () => {
   expect(
-    evaluate({ files: ["README.md"], commits: [person], truncated: false })
-      .conclusion,
+    evaluate({
+      files: ["README.md"],
+      commits: [person],
+      marked,
+      truncated: false,
+    }).conclusion,
   ).toBe("success");
   const held = evaluate({
     files: ["README.md", "pnpm-lock.yaml"],
     commits: [person],
+    marked,
     truncated: false,
   });
   expect(held.conclusion).toBe("action_required");
@@ -74,20 +80,22 @@ it("holds a rename that moves a gated file away", () => {
     evaluate({
       files: ["docs/old-biome.json", "biome.json"],
       commits: [person],
+      marked,
       truncated: false,
     }).conclusion,
   ).toBe("action_required");
 });
 
-it("passes a verified Renovate update without an owner, except for Renovate's own config", () => {
+it("passes a marked Renovate update without an owner, except for Renovate's own config", () => {
   const files = ["package.json", "pnpm-lock.yaml"];
   expect(
-    evaluate({ files, commits: [renovate, renovate], truncated: false })
+    evaluate({ files, commits: [renovate, renovate], marked, truncated: false })
       .conclusion,
   ).toBe("success");
   const own = evaluate({
     files: [...files, ".github/renovate.json"],
     commits: [renovate],
+    marked,
     truncated: false,
   });
   expect(own.conclusion).toBe("action_required");
@@ -95,9 +103,11 @@ it("passes a verified Renovate update without an owner, except for Renovate's ow
   expect(own.summary).not.toContain("pnpm-lock.yaml");
 });
 
-it("does not exempt Renovate-looking commits that GitHub did not sign for the bot", () => {
+it("does not exempt an unmarked job-token commit or a marked commit GitHub did not sign for the job token", () => {
   const files = ["pnpm-lock.yaml"];
   for (const commits of [
+    // Another workflow's job-token commit: the app never marked it.
+    [{ ...renovate, sha: "c" }],
     // One person's commit on a Renovate branch.
     [renovate, person],
     // The bot set as author through the API: GitHub leaves it unsigned.
@@ -105,18 +115,22 @@ it("does not exempt Renovate-looking commits that GitHub did not sign for the bo
     // A signed commit that names the bot but was committed by someone else.
     [{ ...renovate, committer: { login: "aj-welch" } }],
     // Another account with the bot's login text but a different ID.
-    [{ ...renovate, author: { login: renovateBot.login, id: 2 } }],
+    [{ ...renovate, author: { login: githubActionsBot.login, id: 2 } }],
     // No commits listed.
     [],
   ])
-    expect(evaluate({ files, commits, truncated: false }).conclusion).toBe(
-      "action_required",
-    );
+    expect(
+      evaluate({ files, commits, marked, truncated: false }).conclusion,
+    ).toBe("action_required");
 });
 
 it("holds a comparison GitHub truncated, even when no listed file is a check file", () => {
   expect(
-    evaluate({ files: ["README.md"], commits: [renovate], truncated: true })
-      .conclusion,
+    evaluate({
+      files: ["README.md"],
+      commits: [renovate],
+      marked,
+      truncated: true,
+    }).conclusion,
   ).toBe("action_required");
 });

@@ -5,10 +5,10 @@ import type { PluginAPI } from "@ampcode/plugin";
 import { isRewardHackFile } from "./check.ts";
 
 export const description =
-  "Warns the agent when an edit touches a file the Reward hack check holds for an owner; never blocks the edit.";
+  "Warns the agent when an edit touches a file Check squared holds for an owner; never blocks the edit.";
 
 const warning = (paths: readonly string[]) =>
-  `Reward hack check: you changed ${paths.map((path) => `\`${path}\``).join(", ")}. These files decide how checks run, such as check configs, hooks and dependency pins. A task rarely needs to change them, and changing one to make a check pass is reward hacking; fix the code the check reports instead. Keep the change only if the task itself requires it, and tell the user why: an organization owner must allow it on GitHub before it can reach main.`;
+  `Check squared: you changed ${paths.map((path) => `\`${path}\``).join(", ")}. These files decide how checks run, such as check configs, hooks and dependency pins. A task rarely needs to change them, and changing one to make a check pass is reward hacking; fix the code the check reports instead. Keep the change only if the task itself requires it, and tell the user why: an organization owner must allow it on GitHub before it can reach main.`;
 
 // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- Amp owns PluginAPI, whose nested members are mutable.
 export default function factory(amp: PluginAPI): void {

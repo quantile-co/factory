@@ -1,6 +1,6 @@
-import { renovateToken } from "@/features/renovate/server/renovate.ts";
+import { markRenovateCommits } from "@/features/renovate/server/renovate.ts";
 
-// Namespace's egress resolver calls this with the endpoint key from Vault.
-export async function GET(request: Request): Promise<Response> {
-  return renovateToken(request, process.env);
+// Renovate's workflow on main marks the commits it made, with its OIDC token.
+export async function POST(request: Request): Promise<Response> {
+  return markRenovateCommits(request, process.env);
 }

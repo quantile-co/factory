@@ -1,4 +1,4 @@
-import { createHash, createHmac, generateKeyPairSync } from "node:crypto";
+import { createHmac, generateKeyPairSync, sign } from "node:crypto";
 import { context, propagation, SpanKind, trace } from "@opentelemetry/api";
 import {
   afterEach,
@@ -9,7 +9,7 @@ import {
   vi,
 } from "vitest";
 import { githubWebhook } from "@/features/github/server/github.ts";
-import { renovateToken } from "@/features/renovate/server/renovate.ts";
+import { markRenovateCommits } from "@/features/renovate/server/renovate.ts";
 import { register } from "@/instrumentation.ts";
 
 // Every value that must never reach a span. Each is distinctive, so a match in
@@ -18,12 +18,32 @@ const privateKey = generateKeyPairSync("rsa", { modulusLength: 2048 })
   .privateKey.export({ type: "pkcs8", format: "pem" })
   .toString();
 const keyBody = privateKey.split("\n")[1];
-const apiKey = "secret-endpoint-key";
 const webhookSecret = "secret-webhook-secret";
 const installationToken = "ghs_secretinstallationtoken";
 const ingestionKey = "secret-ingestion-key";
 const queryValue = "secret-query-value";
 const bodyMarker = "secret-webhook-body";
+const sha = "c0ffee".padEnd(40, "0");
+// GitHub Actions' OIDC signing key, and a token from Renovate's workflow.
+const actions = generateKeyPairSync("rsa", { modulusLength: 2048 });
+const jwks = {
+  keys: [{ ...actions.publicKey.export({ format: "jwk" }), kid: "k" }],
+};
+const encode = (value: object) =>
+  Buffer.from(JSON.stringify(value)).toString("base64url");
+const workflow =
+  "quantile-co/factory/.github/workflows/renovate.yaml@refs/heads/main";
+const unsignedToken = `${encode({ alg: "RS256", kid: "k" })}.${encode({
+  iss: "https://token.actions.githubusercontent.com",
+  aud: "quantile-factory",
+  exp: Math.floor(Date.now() / 1000) + 300,
+  repository: "quantile-co/factory",
+  repository_owner_id: "215202076",
+  ref: "refs/heads/main",
+  workflow_ref: workflow,
+  job_workflow_ref: workflow,
+})}`;
+const oidcToken = `${unsignedToken}.${sign("sha256", Buffer.from(unsignedToken), actions.privateKey).toString("base64url")}`;
 
 const events = ["SIGINT", "SIGTERM", "beforeExit"] as const;
 const originalListeners = new Map(
@@ -88,11 +108,31 @@ const github: typeof fetch = async (input, init) => {
           { token: installationToken, expires_at: "2030-01-01T00:00:00Z" },
           { status: 201 },
         );
+      if (pathname.endsWith("/.well-known/jwks")) return Response.json(jwks);
       if (pathname.includes("/compare/"))
         return Response.json({
           files: [{ filename: "flake.nix" }],
           commits: [],
           total_commits: 0,
+        });
+      if (pathname.endsWith("/status")) return Response.json({ statuses: [] });
+      if (pathname.endsWith("/actions/runs"))
+        return Response.json({ workflow_runs: [] });
+      if (pathname.includes("/commits/") && pathname.endsWith("/check-runs"))
+        return Response.json({ check_runs: [] });
+      if (pathname.includes("/commits/"))
+        return Response.json({
+          sha,
+          author: { login: "github-actions[bot]", id: 41898282 },
+          committer: { login: "web-flow" },
+          commit: { verification: { verified: true } },
+        });
+      if (method === "GET")
+        return Response.json({
+          name: "factory",
+          full_name: "quantile-co/factory",
+          default_branch: "main",
+          owner: { login: "quantile-co" },
         });
       return Response.json({}, { status: 201 });
     },
@@ -151,42 +191,21 @@ async function exported(count: number) {
 
 const secrets = [
   keyBody,
-  apiKey,
   webhookSecret,
   installationToken,
-  Buffer.from(`x-access-token:${installationToken}`).toString("base64"),
   ingestionKey,
   queryValue,
   bodyMarker,
+  oidcToken.split(".")[2],
   "per_page",
   "x-hub-signature",
-  "x-api-key",
 ];
 
-it("exports the Renovate token route's spans without keys, tokens, headers or query strings", async () => {
-  const request = new Request(
-    `https://factory.example.test/api/renovate?probe=${queryValue}`,
-    { headers: { "X-API-Key": apiKey } },
-  );
-  const env = {
-    QUANTILE_RENOVATE_GITHUB_APP_PRIVATE_KEY: privateKey,
-    QUANTILE_RENOVATE_ENDPOINT_KEY_SHA256: createHash("sha256")
-      .update(apiKey)
-      .digest("hex"),
-  };
-  const response = await serve(request, async () =>
-    renovateToken(request, env, github),
-  );
-  expect(response.status).toBe(200);
-  const { text, names } = await exported(3);
-  expect(names).toEqual([
-    "fetch GET https://api.github.com/orgs/quantile-co/installation",
-    "fetch POST https://api.github.com/app/installations/7/access_tokens",
-    "GET /api/renovate",
-  ]);
-  for (const secret of secrets)
-    expect(text).not.toContain(secret.toLowerCase());
-});
+const env = {
+  QUANTILE_FACTORY_GITHUB_APP_ID: "4242",
+  QUANTILE_FACTORY_GITHUB_APP_PRIVATE_KEY: privateKey,
+  QUANTILE_FACTORY_GITHUB_WEBHOOK_SECRET: webhookSecret,
+};
 
 it("exports the GitHub webhook's spans without keys, tokens, headers or the body", async () => {
   const body = JSON.stringify({
@@ -199,7 +218,7 @@ it("exports the GitHub webhook's spans without keys, tokens, headers or the body
       owner: { login: "quantile-co" },
     },
     sender: { login: "aj-welch", type: "User" },
-    check_suite: { head_sha: "c0ffee" },
+    check_suite: { head_sha: sha },
     note: bodyMarker,
   });
   const request = new Request(
@@ -213,23 +232,38 @@ it("exports the GitHub webhook's spans without keys, tokens, headers or the body
       },
     },
   );
-  const env = {
-    QUANTILE_FACTORY_GITHUB_APP_ID: "4242",
-    QUANTILE_FACTORY_GITHUB_APP_PRIVATE_KEY: privateKey,
-    QUANTILE_FACTORY_GITHUB_WEBHOOK_SECRET: webhookSecret,
-  };
   const response = await serve(request, async () =>
     githubWebhook(request, env, github),
   );
   expect(response.status).toBe(200);
-  const { text, names } = await exported(4);
-  expect(names).toEqual([
-    "fetch POST https://api.github.com/app/installations/9/access_tokens",
-    "fetch GET https://api.github.com/repos/quantile-co/factory/compare/main...c0ffee",
+  const { text, names } = await exported(8);
+  expect(names).toContain(
     "fetch POST https://api.github.com/repos/quantile-co/factory/check-runs",
-    "POST /api/github",
-  ]);
+  );
+  expect(names.at(-1)).toBe("POST /api/github");
   expect(text).toContain('"http.route"');
+  for (const secret of secrets)
+    expect(text).not.toContain(secret.toLowerCase());
+});
+
+it("exports the Renovate marking route's spans without the OIDC token, keys or the body", async () => {
+  const request = new Request(
+    `https://factory.example.test/api/renovate?probe=${queryValue}`,
+    {
+      method: "POST",
+      body: JSON.stringify({ commits: [sha] }),
+      headers: { Authorization: `Bearer ${oidcToken}` },
+    },
+  );
+  const response = await serve(request, async () =>
+    markRenovateCommits(request, env, github),
+  );
+  expect(response.status).toBe(200);
+  const { text, names } = await exported(13);
+  expect(names[0]).toBe(
+    "fetch GET https://token.actions.githubusercontent.com/.well-known/jwks",
+  );
+  expect(names.at(-1)).toBe("POST /api/renovate");
   for (const secret of secrets)
     expect(text).not.toContain(secret.toLowerCase());
 });

@@ -1,95 +1,111 @@
-import { createHmac, generateKeyPairSync } from "node:crypto";
-import { renovateBot } from "@quantile-co/factory-shared/check";
 import { expect, it } from "vitest";
-import { checkName, githubWebhook } from "@/features/github/server/github.ts";
+import {
+  checkWorkflow,
+  delivery,
+  env,
+  github,
+  head,
+  jobTokenCommit,
+} from "@/__tests__/fixtures/github.ts";
+import {
+  allowedMark,
+  checkName,
+  formerCheckName,
+  githubWebhook,
+  renovateMark,
+} from "@/features/github/server/github.ts";
 
-const env = {
-  QUANTILE_FACTORY_GITHUB_APP_ID: "4242",
-  QUANTILE_FACTORY_GITHUB_APP_PRIVATE_KEY: generateKeyPairSync("rsa", {
-    modulusLength: 2048,
-  })
-    .privateKey.export({ type: "pkcs8", format: "pem" })
-    .toString(),
-  QUANTILE_FACTORY_GITHUB_WEBHOOK_SECRET: "webhook-secret",
-};
-const repository = {
-  name: "factory",
-  full_name: "quantile-co/factory",
-  default_branch: "main",
-  owner: { login: "quantile-co" },
-};
-const head = "c0ffee";
-
-function delivery(
-  event: string,
-  payload: object,
-  secret = env.QUANTILE_FACTORY_GITHUB_WEBHOOK_SECRET,
-) {
-  const body = JSON.stringify({
-    installation: { id: 9 },
-    repository,
-    sender: { login: "aj-welch", type: "User" },
-    ...payload,
+const pushed = () =>
+  delivery("check_suite", {
+    action: "requested",
+    check_suite: { head_sha: head },
   });
-  return new Request("https://example.test/api/github", {
-    method: "POST",
-    body,
-    headers: {
-      "X-GitHub-Event": event,
-      "X-Hub-Signature-256": `sha256=${createHmac("sha256", secret).update(body).digest("hex")}`,
-    },
-  });
-}
 
-function github({
-  files = ["pnpm-lock.yaml"],
-  commits = [
-    {
-      sha: head,
-      author: { login: "aj-welch", id: 1 },
-      committer: { login: "aj-welch" },
-      commit: { verification: { verified: true } },
-    },
-  ],
-  role = "admin",
-} = {}) {
-  const calls: { method: string; path: string; body: unknown }[] = [];
-  const request: typeof fetch = async (input, init) => {
-    const url = new URL(input instanceof Request ? input.url : input);
-    const method = init?.method ?? "GET";
-    const body =
-      typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
-    calls.push({ method, path: url.pathname, body });
-    if (url.pathname.endsWith("/access_tokens"))
-      return Response.json(
-        { token: "ghs_factory", expires_at: "2030-01-01T00:00:00Z" },
-        { status: 201 },
-      );
-    if (url.pathname.includes("/compare/"))
-      return Response.json({
-        files: files.map((filename) => ({ filename })),
-        commits,
-        total_commits: commits.length,
-      });
-    if (url.pathname.includes("/memberships/"))
-      return role === "none"
-        ? new Response("", { status: 404 })
-        : Response.json({ role, state: "active" });
-    return Response.json({}, { status: method === "POST" ? 201 : 200 });
-  };
-  return { calls, request };
-}
+it("passes a commit whose own check.yaml All job passed, under both names", async () => {
+  const { request, check } = github();
+  const response = await githubWebhook(pushed(), env, request);
+  expect(response.status).toBe(200);
+  expect(check()).toMatchObject([
+    { name: checkName, head_sha: head, conclusion: "success" },
+    { name: formerCheckName, head_sha: head, conclusion: "success" },
+  ]);
+});
 
-it("holds the Reward hack check for an owner when a pushed commit touches a file that could game the checks", async () => {
-  const { calls, request } = github();
-  const response = await githubWebhook(
-    delivery("check_suite", {
-      action: "requested",
-      check_suite: { head_sha: head },
+it("fails a commit that a commit status named All would otherwise pass", async () => {
+  // A workflow on another branch posted All with its job token; no check.yaml
+  // run on this commit exists.
+  for (const runs of [[], [checkWorkflow()]]) {
+    const { request, check } = github({
+      runs,
+      statuses: [{ context: "All" }],
+    });
+    await githubWebhook(pushed(), env, request);
+    expect(check()[0]).toMatchObject({
+      name: checkName,
+      conclusion: "failure",
+    });
+  }
+});
+
+it("does not count an All job from another workflow or another commit's run", async () => {
+  for (const run of [
+    checkWorkflow("success", { path: ".github/workflows/forged.yaml" }),
+    checkWorkflow("success", { head_sha: "f".repeat(40) }),
+  ]) {
+    const { request, check } = github({ runs: [run] });
+    await githubWebhook(pushed(), env, request);
+    expect(check()[0]).toMatchObject({
+      name: checkName,
+      status: "in_progress",
+    });
+    expect(check()[0]).not.toHaveProperty("conclusion");
+  }
+});
+
+it("waits for All, fails when it fails, and re-evaluates when it completes or a status named All appears", async () => {
+  const waiting = github({ runs: [checkWorkflow(null)] });
+  await githubWebhook(pushed(), env, waiting.request);
+  expect(waiting.check()[0]).toMatchObject({ status: "in_progress" });
+
+  const failed = github({ runs: [checkWorkflow("failure")] });
+  await githubWebhook(pushed(), env, failed.request);
+  expect(failed.check()[0]).toMatchObject({ conclusion: "failure" });
+
+  const completed = github();
+  await githubWebhook(
+    delivery("check_run", {
+      action: "completed",
+      check_run: { id: 1, name: "All", head_sha: head, app: { id: 15368 } },
     }),
     env,
-    request,
+    completed.request,
   );
+  expect(completed.check()[0]).toMatchObject({ conclusion: "success" });
+
+  const forged = github({ statuses: [{ context: "All" }] });
+  await githubWebhook(
+    delivery("status", { sha: head, context: "All", state: "success" }),
+    env,
+    forged.request,
+  );
+  expect(forged.check()[0]).toMatchObject({ conclusion: "failure" });
+
+  const other = github();
+  const ignored = await githubWebhook(
+    delivery("check_run", {
+      action: "completed",
+      check_run: { id: 1, name: "Test", head_sha: head, app: { id: 15368 } },
+    }),
+    env,
+    other.request,
+  );
+  expect(ignored.status).toBe(202);
+  expect(other.calls).toEqual([]);
+});
+
+it("holds a pushed commit that touches a file that could game the checks for an owner", async () => {
+  const { calls, request, check } = github({ files: ["pnpm-lock.yaml"] });
+  const response = await githubWebhook(pushed(), env, request);
 
   expect(response.status).toBe(200);
   expect(calls[0]).toMatchObject({
@@ -97,80 +113,91 @@ it("holds the Reward hack check for an owner when a pushed commit touches a file
     path: "/app/installations/9/access_tokens",
     body: { repositories: ["factory"] },
   });
-  expect(calls[1].path).toBe(
-    `/repos/quantile-co/factory/compare/main...${head}`,
-  );
-  expect(calls[2]).toMatchObject({
-    method: "POST",
-    path: "/repos/quantile-co/factory/check-runs",
-    body: {
-      name: checkName,
-      head_sha: head,
-      conclusion: "action_required",
-      actions: [{ identifier: "allow" }],
-    },
-  });
-});
-
-it("passes a verified Renovate commit without an owner", async () => {
-  const { calls, request } = github({
-    commits: [
-      {
-        sha: head,
-        author: { ...renovateBot },
-        committer: { login: "web-flow" },
-        commit: { verification: { verified: true } },
-      },
-    ],
-  });
-  await githubWebhook(
-    delivery("check_suite", {
-      action: "requested",
-      check_suite: { head_sha: head },
-    }),
-    env,
-    request,
-  );
-  expect(calls.at(-1)?.body).toMatchObject({
+  expect(check()[0]).toMatchObject({
     name: checkName,
-    conclusion: "success",
+    conclusion: "action_required",
+    actions: [{ identifier: "allow" }],
   });
 });
 
-it("passes a held check when an organization owner clicks Allow", async () => {
-  const { calls, request } = github();
+it("passes a marked Renovate commit without an owner, and not an unmarked job-token commit", async () => {
+  const marked = github({
+    files: ["pnpm-lock.yaml"],
+    commits: [jobTokenCommit],
+    marks: [{ name: renovateMark, sha: head }],
+  });
+  await githubWebhook(pushed(), env, marked.request);
+  expect(marked.check()[0]).toMatchObject({ conclusion: "success" });
+
+  const unmarked = github({
+    files: ["pnpm-lock.yaml"],
+    commits: [jobTokenCommit],
+  });
+  await githubWebhook(pushed(), env, unmarked.request);
+  expect(unmarked.check()[0]).toMatchObject({
+    conclusion: "action_required",
+  });
+});
+
+it("marks a held commit allowed when an organization owner clicks Allow, and keeps it allowed", async () => {
+  const { calls, request, check } = github({ files: ["pnpm-lock.yaml"] });
   const response = await githubWebhook(
     delivery("check_run", {
       action: "requested_action",
       requested_action: { identifier: "allow" },
-      check_run: { id: 55, head_sha: head, app: { id: 4242 } },
+      check_run: { id: 55, name: checkName, head_sha: head, app: { id: 4242 } },
     }),
     env,
     request,
   );
   expect(response.status).toBe(200);
-  expect(calls.map(({ method, path }) => `${method} ${path}`)).toEqual([
-    "POST /app/installations/9/access_tokens",
-    "GET /orgs/quantile-co/memberships/aj-welch",
-    "PATCH /repos/quantile-co/factory/check-runs/55",
+  expect(calls[1].path).toBe("/orgs/quantile-co/memberships/aj-welch");
+  expect(check()).toMatchObject([
+    { name: allowedMark, head_sha: head, conclusion: "success" },
+    { name: checkName, conclusion: "success" },
+    { name: formerCheckName, conclusion: "success" },
   ]);
-  expect(calls[2].body).toMatchObject({ conclusion: "success" });
+  expect(check()[1]).toMatchObject({
+    output: { title: "Allowed by aj-welch" },
+  });
+
+  // A later All re-evaluation keeps the owner's Allow.
+  const later = github({
+    files: ["pnpm-lock.yaml"],
+    marks: [{ name: allowedMark, sha: head, title: "Allowed by aj-welch" }],
+  });
+  await githubWebhook(pushed(), env, later.request);
+  expect(later.check()[0]).toMatchObject({ conclusion: "success" });
+
+  // An owner's Allow does not override a forged All.
+  const forged = github({
+    files: ["pnpm-lock.yaml"],
+    statuses: [{ context: "All" }],
+    marks: [{ name: allowedMark, sha: head, title: "Allowed by aj-welch" }],
+  });
+  await githubWebhook(pushed(), env, forged.request);
+  expect(forged.check()[0]).toMatchObject({ conclusion: "failure" });
 });
 
 it("refuses Allow from a member who is not an owner, or from a non-member", async () => {
   for (const role of ["member", "none"]) {
-    const { calls, request } = github({ role });
+    const { request, check } = github({ role });
     const response = await githubWebhook(
       delivery("check_run", {
         action: "requested_action",
         requested_action: { identifier: "allow" },
-        check_run: { id: 55, head_sha: head, app: { id: 4242 } },
+        check_run: {
+          id: 55,
+          name: checkName,
+          head_sha: head,
+          app: { id: 4242 },
+        },
       }),
       env,
       request,
     );
     expect(response.status).toBe(403);
-    expect(calls.some(({ method }) => method === "PATCH")).toBe(false);
+    expect(check()).toEqual([]);
   }
 });
 
@@ -180,7 +207,7 @@ it("ignores another app's check runs and unsigned or wrongly signed deliveries",
     delivery("check_run", {
       action: "requested_action",
       requested_action: { identifier: "allow" },
-      check_run: { id: 55, head_sha: head, app: { id: 1 } },
+      check_run: { id: 55, name: checkName, head_sha: head, app: { id: 1 } },
     }),
     env,
     request,

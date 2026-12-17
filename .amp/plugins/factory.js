@@ -97,8 +97,8 @@ function isRewardHackFile(path) {
 }
 
 // amp.ts
-var description = "Warns the agent when an edit touches a file the Reward hack check holds for an owner; never blocks the edit.";
-var warning = (paths) => `Reward hack check: you changed ${paths.map((path) => `\`${path}\``).join(", ")}. These files decide how checks run, such as check configs, hooks and dependency pins. A task rarely needs to change them, and changing one to make a check pass is reward hacking; fix the code the check reports instead. Keep the change only if the task itself requires it, and tell the user why: an organization owner must allow it on GitHub before it can reach main.`;
+var description = "Warns the agent when an edit touches a file Check squared holds for an owner; never blocks the edit.";
+var warning = (paths) => `Check squared: you changed ${paths.map((path) => `\`${path}\``).join(", ")}. These files decide how checks run, such as check configs, hooks and dependency pins. A task rarely needs to change them, and changing one to make a check pass is reward hacking; fix the code the check reports instead. Keep the change only if the task itself requires it, and tell the user why: an organization owner must allow it on GitHub before it can reach main.`;
 function factory(amp) {
   const root = amp.system.workspaceRoot;
   if (!root) return;

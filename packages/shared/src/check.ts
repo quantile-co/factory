@@ -1,9 +1,9 @@
-// The reward hack check.
+// Check squared: the check on the checks.
 
 /**
  * Files a change could edit to game the checks instead of passing them, such
  * as check configs, hooks and dependency pins. The quantile-factory GitHub
- * App's Reward hack check holds a change to them until an owner allows it,
+ * App's Check squared holds a change to them until an owner allows it,
  * using the copy compiled into the factory app's production release, so a
  * commit cannot change its own rule. The Amp factory plugin (amp.ts) bundles
  * this copy to warn agents as they edit. First version: whole files, tests
@@ -116,8 +116,8 @@ export function isRewardHackFile(path: string): boolean {
   return matchesAny(path, rewardHackFiles) && !matchesAny(path, testFiles);
 }
 
-/** The quantile-renovate app's bot account. */
-export const renovateBot = { login: "quantile-renovate[bot]", id: 366835745 };
+/** The account GitHub records for commits made with a workflow's job token. */
+export const githubActionsBot = { login: "github-actions[bot]", id: 41898282 };
 
 export interface Commit {
   readonly sha: string;
@@ -127,16 +127,16 @@ export interface Commit {
 }
 
 /**
- * A commit Renovate made through platformCommit: GitHub signed it (committer
- * web-flow) for the bot's own installation token. A person with write access
- * can set the bot as author through the API, but GitHub then leaves the
- * commit unsigned, and their own signed commit names them as committer.
+ * A commit made through the API with a workflow's job token: GitHub signed
+ * it (committer web-flow) as github-actions[bot]. Any workflow in the
+ * repository can make one, so only the factory app's Renovate mark tells
+ * Renovate's commits apart.
  */
-export function isRenovateCommit(commit: Commit): boolean {
+export function isJobTokenCommit(commit: Commit): boolean {
   return (
     commit.commit.verification.verified &&
-    commit.author?.login === renovateBot.login &&
-    commit.author.id === renovateBot.id &&
+    commit.author?.login === githubActionsBot.login &&
+    commit.author.id === githubActionsBot.id &&
     commit.committer?.login === "web-flow"
   );
 }
@@ -145,6 +145,8 @@ export interface Change {
   /** Paths changed since the default branch, including renamed-from paths. */
   readonly files: readonly string[];
   readonly commits: readonly Commit[];
+  /** Commits the factory app marked as made by Renovate's main workflow. */
+  readonly marked: ReadonlySet<string>;
   /** GitHub returned only part of the comparison. */
   readonly truncated: boolean;
 }
@@ -162,7 +164,12 @@ const listed = (paths: readonly string[]) =>
     .concat(paths.length > 50 ? [`- and ${paths.length - 50} more`] : [])
     .join("\n");
 
-export function evaluate({ files, commits, truncated }: Change): Verdict {
+export function evaluate({
+  files,
+  commits,
+  marked,
+  truncated,
+}: Change): Verdict {
   if (truncated)
     return {
       conclusion: "action_required",
@@ -178,13 +185,17 @@ export function evaluate({ files, commits, truncated }: Change): Verdict {
       summary:
         "No file that could game the checks changed since the default branch.",
     };
-  const renovate = commits.length > 0 && commits.every(isRenovateCommit);
+  const renovate =
+    commits.length > 0 &&
+    commits.every(
+      (commit) => isJobTokenCommit(commit) && marked.has(commit.sha),
+    );
   const renovateConfig = gated.filter(isRenovateConfig);
   if (renovate && renovateConfig.length === 0)
     return {
       conclusion: "success",
       title: "Verified Renovate update",
-      summary: `Every new commit is a verified quantile-renovate commit, so these files need no owner:\n\n${listed(gated)}`,
+      summary: `Every new commit is a verified commit from Renovate's main workflow, so these files need no owner:\n\n${listed(gated)}`,
     };
   return {
     conclusion: "action_required",
