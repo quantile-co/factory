@@ -31,11 +31,18 @@ jobs:
       github.ref == 'refs/heads/main' && (github.event_name != 'issues' ||
       (github.event.issue.title == 'Dependency Dashboard' && github.event.issue.user.type == 'Bot' &&
       github.event.sender.type == 'User'))
-    # The renovate profile's egress policy injects a quantile-renovate
-    # installation token into every request to github.com and api.github.com,
-    # so the job never holds the token or the app's private key.
-    runs-on: namespace-profile-renovate
+    runs-on: namespace-profile-factory-4x8
     timeout-minutes: 30
+    # Renovate acts as this job's token. The token cannot change
+    # .github/workflows/, so Renovate's config leaves those updates to a person.
+    permissions:
+      actions: write # dispatch Check on Renovate's branches
+      checks: read # read All and the gate before automerging
+      contents: write
+      id-token: write # prove this run to the factory app
+      issues: write # the Dependency Dashboard
+      pull-requests: read # pull requests are off; Renovate still lists them
+      statuses: write # Renovate's own stability statuses
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -68,15 +75,51 @@ jobs:
       - name: Build the pinned CLI
         run: nix build .#renovate --out-link "$RUNNER_TEMP/renovate"
 
-      # Pushes made with the workflow token start no workflows, so Check
-      # would never run on Renovate's branches; the app's token starts them.
       - name: Run Renovate
         env:
           RENOVATE_PLATFORM: github
           RENOVATE_REPOSITORIES: ${{ github.repository }}
           RENOVATE_ONBOARDING: 'false'
-          # A ghs_ token makes Renovate act as a GitHub App; the egress policy
-          # replaces this placeholder with the real token on the wire.
-          RENOVATE_TOKEN: ghs_placeholder
+          RENOVATE_TOKEN: ${{ github.token }}
+          # API commits made with the job token carry this author, so Renovate
+          # recognises its own branches.
+          RENOVATE_USERNAME: github-actions[bot]
+          RENOVATE_GIT_AUTHOR: github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>
+          # Find the Dependency Dashboard whoever created it.
+          RENOVATE_IGNORE_PR_AUTHOR: 'true'
+          LOG_FILE: ${{ runner.temp }}/renovate.ndjson
+          LOG_FILE_LEVEL: info
         shell: direnv exec . bash -euo pipefail {0}
         run: '"$RUNNER_TEMP/renovate/bin/renovate"'
+
+      # Mark and check whatever Renovate committed, even if it later failed.
+      - name: List the commits Renovate made
+        if: ${{ !cancelled() }}
+        run: |
+          touch "$RUNNER_TEMP/renovate.ndjson"
+          jq -r 'select(.msg == "Branch created" or .msg == "Branch updated")
+            | [.branch, .commitSha] | @tsv' "$RUNNER_TEMP/renovate.ndjson" > "$RUNNER_TEMP/commits.tsv"
+          cat "$RUNNER_TEMP/commits.tsv"
+
+      # The factory app checks this run's OIDC token and marks each commit, so
+      # the gate passes it without an owner.
+      - name: Mark Renovate's commits
+        if: ${{ !cancelled() }}
+        run: |
+          [ -s "$RUNNER_TEMP/commits.tsv" ] || exit 0
+          jq -Rn '{commits: [inputs | split("\t")[1]]}' "$RUNNER_TEMP/commits.tsv" > "$RUNNER_TEMP/commits.json"
+          oidc="$(printf 'Authorization: bearer %s\n' "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" |
+            curl -fsS -H @- "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=quantile-factory" | jq -r .value)"
+          printf 'Authorization: Bearer %s\n' "$oidc" |
+            curl -fsS --retry 3 --retry-all-errors -H @- -H 'Content-Type: application/json' \
+              --data-binary "@$RUNNER_TEMP/commits.json" https://factory-seven-gray.vercel.app/api/renovate
+
+      # Commits made with the job token start no workflows, so dispatch Check.
+      - name: Run Check on Renovate's branches
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cut -f1 "$RUNNER_TEMP/commits.tsv" | sort -u | while read -r branch; do
+            gh workflow run check.yaml --repo "$GITHUB_REPOSITORY" --ref "$branch"
+          done

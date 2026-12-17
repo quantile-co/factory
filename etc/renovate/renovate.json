@@ -2,12 +2,24 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["config:recommended", ":semanticCommits"],
   "dependencyDashboardApproval": true,
-  "dependencyDashboard": { "osvVulnerabilitySummary": "unresolved" },
+  "dependencyDashboard": {
+    "osvVulnerabilitySummary": "unresolved",
+    "footer": "Updates in the **workflow files (a person applies these)** group change `.github/workflows/`, which Renovate's job token cannot push. Apply them by hand; ticking one here fails under Errored."
+  },
   "automerge": true,
   "automergeType": "branch",
   "platformCommit": "enabled",
+  "prCreation": "approval",
   "minimumReleaseAge": "7 days",
   "nix": { "enabled": true },
   "osvVulnerabilityAlerts": true,
-  "vulnerabilityAlerts": { "dependencyDashboardApproval": false }
+  "vulnerabilityAlerts": { "dependencyDashboardApproval": false, "prCreation": "approval" },
+  "packageRules": [
+    {
+      "description": "The job token cannot push workflow files, so a person applies these updates.",
+      "matchFileNames": [".github/workflows/**"],
+      "groupName": "workflow files (a person applies these)",
+      "automerge": false
+    }
+  ]
 }
