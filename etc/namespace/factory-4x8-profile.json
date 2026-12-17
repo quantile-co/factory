@@ -16,6 +16,6 @@
   ],
   "network_policy": {
     "egress": "EGRESS_POLICY_TAG",
-    "egress_policy_tag": "factory-ci"
+    "egress_policy_tag": "factory"
   }
 }
