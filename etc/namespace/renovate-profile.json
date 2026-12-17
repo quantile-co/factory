@@ -10,7 +10,6 @@
   "builder_mode": "NO_CACHING",
   "cache_volume_settings": [
     {
-      "allow_commit_from_branch": ["main"],
       "volume_size_gb": 20
     }
   ],

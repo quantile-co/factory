@@ -8,6 +8,12 @@
     "machine_arch": "amd64"
   },
   "access_level": "ACCESS_LEVEL_PERMISSIVE",
+  "builder_mode": "NO_CACHING",
+  "cache_volume_settings": [
+    {
+      "volume_size_gb": 20
+    }
+  ],
   "network_policy": {
     "egress": "EGRESS_POLICY_TAG",
     "egress_policy_tag": "factory-ci"
