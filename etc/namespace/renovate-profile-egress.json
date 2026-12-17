@@ -19,12 +19,12 @@
         "header_name": "Authorization",
         "resolution_policy": "RESOLUTION_POLICY_WHEN_STALE",
         "from_endpoint": {
-          "url": "https://FACTORY_APP_HOST/api/renovate",
+          "url": "https://factory-seven-gray.vercel.app/api/renovate",
           "headers": [
             {
               "name": "X-API-Key",
               "value_from": {
-                "from_secret_id": "sec_ENDPOINT_KEY"
+                "from_secret_id": "sec_6jm25emqcc"
               }
             }
           ]

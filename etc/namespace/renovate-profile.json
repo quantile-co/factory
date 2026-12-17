@@ -1,5 +1,5 @@
 {
-  "tag": "renovate-4x8",
+  "tag": "renovate",
   "description": "Renovate runners; egress injects the quantile-renovate token",
   "os": "ubuntu-24.04",
   "instance_shape": {
