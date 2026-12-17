@@ -195,7 +195,9 @@ it("wraps the task with a runner-issued Turbo token, publishes restored paths wi
     f.oidc.close();
     rmSync(f.root, { recursive: true, force: true });
   }
-});
+  // Each of the three runs starts and stops a real proxy (stop waits up to 3s, the probe up to
+  // 2s), which outlasts Vitest's 5s default while Turbo runs every package's tests at once.
+}, 30_000);
 
 it("gives Cachix publishers the Turbo cache without starting, signing or publishing the Namespace Nix cache", async () => {
   const f = await fixture();
