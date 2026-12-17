@@ -328,16 +328,19 @@ it.each([
   ],
 ] as const)(
   "Stage %s",
-  async (_case, fault: {
-    tagSha?: string;
-    draft?: boolean;
-    extra?: boolean;
-    bytes?: string;
-    digest?: string;
-    line?: string;
-    packedVersion?: string;
-    packedName?: string;
-  }) => {
+  async (
+    _case,
+    fault: {
+      tagSha?: string;
+      draft?: boolean;
+      extra?: boolean;
+      bytes?: string;
+      digest?: string;
+      line?: string;
+      packedVersion?: string;
+      packedName?: string;
+    },
+  ) => {
     const temporary = mkdtempSync(join(tmpdir(), "factory-stage-"));
     const sha = "a".repeat(40);
     const tag = "factory-github-v9.8.7";
