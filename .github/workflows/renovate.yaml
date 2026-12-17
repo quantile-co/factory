@@ -7,11 +7,6 @@ on:
   # A ticked Dependency Dashboard checkbox runs Renovate now.
   issues:
     types: [edited]
-  # A finished Check on a Renovate branch lets Renovate automerge it now.
-  workflow_run:
-    workflows: [Check]
-    types: [completed]
-    branches: ['renovate/**']
 
 permissions:
   contents: read
@@ -32,12 +27,13 @@ jobs:
       (github.event.issue.title == 'Dependency Dashboard' && github.event.issue.user.type == 'Bot' &&
       github.event.sender.type == 'User'))
     runs-on: namespace-profile-factory-4x8
-    timeout-minutes: 30
+    # Up to two Renovate passes and the Check between them.
+    timeout-minutes: 60
     # Renovate acts as this job's token. The token cannot change
     # .github/workflows/, so Renovate's config leaves those updates to a person.
     permissions:
-      actions: write # dispatch Check on Renovate's branches
-      checks: read # read All and the gate before automerging
+      actions: write # dispatch and watch Check on Renovate's branches
+      checks: read # read the factory app's All and gate before automerging
       contents: write
       id-token: write # prove this run to the factory app
       issues: write # the Dependency Dashboard
@@ -75,7 +71,13 @@ jobs:
       - name: Build the pinned CLI
         run: nix build .#renovate --out-link "$RUNNER_TEMP/renovate"
 
-      - name: Run Renovate
+      # Each pass runs Renovate, has the factory app mark its commits (the app
+      # checks this run's OIDC token, so the gate passes them without an owner)
+      # and dispatches Check on them, since job-token commits start no
+      # workflows. A pass that committed waits for those Checks and the app's
+      # All, then a second pass fast-forwards main to the branches that passed.
+      # Branches the second pass rebases merge on a later run.
+      - name: Run Renovate and merge what passes Check
         env:
           RENOVATE_PLATFORM: github
           RENOVATE_REPOSITORIES: ${{ github.repository }}
@@ -87,39 +89,69 @@ jobs:
           RENOVATE_GIT_AUTHOR: github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>
           # Find the Dependency Dashboard whoever created it.
           RENOVATE_IGNORE_PR_AUTHOR: 'true'
-          LOG_FILE: ${{ runner.temp }}/renovate.ndjson
           LOG_FILE_LEVEL: info
-        shell: direnv exec . bash -euo pipefail {0}
-        run: '"$RUNNER_TEMP/renovate/bin/renovate"'
-
-      # Mark and check whatever Renovate committed, even if it later failed.
-      - name: List the commits Renovate made
-        if: ${{ !cancelled() }}
-        run: |
-          touch "$RUNNER_TEMP/renovate.ndjson"
-          jq -r 'select(.msg == "Branch created" or .msg == "Branch updated")
-            | [.branch, .commitSha] | @tsv' "$RUNNER_TEMP/renovate.ndjson" > "$RUNNER_TEMP/commits.tsv"
-          cat "$RUNNER_TEMP/commits.tsv"
-
-      # The factory app checks this run's OIDC token and marks each commit, so
-      # the gate passes it without an owner.
-      - name: Mark Renovate's commits
-        if: ${{ !cancelled() }}
-        run: |
-          [ -s "$RUNNER_TEMP/commits.tsv" ] || exit 0
-          jq -Rn '{commits: [inputs | split("\t")[1]]}' "$RUNNER_TEMP/commits.tsv" > "$RUNNER_TEMP/commits.json"
-          oidc="$(printf 'Authorization: bearer %s\n' "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" |
-            curl -fsS -H @- "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=quantile-factory" | jq -r .value)"
-          printf 'Authorization: Bearer %s\n' "$oidc" |
-            curl -fsS --retry 3 --retry-all-errors -H @- -H 'Content-Type: application/json' \
-              --data-binary "@$RUNNER_TEMP/commits.json" https://factory-seven-gray.vercel.app/api/renovate
-
-      # Commits made with the job token start no workflows, so dispatch Check.
-      - name: Run Check on Renovate's branches
-        if: ${{ !cancelled() }}
-        env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: direnv exec . bash -euo pipefail {0}
         run: |
-          cut -f1 "$RUNNER_TEMP/commits.tsv" | sort -u | while read -r branch; do
-            gh workflow run check.yaml --repo "$GITHUB_REPOSITORY" --ref "$branch"
-          done
+          commits="$RUNNER_TEMP/commits.tsv"
+          pass() {
+            local log="$RUNNER_TEMP/renovate-$1.ndjson" status=0
+            LOG_FILE="$log" "$RUNNER_TEMP/renovate/bin/renovate" || status=$?
+            # Mark and check whatever Renovate committed, even if it then failed.
+            touch "$log"
+            jq -r 'select(.msg == "Branch created" or .msg == "Branch updated")
+              | [.branch, .commitSha] | @tsv' "$log" > "$commits"
+            cat "$commits"
+            if [ -s "$commits" ]; then
+              jq -Rn '{commits: [inputs | split("\t")[1]]}' "$commits" > "$RUNNER_TEMP/commits.json"
+              oidc="$(printf 'Authorization: bearer %s\n' "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" |
+                curl -fsS -H @- "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=quantile-factory" | jq -r .value)"
+              printf 'Authorization: Bearer %s\n' "$oidc" |
+                curl -fsS --retry 3 --retry-all-errors -H @- -H 'Content-Type: application/json' \
+                  --data-binary "@$RUNNER_TEMP/commits.json" https://factory-seven-gray.vercel.app/api/renovate
+              cut -f1 "$commits" | sort -u | while read -r branch; do
+                gh workflow run check.yaml --ref "$branch" < /dev/null
+              done
+            fi
+            return "$status"
+          }
+
+          # Wait for the dispatched Check, then for the factory app's All
+          # (app 6260962), which main requires.
+          passed() {
+            local branch="$1" sha="$2" run="" all=""
+            for _ in $(seq 30); do
+              run="$(gh run list --workflow check.yaml --commit "$sha" --event workflow_dispatch \
+                --json databaseId --jq '.[0].databaseId // empty')"
+              [ -n "$run" ] && break
+              sleep 10
+            done
+            if [ -z "$run" ]; then
+              echo "::error::No Check run started on $branch ($sha)"
+              return 1
+            fi
+            if ! gh run watch "$run" --interval 15 --exit-status > /dev/null; then
+              echo "::error::Check failed on $branch: $GITHUB_SERVER_URL/$GH_REPO/actions/runs/$run"
+              return 1
+            fi
+            for _ in $(seq 30); do
+              all="$(gh api "repos/$GH_REPO/commits/$sha/check-runs?check_name=All&app_id=6260962" \
+                --jq '[.check_runs[] | select(.status == "completed")][0].conclusion // empty')"
+              [ -n "$all" ] && break
+              sleep 10
+            done
+            if [ "$all" != success ]; then
+              echo "::error::The factory app's All on $branch is '${all:-missing}', not success"
+              return 1
+            fi
+          }
+
+          pass 1
+          [ -s "$commits" ] || exit 0
+          failed=0
+          while IFS=$'\t' read -r branch sha; do
+            passed "$branch" "$sha" < /dev/null || failed=1
+          done < "$commits"
+          pass 2
+          exit "$failed"
