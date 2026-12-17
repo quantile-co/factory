@@ -75,6 +75,7 @@ it("marks Renovate's job-token commits and passes them through Check squared", a
   expect(check()).toMatchObject([
     { name: renovateMark, head_sha: head, conclusion: "success" },
     { name: checkName, head_sha: head, conclusion: "success" },
+    { name: "All", head_sha: head, conclusion: "success" },
   ]);
 });
 

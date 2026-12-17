@@ -83,10 +83,12 @@ export const renovateMark = "Renovate commit";
 const allow = "allow";
 
 /**
- * Main's ruleset also requires All from GitHub Actions, but a workflow on any
- * branch can report All on any commit. So Check squared passes only when the
- * All job of a check.yaml run on that exact commit passed; check.yaml is
- * itself a file only an owner can allow.
+ * A workflow on any branch can report All on any commit. So Check squared
+ * passes only when the All job of a check.yaml run on that exact commit
+ * passed; check.yaml is itself a file only an owner can allow. The app also
+ * posts that result as its own All, which main's ruleset requires: GitHub
+ * ignores Actions' All from workflow_dispatch runs, and Renovate dispatches
+ * Check because its job-token pushes start no workflow.
  */
 const actionsAppId = 15368;
 const ciCheck = "All";
@@ -251,13 +253,13 @@ export async function postCheck(
   ]);
   const allowedBy = headMarks.get(allowedMark);
   const held = verdict.conclusion !== "success" && allowedBy === undefined;
-  const summary = `${verdict.summary}\n\n${
+  const ciSummary =
     state === "passed"
       ? "The All job of this commit's Check workflow passed."
       : state === "pending"
         ? "Waiting for the All job of this commit's Check workflow."
-        : "The All job of this commit's Check workflow did not pass, or a commit status named All is set on this commit. Only the Check workflow may report All."
-  }`;
+        : "The All job of this commit's Check workflow did not pass, or a commit status named All is set on this commit. Only the Check workflow may report All.";
+  const summary = `${verdict.summary}\n\n${ciSummary}`;
   const result =
     state === "failed"
       ? {
@@ -292,10 +294,24 @@ export async function postCheck(
                 summary,
               },
             };
-  await github(`/repos/${repository.full_name}/check-runs`, {
-    method: "POST",
-    body: JSON.stringify({ name: checkName, head_sha: headSha, ...result }),
-  });
+  // The app's own All, which main requires, mirrors the real All job.
+  const all =
+    state === "pending"
+      ? { status: "in_progress", output: { title: "Waiting for Check" } }
+      : {
+          conclusion: state === "passed" ? "success" : "failure",
+          output: {
+            title: state === "passed" ? "Check passed" : "Check did not pass",
+          },
+        };
+  for (const [name, run] of [
+    [checkName, result],
+    [ciCheck, { ...all, output: { ...all.output, summary: ciSummary } }],
+  ] as const)
+    await github(`/repos/${repository.full_name}/check-runs`, {
+      method: "POST",
+      body: JSON.stringify({ name, head_sha: headSha, ...run }),
+    });
   return result.conclusion ?? result.status ?? "";
 }
 

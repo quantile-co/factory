@@ -236,7 +236,7 @@ it("exports the GitHub webhook's spans without keys, tokens, headers or the body
     githubWebhook(request, env, github),
   );
   expect(response.status).toBe(200);
-  const { text, names } = await exported(7);
+  const { text, names } = await exported(8);
   expect(names).toContain(
     "fetch POST https://api.github.com/repos/quantile-co/factory/check-runs",
   );
@@ -259,7 +259,7 @@ it("exports the Renovate marking route's spans without the OIDC token, keys or t
     markRenovateCommits(request, env, github),
   );
   expect(response.status).toBe(200);
-  const { text, names } = await exported(12);
+  const { text, names } = await exported(13);
   expect(names[0]).toBe(
     "fetch GET https://token.actions.githubusercontent.com/.well-known/jwks",
   );

@@ -20,12 +20,13 @@ const pushed = () =>
     check_suite: { head_sha: head },
   });
 
-it("passes a commit whose own check.yaml All job passed", async () => {
+it("passes a commit whose own check.yaml All job passed, and posts the app's own All", async () => {
   const { request, check } = github();
   const response = await githubWebhook(pushed(), env, request);
   expect(response.status).toBe(200);
   expect(check()).toMatchObject([
     { name: checkName, head_sha: head, conclusion: "success" },
+    { name: "All", head_sha: head, conclusion: "success" },
   ]);
 });
 
@@ -38,10 +39,10 @@ it("fails a commit that a commit status named All would otherwise pass", async (
       statuses: [{ context: "All" }],
     });
     await githubWebhook(pushed(), env, request);
-    expect(check()[0]).toMatchObject({
-      name: checkName,
-      conclusion: "failure",
-    });
+    expect(check()).toMatchObject([
+      { name: checkName, conclusion: "failure" },
+      { name: "All", conclusion: "failure" },
+    ]);
   }
 });
 
@@ -52,11 +53,11 @@ it("does not count an All job from another workflow or another commit's run", as
   ]) {
     const { request, check } = github({ runs: [run] });
     await githubWebhook(pushed(), env, request);
-    expect(check()[0]).toMatchObject({
-      name: checkName,
-      status: "in_progress",
-    });
-    expect(check()[0]).not.toHaveProperty("conclusion");
+    expect(check()).toMatchObject([
+      { name: checkName, status: "in_progress" },
+      { name: "All", status: "in_progress" },
+    ]);
+    for (const run of check()) expect(run).not.toHaveProperty("conclusion");
   }
 });
 
@@ -67,7 +68,10 @@ it("waits for All, fails when it fails, and re-evaluates when it completes or a 
 
   const failed = github({ runs: [checkWorkflow("failure")] });
   await githubWebhook(pushed(), env, failed.request);
-  expect(failed.check()[0]).toMatchObject({ conclusion: "failure" });
+  expect(failed.check()).toMatchObject([
+    { name: checkName, conclusion: "failure" },
+    { name: "All", conclusion: "failure" },
+  ]);
 
   const completed = github();
   await githubWebhook(
@@ -78,7 +82,23 @@ it("waits for All, fails when it fails, and re-evaluates when it completes or a 
     env,
     completed.request,
   );
-  expect(completed.check()[0]).toMatchObject({ conclusion: "success" });
+  expect(completed.check()).toMatchObject([
+    { name: checkName, conclusion: "success" },
+    { name: "All", conclusion: "success" },
+  ]);
+
+  // The app's own All finishing does not evaluate again.
+  const own = github();
+  const ownAll = await githubWebhook(
+    delivery("check_run", {
+      action: "completed",
+      check_run: { id: 2, name: "All", head_sha: head, app: { id: 4242 } },
+    }),
+    env,
+    own.request,
+  );
+  expect(ownAll.status).toBe(202);
+  expect(own.calls).toEqual([]);
 
   const forged = github({ statuses: [{ context: "All" }] });
   await githubWebhook(
@@ -132,9 +152,10 @@ it("passes a marked Renovate commit without an owner, and not an unmarked job-to
     commits: [jobTokenCommit],
   });
   await githubWebhook(pushed(), env, unmarked.request);
-  expect(unmarked.check()[0]).toMatchObject({
-    conclusion: "action_required",
-  });
+  expect(unmarked.check()).toMatchObject([
+    { name: checkName, conclusion: "action_required" },
+    { name: "All", conclusion: "success" },
+  ]);
 });
 
 it("marks a held commit allowed when an organization owner clicks Allow, and keeps it allowed", async () => {
@@ -153,6 +174,7 @@ it("marks a held commit allowed when an organization owner clicks Allow, and kee
   expect(check()).toMatchObject([
     { name: allowedMark, head_sha: head, conclusion: "success" },
     { name: checkName, conclusion: "success" },
+    { name: "All", conclusion: "success" },
   ]);
   expect(check()[1]).toMatchObject({
     output: { title: "Allowed by aj-welch" },
