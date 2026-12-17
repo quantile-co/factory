@@ -7,11 +7,7 @@ import {
   jobTokenCommit,
   person,
 } from "@/__tests__/fixtures/github.ts";
-import {
-  checkName,
-  formerCheckName,
-  renovateMark,
-} from "@/features/github/server/github.ts";
+import { checkName, renovateMark } from "@/features/github/server/github.ts";
 import {
   audience,
   markRenovateCommits,
@@ -79,7 +75,6 @@ it("marks Renovate's job-token commits and passes them through Check squared", a
   expect(check()).toMatchObject([
     { name: renovateMark, head_sha: head, conclusion: "success" },
     { name: checkName, head_sha: head, conclusion: "success" },
-    { name: formerCheckName, head_sha: head, conclusion: "success" },
   ]);
 });
 

@@ -10,7 +10,6 @@ import {
 import {
   allowedMark,
   checkName,
-  formerCheckName,
   githubWebhook,
   renovateMark,
 } from "@/features/github/server/github.ts";
@@ -21,13 +20,12 @@ const pushed = () =>
     check_suite: { head_sha: head },
   });
 
-it("passes a commit whose own check.yaml All job passed, under both names", async () => {
+it("passes a commit whose own check.yaml All job passed", async () => {
   const { request, check } = github();
   const response = await githubWebhook(pushed(), env, request);
   expect(response.status).toBe(200);
   expect(check()).toMatchObject([
     { name: checkName, head_sha: head, conclusion: "success" },
-    { name: formerCheckName, head_sha: head, conclusion: "success" },
   ]);
 });
 
@@ -155,7 +153,6 @@ it("marks a held commit allowed when an organization owner clicks Allow, and kee
   expect(check()).toMatchObject([
     { name: allowedMark, head_sha: head, conclusion: "success" },
     { name: checkName, conclusion: "success" },
-    { name: formerCheckName, conclusion: "success" },
   ]);
   expect(check()[1]).toMatchObject({
     output: { title: "Allowed by aj-welch" },

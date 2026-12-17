@@ -77,8 +77,6 @@ export async function installationToken(
 
 /** The check that main's ruleset requires from the quantile-factory app. */
 export const checkName = "Check squared";
-/** Its former name, also posted until main's ruleset requires checkName. */
-export const formerCheckName = "Reward hack check";
 /** Marks the app posts on a commit; only this app can post its check runs. */
 export const allowedMark = "Owner allowed";
 export const renovateMark = "Renovate commit";
@@ -294,11 +292,10 @@ export async function postCheck(
                 summary,
               },
             };
-  for (const name of [checkName, formerCheckName])
-    await github(`/repos/${repository.full_name}/check-runs`, {
-      method: "POST",
-      body: JSON.stringify({ name, head_sha: headSha, ...result }),
-    });
+  await github(`/repos/${repository.full_name}/check-runs`, {
+    method: "POST",
+    body: JSON.stringify({ name: checkName, head_sha: headSha, ...result }),
+  });
   return result.conclusion ?? result.status ?? "";
 }
 
