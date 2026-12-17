@@ -333,6 +333,7 @@
               ".envrc" = copy factory.direnv.configFile;
               ".agents/setup" = copy factory.amp.setupFile;
               ".agents/resume" = copy factory.amp.resumeFile;
+              ".amp/plugins/factory.js" = copy factory.amp.pluginFile;
               ".husky/pre-push" = copy factory.husky.prePushFile;
               ".editorconfig" = copy factory.editorconfig.configFile;
               ".editorconfig-checker.json" = copy factory.editorconfig.checker.configFile;

@@ -278,9 +278,16 @@ importers:
 
   packages/nix: {}
 
-  packages/shared: {}
+  packages/shared:
+    devDependencies:
+      '@ampcode/plugin':
+        specifier: 0.0.0-20261217001202-gded3075
+        version: 0.0.0-20261217001202-gded3075
 
 packages:
+
+  '@ampcode/plugin@0.0.0-20261217001202-gded3075':
+    resolution: {integrity: sha512-iCJcrLWqDztrYGfRlK3uTlhUNi+ZIRT6prqbzMVccfHQPBlWDMmQxIPPEbZGtpu8s5wJvGXk3iILtYmra+xzDg==}
 
   '@emnapi/core@2.0.0-beta.2':
     resolution: {integrity: sha512-MzCVoWtcg4Pm2B3je5mMvYMvj3MmBKw+fU7vbsJc9/iT8ip6/eYIHo/Dsm/mr+wsHB6SEyJDuxB09Yy6r/8+4A==}
@@ -1860,6 +1867,8 @@ packages:
         optional: true
 
 snapshots:
+
+  '@ampcode/plugin@0.0.0-20261217001202-gded3075': {}
 
   '@emnapi/core@2.0.0-beta.2':
     dependencies:

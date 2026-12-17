@@ -14,5 +14,8 @@
   "scripts": {
     "check": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run --maxWorkers=4"
+  },
+  "devDependencies": {
+    "@ampcode/plugin": "0.0.0-20261217001202-gded3075"
   }
 }

@@ -40,6 +40,7 @@ it("flags dependency, check and workflow files but not tests or ordinary source"
     "nix/.hidden/default.nix",
     "apps/web/.oxlintrc.json",
     ".oxlint/plugin.ts",
+    ".amp/plugins/factory.js",
   ])
     expect(isRewardHackFile(path), path).toBe(true);
   for (const path of [

@@ -5,9 +5,9 @@
  * as check configs, hooks and dependency pins. The quantile-factory GitHub
  * App's Reward hack check holds a change to them until an owner allows it,
  * using the copy compiled into the factory app's production release, so a
- * commit cannot change its own rule. The Amp factory plugin reads this copy
- * to warn agents early (#192). First version: whole files, tests excluded
- * (#186).
+ * commit cannot change its own rule. The Amp factory plugin (amp.ts) bundles
+ * this copy to warn agents as they edit. First version: whole files, tests
+ * excluded (#186).
  */
 export const rewardHackFiles = [
   // Package manager and dependency pins.
@@ -55,6 +55,7 @@ export const rewardHackFiles = [
   ".github/**",
   ".agents/**",
   ".amp/settings.json",
+  ".amp/plugins/**",
   ".envrc",
   "apps/repo/**",
   "apps/github/**",

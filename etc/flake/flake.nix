@@ -55,6 +55,7 @@
               ".envrc" = copy tools.direnv.configFile;
               ".agents/setup" = copy tools.amp.setupFile;
               ".agents/resume" = copy tools.amp.resumeFile;
+              ".amp/plugins/factory.js" = copy tools.amp.pluginFile;
               ".gitignore" = seed tools.git.ignoreFile;
               ".husky/pre-push" = copy tools.husky.prePushFile;
               ".oxlintrc.json" = copy tools.oxlint.configFile;

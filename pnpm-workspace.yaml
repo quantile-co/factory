@@ -1,5 +1,7 @@
 allowBuilds:
   esbuild: false
+minimumReleaseAgeExclude:
+  - '@ampcode/plugin@0.0.0-20261217001202-gded3075'
 packages:
   - apps/*
   - packages/*
