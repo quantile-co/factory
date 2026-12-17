@@ -7,6 +7,13 @@
     "memory_megabytes": 8192,
     "machine_arch": "amd64"
   },
+  "builder_mode": "NO_CACHING",
+  "cache_volume_settings": [
+    {
+      "allow_commit_from_branch": ["main"],
+      "volume_size_gb": 20
+    }
+  ],
   "network_policy": {
     "egress": "EGRESS_POLICY_TAG",
     "egress_policy_tag": "renovate"

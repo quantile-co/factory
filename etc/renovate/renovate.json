@@ -2,10 +2,12 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["config:recommended", ":semanticCommits"],
   "dependencyDashboardApproval": true,
+  "dependencyDashboard": { "osvVulnerabilitySummary": "unresolved" },
   "automerge": true,
   "automergeType": "branch",
   "platformCommit": "enabled",
   "minimumReleaseAge": "7 days",
   "nix": { "enabled": true },
+  "osvVulnerabilityAlerts": true,
   "vulnerabilityAlerts": { "dependencyDashboardApproval": false }
 }
