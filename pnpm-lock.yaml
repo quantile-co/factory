@@ -188,8 +188,8 @@ importers:
         specifier: 0.30.2
         version: 0.30.2(rolldown@1.2.19)(typescript@7.0.2)
       skills:
-        specifier: 1.7.4
-        version: 1.7.4
+        specifier: 1.10.1
+        version: 1.10.1
       tsx:
         specifier: 4.23.15
         version: 4.23.15
@@ -1582,6 +1582,9 @@ packages:
       sass:
         optional: true
 
+  nostics@1.4.0:
+    resolution: {integrity: sha512-WjXHOuNuzY3MPKOoCT2zL1Sa3cS2mOUe4o8F94JvBOH2cGfyNItbQmCb2pNHIxoodd5O+vtmmHq7PoSZVGgCHA==}
+
   obug@3.0.0:
     resolution: {integrity: sha512-5vvB5+W7ePv+p3uqxi+RcW1XAzLW0/hxt3/4X4Lc4qHudzOhmBiBwOY6DRob4WnanAEGvNcLjF+KNOufrUoEQw==}
     engines: {node: '>=12.20.0'}
@@ -1694,8 +1697,8 @@ packages:
       '@types/node':
         optional: true
 
-  skills@1.7.4:
-    resolution: {integrity: sha512-lHZJksE8UImNAr+LL6unqq7jERjdFw5EJasm17srycwL7rXHGdCmgu1L1ttLxUO9i3rdH+QQig+px0icHqLmRw==}
+  skills@1.10.1:
+    resolution: {integrity: sha512-1MeCSbmkj2h67upAOckv0Wvo22hjnghhJGp7NeBWkmWe0+1Pmmat5apbNd+RfmzpJZHMyD00Ztk+YojglGS6bQ==}
     engines: {node: '>=22.20.0'}
     hasBin: true
 
@@ -2690,6 +2693,8 @@ snapshots:
       - '@types/node'
       - babel-plugin-macros
 
+  nostics@1.4.0: {}
+
   obug@3.0.0: {}
 
   oxfmt@0.75.0:
@@ -2854,8 +2859,9 @@ snapshots:
       '@types/node': 26.6.11
     optional: true
 
-  skills@1.7.4:
+  skills@1.10.1:
     dependencies:
+      nostics: 1.4.0
       tar: 7.5.22
       yaml: 2.9.1
 
