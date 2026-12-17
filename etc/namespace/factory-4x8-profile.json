@@ -1,0 +1,15 @@
+{
+  "tag": "factory-4x8",
+  "description": "Shared quantile-co CI runners",
+  "os": "ubuntu-24.04",
+  "instance_shape": {
+    "virtual_cpu": 4,
+    "memory_megabytes": 8192,
+    "machine_arch": "amd64"
+  },
+  "access_level": "ACCESS_LEVEL_PERMISSIVE",
+  "network_policy": {
+    "egress": "EGRESS_POLICY_TAG",
+    "egress_policy_tag": "factory-ci"
+  }
+}

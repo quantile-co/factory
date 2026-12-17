@@ -1,0 +1,14 @@
+{
+  "tag": "renovate-4x8",
+  "description": "Renovate runners; egress injects the quantile-renovate token",
+  "os": "ubuntu-24.04",
+  "instance_shape": {
+    "virtual_cpu": 4,
+    "memory_megabytes": 8192,
+    "machine_arch": "amd64"
+  },
+  "network_policy": {
+    "egress": "EGRESS_POLICY_TAG",
+    "egress_policy_tag": "renovate"
+  }
+}

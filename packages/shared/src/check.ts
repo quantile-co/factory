@@ -1,10 +1,15 @@
+// The reward hack check.
+
 /**
- * Files whose change needs an owner's approval before it lands on main. The
- * deployed guard enforces the copy compiled into the production release, so a
- * commit cannot change its own guard; local hooks read this file as early
- * feedback. First version: whole files, tests excluded (#186).
+ * Files a change could edit to game the checks instead of passing them, such
+ * as check configs, hooks and dependency pins. The quantile-factory GitHub
+ * App's Reward hack check holds a change to them until an owner allows it,
+ * using the copy compiled into the factory app's production release, so a
+ * commit cannot change its own rule. The Amp factory plugin reads this copy
+ * to warn agents early (#192). First version: whole files, tests excluded
+ * (#186).
  */
-export const guardedFiles = [
+export const rewardHackFiles = [
   // Package manager and dependency pins.
   "**/package.json",
   "**/pnpm-lock.yaml",
@@ -58,11 +63,12 @@ export const guardedFiles = [
   // Policies, baselines and thresholds.
   "**/*.rego",
   "policy/**",
-  // This app, including the guard itself.
-  "apps/trust-boundary/**",
+  // The factory app and this rule.
+  "apps/web/**",
+  "packages/shared/**",
 ];
 
-/** Renovate's own configuration needs approval even in a Renovate push. */
+/** Renovate's own configuration needs an owner even in a Renovate push. */
 export const renovateConfigFiles = [
   "**/renovate.json",
   "**/renovate.json5",
@@ -104,9 +110,9 @@ export function isRenovateConfig(path: string): boolean {
   return matchesAny(path, renovateConfigFiles);
 }
 
-export function isGuarded(path: string): boolean {
+export function isRewardHackFile(path: string): boolean {
   if (isRenovateConfig(path)) return true;
-  return matchesAny(path, guardedFiles) && !matchesAny(path, testFiles);
+  return matchesAny(path, rewardHackFiles) && !matchesAny(path, testFiles);
 }
 
 /** The quantile-renovate app's bot account. */
@@ -159,28 +165,29 @@ export function evaluate({ files, commits, truncated }: Change): Verdict {
   if (truncated)
     return {
       conclusion: "action_required",
-      title: "Owner approval required",
+      title: "An owner must allow this change",
       summary:
-        "GitHub returned only part of this comparison, so the guard cannot list every changed file.",
+        "GitHub returned only part of this comparison, so it cannot list every changed file.",
     };
-  const guarded = files.filter(isGuarded);
-  if (guarded.length === 0)
+  const gated = files.filter(isRewardHackFile);
+  if (gated.length === 0)
     return {
       conclusion: "success",
-      title: "No guarded files changed",
-      summary: "No guarded file changed since the default branch.",
+      title: "No check files changed",
+      summary:
+        "No file that could game the checks changed since the default branch.",
     };
   const renovate = commits.length > 0 && commits.every(isRenovateCommit);
-  const renovateConfig = guarded.filter(isRenovateConfig);
+  const renovateConfig = gated.filter(isRenovateConfig);
   if (renovate && renovateConfig.length === 0)
     return {
       conclusion: "success",
       title: "Verified Renovate update",
-      summary: `Every new commit is a verified quantile-renovate commit, so these guarded files need no approval:\n\n${listed(guarded)}`,
+      summary: `Every new commit is a verified quantile-renovate commit, so these files need no owner:\n\n${listed(gated)}`,
     };
   return {
     conclusion: "action_required",
-    title: "Owner approval required",
-    summary: `${renovate ? "Renovate changed its own configuration" : "This change touches guarded files"}. An organization owner must approve:\n\n${listed(renovate ? renovateConfig : guarded)}`,
+    title: "An owner must allow this change",
+    summary: `${renovate ? "Renovate changed its own configuration" : "This change touches files that could game the checks"}. An organization owner must allow it:\n\n${listed(renovate ? renovateConfig : gated)}`,
   };
 }

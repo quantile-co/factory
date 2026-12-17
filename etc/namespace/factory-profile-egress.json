@@ -1,0 +1,18 @@
+{
+  "tag": "factory-ci",
+  "description": "Shared quantile-co CI: inject the Cachix writer token",
+  "mode": "ALLOW_ALL",
+  "deep_packet_inspection": true,
+  "rules": [
+    {
+      "op": "INJECT",
+      "matcher": {
+        "match_domains": ["*.cachix.org"]
+      },
+      "inject": {
+        "header_name": "Authorization",
+        "from_secret_id": "sec_fdapaodbrk"
+      }
+    }
+  ]
+}

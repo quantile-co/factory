@@ -6,7 +6,7 @@ import {
   githubHeaders,
   installationToken,
   organization,
-} from "./github-app.ts";
+} from "@/features/github/server/github.ts";
 
 /** The quantile-renovate GitHub App. */
 export const renovateAppId = "6128963";
@@ -14,10 +14,12 @@ export const renovateAppId = "6128963";
 const refreshMargin = 600;
 
 export interface RenovateTokenEnv {
+  // process.env, which also holds Vercel's own variables.
+  readonly [name: string]: string | undefined;
   /** The app's PEM private key. */
-  readonly RENOVATE_APP_PRIVATE_KEY?: string;
+  readonly QUANTILE_RENOVATE_GITHUB_APP_PRIVATE_KEY?: string;
   /** Hex SHA-256 of the API key Namespace sends; the key itself stays in Vault. */
-  readonly RENOVATE_ENDPOINT_KEY_SHA256?: string;
+  readonly QUANTILE_RENOVATE_ENDPOINT_KEY_SHA256?: string;
 }
 
 function authorized(request: Request, expectedSha256: string) {
@@ -45,8 +47,8 @@ export async function renovateToken(
   request_: typeof fetch = fetch,
   now = Math.floor(Date.now() / 1000),
 ): Promise<Response> {
-  const privateKey = env.RENOVATE_APP_PRIVATE_KEY ?? "";
-  const keySha256 = env.RENOVATE_ENDPOINT_KEY_SHA256 ?? "";
+  const privateKey = env.QUANTILE_RENOVATE_GITHUB_APP_PRIVATE_KEY ?? "";
+  const keySha256 = env.QUANTILE_RENOVATE_ENDPOINT_KEY_SHA256 ?? "";
   if (privateKey === "" || keySha256 === "")
     return new Response("Not configured\n", { status: 500, headers: noStore });
   if (!authorized(request, keySha256))

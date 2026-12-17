@@ -386,6 +386,8 @@
                   exclude = [
                     "**/dist/**"
                     "**/node_modules/**"
+                    # The factory web app is a Next.js project with its own tsconfig.
+                    "apps/web/**"
                   ];
                 }
               );

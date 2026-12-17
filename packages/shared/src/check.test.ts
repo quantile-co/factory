@@ -1,5 +1,10 @@
 import { expect, it } from "vitest";
-import { type Commit, evaluate, isGuarded, renovateBot } from "./guard.ts";
+import {
+  type Commit,
+  evaluate,
+  isRewardHackFile,
+  renovateBot,
+} from "./check.ts";
 
 const renovate: Commit = {
   sha: "a",
@@ -14,7 +19,7 @@ const person: Commit = {
   commit: { verification: { verified: true } },
 };
 
-it("guards dependency, check and workflow files but not tests or ordinary source", () => {
+it("flags dependency, check and workflow files but not tests or ordinary source", () => {
   for (const path of [
     "package.json",
     "apps/web/package.json",
@@ -28,25 +33,27 @@ it("guards dependency, check and workflow files but not tests or ordinary source
     ".github/workflows/check.yaml",
     "nix/biome/default.nix",
     "etc/husky/pre-push",
-    "apps/trust-boundary/api/_lib/guard.ts",
+    "apps/web/src/features/github/server/github.ts",
+    "packages/shared/src/check.ts",
     ".github/renovate.json",
     "etc/renovate/renovate.json",
     "nix/.hidden/default.nix",
     "apps/web/.oxlintrc.json",
     ".oxlint/plugin.ts",
   ])
-    expect(isGuarded(path), path).toBe(true);
+    expect(isRewardHackFile(path), path).toBe(true);
   for (const path of [
     "README.md",
     "packages/github/src/build.ts",
     "packages/github/src/build.test.ts",
     "nix/biome/default.test.ts",
-    "apps/trust-boundary/api/_lib/guard.test.ts",
+    "apps/web/src/features/github/server/github.test.ts",
+    "packages/shared/src/check.test.ts",
   ])
-    expect(isGuarded(path), path).toBe(false);
+    expect(isRewardHackFile(path), path).toBe(false);
 });
 
-it("passes an ordinary change and holds a guarded one for an owner", () => {
+it("passes an ordinary change and holds one that touches a check file", () => {
   expect(
     evaluate({ files: ["README.md"], commits: [person], truncated: false })
       .conclusion,
@@ -61,7 +68,7 @@ it("passes an ordinary change and holds a guarded one for an owner", () => {
   expect(held.summary).not.toContain("README.md");
 });
 
-it("holds a rename that moves a guarded file away", () => {
+it("holds a rename that moves a gated file away", () => {
   expect(
     evaluate({
       files: ["docs/old-biome.json", "biome.json"],
@@ -71,7 +78,7 @@ it("holds a rename that moves a guarded file away", () => {
   ).toBe("action_required");
 });
 
-it("passes a verified Renovate update without approval, except for Renovate's own config", () => {
+it("passes a verified Renovate update without an owner, except for Renovate's own config", () => {
   const files = ["package.json", "pnpm-lock.yaml"];
   expect(
     evaluate({ files, commits: [renovate, renovate], truncated: false })
@@ -106,7 +113,7 @@ it("does not exempt Renovate-looking commits that GitHub did not sign for the bo
     );
 });
 
-it("holds a comparison GitHub truncated, even when the listed files are unguarded", () => {
+it("holds a comparison GitHub truncated, even when no listed file is a check file", () => {
   expect(
     evaluate({ files: ["README.md"], commits: [renovate], truncated: true })
       .conclusion,

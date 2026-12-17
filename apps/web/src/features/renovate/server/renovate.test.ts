@@ -1,22 +1,25 @@
 import { createHash, generateKeyPairSync, verify } from "node:crypto";
 import { expect, it } from "vitest";
-import { renovateAppId, renovateToken } from "./renovate-token.ts";
+import {
+  renovateAppId,
+  renovateToken,
+} from "@/features/renovate/server/renovate.ts";
 
 const { privateKey, publicKey } = generateKeyPairSync("rsa", {
   modulusLength: 2048,
 });
 const apiKey = "endpoint-key";
 const env = {
-  RENOVATE_APP_PRIVATE_KEY: privateKey
+  QUANTILE_RENOVATE_GITHUB_APP_PRIVATE_KEY: privateKey
     .export({ type: "pkcs8", format: "pem" })
     .toString(),
-  RENOVATE_ENDPOINT_KEY_SHA256: createHash("sha256")
+  QUANTILE_RENOVATE_ENDPOINT_KEY_SHA256: createHash("sha256")
     .update(apiKey)
     .digest("hex"),
 };
 const now = 1_800_000_000;
 const call = (key?: string) =>
-  new Request("https://example.test/api/renovate-token", {
+  new Request("https://example.test/api/renovate", {
     headers: key === undefined ? {} : { "X-API-Key": key },
   });
 
@@ -96,8 +99,8 @@ it("rejects a missing or wrong API key before calling GitHub", async () => {
 
 it("refuses to serve until both production variables are set", async () => {
   for (const missing of [
-    "RENOVATE_APP_PRIVATE_KEY",
-    "RENOVATE_ENDPOINT_KEY_SHA256",
+    "QUANTILE_RENOVATE_GITHUB_APP_PRIVATE_KEY",
+    "QUANTILE_RENOVATE_ENDPOINT_KEY_SHA256",
   ]) {
     const { calls, request } = github();
     const response = await renovateToken(

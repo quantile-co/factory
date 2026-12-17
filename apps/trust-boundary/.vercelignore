@@ -1,4 +1,0 @@
-# Deploy only the functions; nothing else is served as a static file.
-/*
-!/api
-/api/**/*.test.ts

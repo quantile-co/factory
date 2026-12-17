@@ -1,0 +1,18 @@
+{
+  "name": "@quantile-co/factory-shared",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "description": "Shared Factory code: checks, such as the reward hack check that the factory GitHub App enforces and the Amp factory plugin uses to warn.",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "exports": {
+    "./check": "./src/check.ts"
+  },
+  "scripts": {
+    "check": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run --maxWorkers=4"
+  }
+}

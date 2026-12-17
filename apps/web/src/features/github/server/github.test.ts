@@ -1,14 +1,16 @@
 import { createHmac, generateKeyPairSync } from "node:crypto";
+import { renovateBot } from "@quantile-co/factory-shared/check";
 import { expect, it } from "vitest";
-import { checkName, guardWebhook } from "./guard-webhook.ts";
-import { renovateBot } from "./guard.ts";
+import { checkName, githubWebhook } from "@/features/github/server/github.ts";
 
 const env = {
-  GUARD_APP_ID: "4242",
-  GUARD_APP_PRIVATE_KEY: generateKeyPairSync("rsa", { modulusLength: 2048 })
+  QUANTILE_FACTORY_GITHUB_APP_ID: "4242",
+  QUANTILE_FACTORY_GITHUB_APP_PRIVATE_KEY: generateKeyPairSync("rsa", {
+    modulusLength: 2048,
+  })
     .privateKey.export({ type: "pkcs8", format: "pem" })
     .toString(),
-  GUARD_WEBHOOK_SECRET: "webhook-secret",
+  QUANTILE_FACTORY_GITHUB_WEBHOOK_SECRET: "webhook-secret",
 };
 const repository = {
   name: "factory",
@@ -21,7 +23,7 @@ const head = "c0ffee";
 function delivery(
   event: string,
   payload: object,
-  secret = env.GUARD_WEBHOOK_SECRET,
+  secret = env.QUANTILE_FACTORY_GITHUB_WEBHOOK_SECRET,
 ) {
   const body = JSON.stringify({
     installation: { id: 9 },
@@ -29,7 +31,7 @@ function delivery(
     sender: { login: "aj-welch", type: "User" },
     ...payload,
   });
-  return new Request("https://example.test/api/guard", {
+  return new Request("https://example.test/api/github", {
     method: "POST",
     body,
     headers: {
@@ -60,7 +62,7 @@ function github({
     calls.push({ method, path: url.pathname, body });
     if (url.pathname.endsWith("/access_tokens"))
       return Response.json(
-        { token: "ghs_guard", expires_at: "2030-01-01T00:00:00Z" },
+        { token: "ghs_factory", expires_at: "2030-01-01T00:00:00Z" },
         { status: 201 },
       );
     if (url.pathname.includes("/compare/"))
@@ -78,9 +80,9 @@ function github({
   return { calls, request };
 }
 
-it("posts an approval-gated Guard check for a pushed commit that touches a guarded file", async () => {
+it("holds the Reward hack check for an owner when a pushed commit touches a file that could game the checks", async () => {
   const { calls, request } = github();
-  const response = await guardWebhook(
+  const response = await githubWebhook(
     delivery("check_suite", {
       action: "requested",
       check_suite: { head_sha: head },
@@ -105,12 +107,12 @@ it("posts an approval-gated Guard check for a pushed commit that touches a guard
       name: checkName,
       head_sha: head,
       conclusion: "action_required",
-      actions: [{ identifier: "approve" }],
+      actions: [{ identifier: "allow" }],
     },
   });
 });
 
-it("passes a verified Renovate commit without approval", async () => {
+it("passes a verified Renovate commit without an owner", async () => {
   const { calls, request } = github({
     commits: [
       {
@@ -121,7 +123,7 @@ it("passes a verified Renovate commit without approval", async () => {
       },
     ],
   });
-  await guardWebhook(
+  await githubWebhook(
     delivery("check_suite", {
       action: "requested",
       check_suite: { head_sha: head },
@@ -135,12 +137,12 @@ it("passes a verified Renovate commit without approval", async () => {
   });
 });
 
-it("passes a held check when an organization owner clicks Approve", async () => {
+it("passes a held check when an organization owner clicks Allow", async () => {
   const { calls, request } = github();
-  const response = await guardWebhook(
+  const response = await githubWebhook(
     delivery("check_run", {
       action: "requested_action",
-      requested_action: { identifier: "approve" },
+      requested_action: { identifier: "allow" },
       check_run: { id: 55, head_sha: head, app: { id: 4242 } },
     }),
     env,
@@ -155,13 +157,13 @@ it("passes a held check when an organization owner clicks Approve", async () => 
   expect(calls[2].body).toMatchObject({ conclusion: "success" });
 });
 
-it("refuses approval from a member who is not an owner, or from a non-member", async () => {
+it("refuses Allow from a member who is not an owner, or from a non-member", async () => {
   for (const role of ["member", "none"]) {
     const { calls, request } = github({ role });
-    const response = await guardWebhook(
+    const response = await githubWebhook(
       delivery("check_run", {
         action: "requested_action",
-        requested_action: { identifier: "approve" },
+        requested_action: { identifier: "allow" },
         check_run: { id: 55, head_sha: head, app: { id: 4242 } },
       }),
       env,
@@ -174,17 +176,17 @@ it("refuses approval from a member who is not an owner, or from a non-member", a
 
 it("ignores another app's check runs and unsigned or wrongly signed deliveries", async () => {
   const { calls, request } = github();
-  const foreign = await guardWebhook(
+  const foreign = await githubWebhook(
     delivery("check_run", {
       action: "requested_action",
-      requested_action: { identifier: "approve" },
+      requested_action: { identifier: "allow" },
       check_run: { id: 55, head_sha: head, app: { id: 1 } },
     }),
     env,
     request,
   );
   expect(foreign.status).toBe(202);
-  const forged = await guardWebhook(
+  const forged = await githubWebhook(
     delivery(
       "check_suite",
       { action: "requested", check_suite: { head_sha: head } },
