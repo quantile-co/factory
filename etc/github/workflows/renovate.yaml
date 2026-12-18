@@ -217,9 +217,14 @@ jobs:
           gh api --paginate "repos/$GH_REPO/git/matching-refs/heads/renovate/" \
             --jq '.[] | [(.ref | ltrimstr("refs/heads/")), .object.sha] | @tsv' |
             awk -F '\t' '$1 != "renovate/batch"' > "$RUNNER_TEMP/branches.tsv"
-          jq -Rn --slurpfile report "$RUNNER_TEMP/report-first.json" '
+          # A branch Renovate holds back for minimumReleaseAge keeps an older update than
+          # the report lists, so it waits for a later run.
+          jq -s '[.[] | select(.msg | startswith("Branch updating is skipped because internalChecksFilter")) | .branch]' \
+            "$RUNNER_TEMP/renovate-first.ndjson" > "$RUNNER_TEMP/held.json"
+          jq -Rn --slurpfile report "$RUNNER_TEMP/report-first.json" --slurpfile held "$RUNNER_TEMP/held.json" '
             [$report[0].repositories[].branches[]] as $known
             | [inputs | split("\t") as [$branch, $sha]
+                | select(any($held[0][]; . == $branch) | not)
                 | $known[] | select(.branchName == $branch)
                 # A person applies workflow-file updates.
                 | select(all(.upgrades[]; .packageFile | startswith(".github/workflows/") | not))
