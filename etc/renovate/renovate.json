@@ -9,6 +9,7 @@
   "automerge": true,
   "automergeType": "branch",
   "platformCommit": "enabled",
+  "postUpdateOptions": ["pnpmDedupe"],
   "prCreation": "approval",
   "minimumReleaseAge": "7 days",
   "nix": { "enabled": true },
