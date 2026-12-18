@@ -27,8 +27,8 @@ jobs:
       (github.event.issue.title == 'Dependency Dashboard' && github.event.issue.user.type == 'Bot' &&
       github.event.sender.type == 'User'))
     runs-on: namespace-profile-factory-4x8
-    # Up to two Renovate passes and the Check between them.
-    timeout-minutes: 60
+    # Renovate passes, one Check per update branch, and one Check per batch.
+    timeout-minutes: 180
     # Renovate acts as this job's token. The token cannot change
     # .github/workflows/, so Renovate's config leaves those updates to a person.
     permissions:
@@ -71,12 +71,12 @@ jobs:
       - name: Build the pinned CLI
         run: nix build .#renovate --out-link "$RUNNER_TEMP/renovate"
 
-      # Each pass runs Renovate, has the factory app mark its commits (the app
-      # checks this run's OIDC token, so the gate passes them without an owner)
-      # and dispatches Check on them, since job-token commits start no
-      # workflows. A pass that committed waits for those Checks and the app's
-      # All, then a second pass fast-forwards main to the branches that passed.
-      # Branches the second pass rebases merge on a later run.
+      # Renovate builds a branch per ticked update and the factory app marks
+      # and checks each one. The updates that pass are rebuilt from main as
+      # one batch, which gets one Check and one fast-forward of main, so each
+      # update costs one Check however many are ticked. A batch that fails
+      # splits in halves; an update that fails alone stays on the Dependency
+      # Dashboard and fails the run.
       - name: Run Renovate and merge what passes Check
         env:
           RENOVATE_PLATFORM: github
@@ -95,25 +95,34 @@ jobs:
         shell: direnv exec . bash -euo pipefail {0}
         run: |
           commits="$RUNNER_TEMP/commits.tsv"
+          failed=0
+
+          # Have the factory app mark commits (the app checks this run's OIDC token,
+          # so the gate passes them without an owner) and dispatch Check on them, since
+          # job-token commits start no workflows. $1 lists branch<TAB>sha lines.
+          submit() {
+            [ -s "$1" ] || return 0
+            jq -Rn '{commits: [inputs | split("\t")[1]]}' "$1" > "$RUNNER_TEMP/commits.json"
+            oidc="$(printf 'Authorization: bearer %s\n' "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" |
+              curl -fsS -H @- "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=quantile-factory" | jq -r .value)"
+            printf 'Authorization: Bearer %s\n' "$oidc" |
+              curl -fsS --retry 3 --retry-all-errors -H @- -H 'Content-Type: application/json' \
+                --data-binary "@$RUNNER_TEMP/commits.json" https://factory-seven-gray.vercel.app/api/renovate
+            cut -f1 "$1" | sort -u | while read -r branch; do
+              gh workflow run check.yaml --ref "$branch" < /dev/null
+            done
+          }
+
+          # Run Renovate, then submit whatever it committed, even if it then failed.
           pass() {
             local log="$RUNNER_TEMP/renovate-$1.ndjson" status=0
-            LOG_FILE="$log" "$RUNNER_TEMP/renovate/bin/renovate" || status=$?
-            # Mark and check whatever Renovate committed, even if it then failed.
+            LOG_FILE="$log" RENOVATE_REPORT_TYPE=file RENOVATE_REPORT_PATH="$RUNNER_TEMP/report-$1.json" \
+              "$RUNNER_TEMP/renovate/bin/renovate" || status=$?
             touch "$log"
             jq -r 'select(.msg == "Branch created" or .msg == "Branch updated")
               | [.branch, .commitSha] | @tsv' "$log" > "$commits"
             cat "$commits"
-            if [ -s "$commits" ]; then
-              jq -Rn '{commits: [inputs | split("\t")[1]]}' "$commits" > "$RUNNER_TEMP/commits.json"
-              oidc="$(printf 'Authorization: bearer %s\n' "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" |
-                curl -fsS -H @- "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=quantile-factory" | jq -r .value)"
-              printf 'Authorization: Bearer %s\n' "$oidc" |
-                curl -fsS --retry 3 --retry-all-errors -H @- -H 'Content-Type: application/json' \
-                  --data-binary "@$RUNNER_TEMP/commits.json" https://factory-seven-gray.vercel.app/api/renovate
-              cut -f1 "$commits" | sort -u | while read -r branch; do
-                gh workflow run check.yaml --ref "$branch" < /dev/null
-              done
-            fi
+            submit "$commits"
             return "$status"
           }
 
@@ -128,11 +137,11 @@ jobs:
               sleep 10
             done
             if [ -z "$run" ]; then
-              echo "::error::No Check run started on $branch ($sha)"
+              echo "::warning::No Check run started on $branch ($sha)"
               return 1
             fi
             if ! gh run watch "$run" --interval 15 --exit-status > /dev/null; then
-              echo "::error::Check failed on $branch: $GITHUB_SERVER_URL/$GH_REPO/actions/runs/$run"
+              echo "::warning::Check failed on $branch: $GITHUB_SERVER_URL/$GH_REPO/actions/runs/$run"
               return 1
             fi
             for _ in $(seq 30); do
@@ -142,16 +151,124 @@ jobs:
               sleep 10
             done
             if [ "$all" != success ]; then
-              echo "::error::The factory app's All on $branch is '${all:-missing}', not success"
+              echo "::warning::The factory app's All on $branch is '${all:-missing}', not success"
               return 1
             fi
           }
 
-          pass 1
-          [ -s "$commits" ] || exit 0
-          failed=0
+          # Run-only Renovate config that rebuilds the given branches' exact updates
+          # from main as one branch, renovate/batch. Everything else is off, and
+          # silent mode leaves the Dependency Dashboard alone.
+          cat > "$RUNNER_TEMP/batch.jq" <<'JQ'
+          def where($keys): . as $u
+            | [$keys[] as $k | $u[$k] | select(. != null) | "\($k) = \(tojson)"] | join(" and ");
+          {
+            mode: "silent",
+            pruneStaleBranches: false,
+            packageRules: ([{matchPackageNames: ["*"], enabled: false}] + ([.[].upgrades[]] | map(
+              # Only the version or digest that passed Check, ticked or not yet old
+              # enough, so the batch never picks up a release nobody checked.
+              {matchJsonata: [where(["depName", "packageFile"])], enabled: true, minimumReleaseAge: null}
+                + if .newVersion == null or .updateType == "digest" then {} else
+                  {allowedVersions: "/^\(.newVersion | gsub("(?<c>[.+])"; "\\\(.c)"))$/"} end,
+              if .newDigest != null and .updateType == "digest" then
+                {matchJsonata: ["\(where(["depName", "packageFile"])) and $exists(newDigest) and newDigest != \(.newDigest | tojson)"],
+                  enabled: false}
+              else empty end,
+              {matchJsonata: [where(["depName", "packageFile", "updateType", "newVersion", "newDigest"])],
+                groupName: "checked dependencies", groupSingleUpdates: true,
+                group: {branchTopic: "batch", commitMessageTopic: "checked dependencies"},
+                commitBodyTable: true, dependencyDashboardApproval: false}
+            )))
+          }
+          JQ
+
+          # Build, check and merge one batch; $1 holds the branches as JSON.
+          round=0
+          batch() {
+            local sha
+            round=$((round + 1))
+            jq -f "$RUNNER_TEMP/batch.jq" "$1" > "$RUNNER_TEMP/batch-$round.json"
+            export RENOVATE_X_STATIC_REPO_CONFIG_FILE="$RUNNER_TEMP/batch-$round.json"
+            RENOVATE_CHECKED_BRANCHES=renovate/batch pass "batch-$round" || true
+            sha="$(awk -F '\t' '$1 == "renovate/batch" { print $2 }' "$commits" | tail -n 1)"
+            if [ -z "$sha" ]; then
+              echo "::warning::Renovate could not build renovate/batch from $(jq -r 'map(.branchName) | join(", ")' "$1")"
+              unset RENOVATE_X_STATIC_REPO_CONFIG_FILE
+              return 1
+            fi
+            if ! passed renovate/batch "$sha"; then
+              unset RENOVATE_X_STATIC_REPO_CONFIG_FILE
+              return 1
+            fi
+            pass "merge-$round" || true
+            unset RENOVATE_X_STATIC_REPO_CONFIG_FILE
+            if ! jq -e 'select(.msg == "Branch automerged" and .branch == "renovate/batch")' \
+              "$RUNNER_TEMP/renovate-merge-$round.ndjson" > /dev/null; then
+              echo "::error::renovate/batch passed Check but did not merge; main may have moved"
+              failed=1
+            fi
+          }
+
+          # 1. Renovate builds a branch per ticked update; each gets a Check.
+          pass first
+
+          # 2. Wait for the Check on every update branch Renovate still has.
+          gh api --paginate "repos/$GH_REPO/git/matching-refs/heads/renovate/" \
+            --jq '.[] | [(.ref | ltrimstr("refs/heads/")), .object.sha] | @tsv' |
+            awk -F '\t' '$1 != "renovate/batch"' > "$RUNNER_TEMP/branches.tsv"
+          jq -Rn --slurpfile report "$RUNNER_TEMP/report-first.json" '
+            [$report[0].repositories[].branches[]] as $known
+            | [inputs | split("\t") as [$branch, $sha]
+                | $known[] | select(.branchName == $branch)
+                # A person applies workflow-file updates.
+                | select(all(.upgrades[]; .packageFile | startswith(".github/workflows/") | not))
+                | {branchName, sha: $sha, upgrades: [.upgrades[]
+                    | {depName, packageFile, updateType, newVersion, newDigest}]}]
+          ' "$RUNNER_TEMP/branches.tsv" > "$RUNNER_TEMP/candidates.json"
+          # A branch an earlier run left without a Check gets one now.
+          jq -r '.[] | [.branchName, .sha] | @tsv' "$RUNNER_TEMP/candidates.json" |
+            while IFS=$'\t' read -r branch sha; do
+              if [ -z "$(gh run list --workflow check.yaml --commit "$sha" --event workflow_dispatch \
+                --json databaseId --jq '.[0].databaseId // empty' < /dev/null)" ]; then
+                gh workflow run check.yaml --ref "$branch" < /dev/null
+              fi
+            done
+          echo '[]' > "$RUNNER_TEMP/green.json"
           while IFS=$'\t' read -r branch sha; do
-            passed "$branch" "$sha" < /dev/null || failed=1
-          done < "$commits"
-          pass 2
+            if passed "$branch" "$sha" < /dev/null; then
+              jq --arg b "$branch" --slurpfile c "$RUNNER_TEMP/candidates.json" \
+                '. + [$c[0][] | select(.branchName == $b)]' "$RUNNER_TEMP/green.json" > "$RUNNER_TEMP/green.next"
+              mv "$RUNNER_TEMP/green.next" "$RUNNER_TEMP/green.json"
+            else
+              echo "::error::$branch does not pass Check; it stays on the Dependency Dashboard"
+              failed=1
+            fi
+          done < <(jq -r '.[] | [.branchName, .sha] | @tsv' "$RUNNER_TEMP/candidates.json")
+          [ "$(jq length "$RUNNER_TEMP/green.json")" -gt 0 ] || exit "$failed"
+
+          # 3. Rebuild all green updates from main as one batch with one Check and one
+          # fast-forward. A failing batch splits in halves, each rebuilt from the
+          # main the previous half left, so k bad updates cost about k*log2(n) Checks.
+          queue=("$RUNNER_TEMP/green.json")
+          part=0
+          while [ "${#queue[@]}" -gt 0 ]; do
+            group="${queue[0]}"
+            queue=("${queue[@]:1}")
+            batch "$group" && continue
+            n="$(jq length "$group")"
+            if [ "$n" -eq 1 ]; then
+              echo "::error::$(jq -r '.[0].branchName' "$group") fails Check when rebuilt on main; it stays on the Dependency Dashboard"
+              failed=1
+              continue
+            fi
+            part=$((part + 1))
+            jq ".[:$((n / 2))]" "$group" > "$RUNNER_TEMP/part-$part-a.json"
+            jq ".[$((n / 2)):]" "$group" > "$RUNNER_TEMP/part-$part-b.json"
+            queue=("$RUNNER_TEMP/part-$part-a.json" "$RUNNER_TEMP/part-$part-b.json" "${queue[@]}")
+          done
+
+          # 4. A last normal run prunes the merged updates' branches, rebases the rest
+          # for the next run and refreshes the Dependency Dashboard.
+          pass last
           exit "$failed"
