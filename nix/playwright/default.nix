@@ -5,22 +5,22 @@
   ...
 }:
 let
-  # Match Playwright 1.64.1's Chromium revision 1248, not system Chromium.
-  browserVersion = "156.0.8078.4";
+  # Match Playwright 1.66.0's Chromium revision 1259, not system Chromium.
+  browserVersion = "160.0.8195.19";
   releases = {
     x86_64-linux = {
       url = "https://cdn.playwright.dev/builds/cft/${browserVersion}/linux64/chrome-headless-shell-linux64.zip";
-      hash = "sha256-Qiz/wZA9AsYfqsEej5zfNxVcieu20J2m4XVFRA34Bi4=";
+      hash = "sha256-lRkMpEapC7eRnq+o0PU9jK3HlVUTwuGasOhgQbNCxG4=";
       executable = "chrome-headless-shell-linux64/chrome-headless-shell";
     };
     aarch64-linux = {
       url = "https://cdn.playwright.dev/builds/cft/${browserVersion}/linux-arm64/chrome-headless-shell-linux-arm64.zip";
-      hash = "sha256-I7gSc1J6+KJbRiANE997p34vAQj62bF3CQn0LZFTsqA=";
+      hash = "sha256-1U5j5zVs1KWU98bujt34CqlS6BrXXqP/RYdJMgyDj+U=";
       executable = "chrome-headless-shell-linux-arm64/chrome-headless-shell";
     };
     aarch64-darwin = {
       url = "https://cdn.playwright.dev/builds/cft/${browserVersion}/mac-arm64/chrome-headless-shell-mac-arm64.zip";
-      hash = "sha256-47hkERfQBDHWjD6VFwQNVCAXK1a+5uWKmNwialEESso=";
+      hash = "sha256-okHyrlc1TNC1PRRO7ooibPUEOH+JKGdh+X5NbY+oAv8=";
       executable = "chrome-headless-shell-mac-arm64/chrome-headless-shell";
     };
   };
@@ -55,7 +55,7 @@ in
         {
           nativeBuildInputs = [ pkgs.makeWrapper ];
           passthru = {
-            playwrightVersion = "1.64.1";
+            playwrightVersion = "1.66.0";
             inherit browserVersion;
           };
           meta = {
