@@ -305,8 +305,16 @@ async function signingKey(
   const {
     ACTIONS_ID_TOKEN_REQUEST_URL: url,
     ACTIONS_ID_TOKEN_REQUEST_TOKEN: bearer,
+    GITHUB_REF: ref,
   } = context.env;
-  if (url === undefined || url === "" || bearer === undefined || bearer === "")
+  // The trust relationship reveals the key to main jobs only.
+  if (
+    ref !== "refs/heads/main" ||
+    url === undefined ||
+    url === "" ||
+    bearer === undefined ||
+    bearer === ""
+  )
     return undefined;
   const tenant = required(context.env, "NIX_CACHE_TENANT");
   const secret = required(context.env, "NIX_CACHE_SIGNING_SECRET");
@@ -379,8 +387,10 @@ async function ciFinish(context: Context): Promise<void> {
     throw new Error("No managed Namespace cache is running");
   const privateKey = await signingKey(current.directory, context);
   if (privateKey === undefined) {
-    // Fork jobs get no OIDC token, so they only read.
-    console.log("Namespace Nix cache: no GitHub OIDC token; not publishing.");
+    // Only main jobs sign; branch and fork jobs only read.
+    console.log(
+      "Namespace Nix cache: not a main job with an OIDC token; not publishing.",
+    );
     return;
   }
   if (

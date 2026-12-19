@@ -107,6 +107,7 @@ if (args[0] === "auth") {
     TEST_ALLOWED: `http://127.0.0.1:${port}`,
     NIX_CONFIG:
       "substituters = https://quantile-co.cachix.org\ntrusted-public-keys = fixture:public upstream:public",
+    GITHUB_REF: "refs/heads/main",
     RUNNER_TEMP: root,
     GITHUB_ENV: join(root, "environment"),
     NIX_CACHE_PUBLIC_KEY: "fixture:public",
@@ -221,21 +222,36 @@ it("gives Cachix publishers the Turbo cache without starting, signing or publish
   }
 });
 
-it("reads but does not publish when the job cannot request a GitHub OIDC token", async () => {
-  const f = await fixture();
-  const env: NodeJS.ProcessEnv = {
-    ...f.env,
-    NIX_CACHE_PROVIDER: "namespace",
-    NIX_CACHE_PORT: String(f.port),
-  };
-  delete env.ACTIONS_ID_TOKEN_REQUEST_URL;
-  delete env.ACTIONS_ID_TOKEN_REQUEST_TOKEN;
-  try {
-    expect(await withNixCache(async () => "done", env)).toBe("done");
-    expect(existsSync(env.TEST_KEY_PATH as string)).toBe(false);
-    expect(existsSync(env.TEST_SIGNER_HOMES as string)).toBe(false);
-  } finally {
-    f.oidc.close();
-    rmSync(f.root, { recursive: true, force: true });
-  }
-});
+it.each([
+  {
+    job: "a fork job without a GitHub OIDC token",
+    ref: "refs/heads/main",
+    oidc: false,
+  },
+  { job: "a branch job", ref: "refs/heads/feature", oidc: true },
+  { job: "a tag job", ref: "refs/tags/main", oidc: true },
+])(
+  "reads but does not publish from $job",
+  async ({ ref, oidc }) => {
+    const f = await fixture();
+    const env: NodeJS.ProcessEnv = {
+      ...f.env,
+      NIX_CACHE_PROVIDER: "namespace",
+      NIX_CACHE_PORT: String(f.port),
+      GITHUB_REF: ref,
+    };
+    if (!oidc) {
+      delete env.ACTIONS_ID_TOKEN_REQUEST_URL;
+      delete env.ACTIONS_ID_TOKEN_REQUEST_TOKEN;
+    }
+    try {
+      expect(await withNixCache(async () => "done", env)).toBe("done");
+      expect(existsSync(env.TEST_KEY_PATH as string)).toBe(false);
+      expect(existsSync(env.TEST_SIGNER_HOMES as string)).toBe(false);
+    } finally {
+      f.oidc.close();
+      rmSync(f.root, { recursive: true, force: true });
+    }
+  },
+  15_000,
+);

@@ -1,6 +1,6 @@
 {
   "name": "@quantile-co/factory-namespace",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "license": "MIT",
   "description": "Namespace Nix cache integration.",
   "type": "module",
