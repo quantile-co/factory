@@ -12,7 +12,10 @@
   "minimumReleaseAge": "7 days",
   "nix": { "enabled": true },
   "osvVulnerabilityAlerts": true,
-  "vulnerabilityAlerts": { "dependencyDashboardApproval": false, "prCreation": "approval" },
+  "vulnerabilityAlerts": {
+    "dependencyDashboardApproval": false,
+    "prCreation": "approval"
+  },
   "packageRules": [
     {
       "description": "The job token cannot push workflow files, so a person applies these updates.",

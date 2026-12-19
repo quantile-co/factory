@@ -62,8 +62,6 @@
               ".oxlint/plugin.ts" = copy tools.oxlint.pluginFile;
               ".oxfmtrc.json" = copy tools.oxfmt.configFile;
               "package.json" = seed tools.pnpm.packageJsonFile;
-              "apps/repo/package.json" = seed tools.pnpm.repoPackageJsonFile;
-              "apps/repo/cli.ts" = seed tools.pnpm.repoCliFile;
               "pnpm-workspace.yaml" = seed tools.pnpm.workspaceFile;
               "turbo.json" = seed tools.turbo.configFile;
               "tsconfig.json" = seed tools.typescript.configFile;

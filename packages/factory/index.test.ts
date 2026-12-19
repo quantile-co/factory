@@ -135,6 +135,24 @@ it("installs the packed package with no dependencies, its declarations and a wor
     );
     expect(help.status, help.stderr).toBe(0);
     expect(help.stdout).toContain("code-quality");
+    // Repositories run checks through the bin; light CLIs import the library.
+    const repoHelp = spawnSync(
+      join(root, "node_modules/.bin/factory-repo"),
+      ["check", "--help"],
+      { cwd: root, encoding: "utf8" },
+    );
+    expect(repoHelp.status, repoHelp.stderr).toBe(0);
+    expect(repoHelp.stdout).toContain("--skip");
+    const repo = spawnSync(
+      process.execPath,
+      [
+        "--input-type=module",
+        "-e",
+        'const { check, fix, checkNames } = await import("@quantile-co/factory/repo"); if (typeof check !== "function" || typeof fix !== "function" || !checkNames.includes("semgrep")) process.exit(1);',
+      ],
+      { cwd: root, encoding: "utf8" },
+    );
+    expect(repo.status, repo.stderr).toBe(0);
     // Each repository's .amp/plugins/factory.ts re-exports the plugin; Amp
     // runs it with Bun, but the bundle must load under plain Node too.
     const plugin = spawnSync(

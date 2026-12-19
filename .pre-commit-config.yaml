@@ -68,21 +68,21 @@ repos:
         types: [text, executable]
       - id: shellcheck
         name: Lint shell source
-        entry: check-shellcheck
+        entry: factory-repo check --only shellcheck
         language: system
         stages: [manual]
         pass_filenames: false
         always_run: true
       - id: shfmt
         name: Check shell formatting
-        entry: check-shfmt
+        entry: factory-repo check --only shfmt
         language: system
         stages: [manual]
         pass_filenames: false
         always_run: true
       - id: shfmt-fix
         name: Format tracked shell source explicitly
-        entry: fix-shfmt
+        entry: factory-repo fix --only shfmt
         language: system
         stages: [manual]
         pass_filenames: false
@@ -103,21 +103,21 @@ repos:
         always_run: true
       - id: yamllint
         name: Check YAML syntax and style
-        entry: check-yamllint
+        entry: factory-repo check --only yamllint
         language: system
         stages: [manual]
         pass_filenames: false
         always_run: true
       - id: vale
         name: Check prose style
-        entry: check-vale
+        entry: factory-repo check --only vale
         language: system
         stages: [manual]
         pass_filenames: false
         always_run: true
       - id: typos
         name: Check source spelling
-        entry: check-typos
+        entry: factory-repo check --only typos
         language: system
         stages: [manual]
         pass_filenames: false
@@ -131,28 +131,28 @@ repos:
         always_run: true
       - id: trivy
         name: Scan repository source
-        entry: check-trivy
+        entry: factory-repo check --only trivy
         language: system
         stages: [manual]
         pass_filenames: false
         always_run: true
       - id: taplo
         name: Validate TOML source
-        entry: check-taplo
+        entry: factory-repo check --only taplo
         language: system
         stages: [manual]
         pass_filenames: false
         always_run: true
       - id: taplo-format
         name: Check TOML formatting
-        entry: check-taplo-format
+        entry: factory-repo check --only taplo-format
         language: system
         stages: [manual]
         pass_filenames: false
         always_run: true
       - id: taplo-fix
         name: Format tracked TOML source explicitly
-        entry: fix-taplo
+        entry: factory-repo fix --only taplo
         language: system
         stages: [manual]
         pass_filenames: false
@@ -188,35 +188,35 @@ repos:
         exclude: *keep-sorted-excludes
       - id: markdown
         name: Markdown linting
-        entry: check-markdown
+        entry: factory-repo check --only markdown
         language: system
         stages: [manual]
         pass_filenames: false
         always_run: true
       - id: nixfmt
         name: Check Nix formatting
-        entry: check-nixfmt
+        entry: factory-repo check --only nixfmt
         language: system
         stages: [manual]
         pass_filenames: false
         always_run: true
       - id: deadnix
         name: Check unused Nix bindings
-        entry: check-deadnix
+        entry: factory-repo check --only deadnix
         language: system
         stages: [manual]
         pass_filenames: false
         always_run: true
       - id: statix
         name: Check Nix static analysis
-        entry: check-statix
+        entry: factory-repo check --only statix
         language: system
         stages: [manual]
         pass_filenames: false
         always_run: true
       - id: nixfmt-fix
         name: Format tracked Nix source explicitly
-        entry: fix-nixfmt
+        entry: factory-repo fix --only nixfmt
         language: system
         stages: [manual]
         pass_filenames: false
@@ -237,14 +237,14 @@ repos:
         always_run: true
       - id: semgrep-tests
         name: Test local Semgrep rules
-        entry: test-semgrep
+        entry: factory-repo check --only semgrep-tests
         language: system
         stages: [manual]
         pass_filenames: false
         always_run: true
       - id: semgrep
         name: Scan source with local Semgrep rules
-        entry: check-semgrep
+        entry: factory-repo check --only semgrep
         language: system
         stages: [manual]
         pass_filenames: false

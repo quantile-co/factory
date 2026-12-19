@@ -152,7 +152,7 @@ it("generates an opt-in pre-push config without enabling fixes or changing other
   };
   const manualChecks = {
     "keep-sorted": "keep-sorted --mode lint",
-    markdown: "check-markdown",
+    markdown: "factory-repo check --only markdown",
     "clang-format": "check-clang-format",
     "clang-tidy": "check-clang-tidy",
   };
@@ -168,7 +168,7 @@ it("generates an opt-in pre-push config without enabling fixes or changing other
     { entry: "check-json", stages: ["pre-push"] },
   ]);
   expect(after("shellcheck")).toEqual([
-    { entry: "check-shellcheck", stages: ["manual"] },
+    { entry: "factory-repo check --only shellcheck", stages: ["manual"] },
   ]);
   expect(after("keep-sorted-fix")).toEqual([
     { entry: "keep-sorted --mode fix", stages: ["manual"] },

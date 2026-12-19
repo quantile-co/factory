@@ -1,6 +1,3 @@
 {
-  "Exclude": [
-    "^\\.semgrep/packs/",
-    ".*\\.sql\\.go$"
-  ]
+  "Exclude": ["^\\.semgrep/packs/", ".*\\.sql\\.go$"]
 }

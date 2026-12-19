@@ -297,6 +297,17 @@ it("initializes the native downstream starter and preserves repository-owned wor
     ).trim();
     expect(manifest.packageManager).toBe(`pnpm@${version}`);
     expect(manifest.private).toBe(true);
+    // The seeded scripts call Factory's bins from the npm package.
+    expect(manifest.scripts.check).toContain("factory-repo check");
+    expect(manifest.scripts["github:test"]).toBe("factory-github test");
+    expect(manifest.devDependencies["@quantile-co/factory"]).toBe(
+      JSON.parse(
+        readFileSync(
+          new URL("../../packages/factory/package.json", import.meta.url),
+          "utf8",
+        ),
+      ).version,
+    );
     const oxlint = JSON.parse(
       readFileSync(join(root, ".oxlintrc.json"), "utf8"),
     ) as { jsPlugins: string[] };
@@ -309,7 +320,6 @@ it("initializes the native downstream starter and preserves repository-owned wor
       "package.json": `${JSON.stringify({ ...manifest, name: "reviewed-project" }, null, 2)}\n`,
       "pnpm-workspace.yaml": `${readFileSync(join(root, "pnpm-workspace.yaml"), "utf8")}# Repository-owned workspace.\n`,
       ".gitignore": `${readFileSync(join(root, ".gitignore"), "utf8")}# Repository-owned ignores.\n`,
-      "apps/repo/cli.ts": `${readFileSync(join(root, "apps/repo/cli.ts"), "utf8")}// Repository-owned checks.\n`,
       "turbo.json": `${JSON.stringify({ ...JSON.parse(readFileSync(join(root, "turbo.json"), "utf8")), ui: "stream" }, null, 2)}\n`,
     };
     execFileSync("git", ["add", "."], options);
@@ -317,11 +327,7 @@ it("initializes the native downstream starter and preserves repository-owned wor
       writeFileSync(join(root, name), contents);
     enter();
     const check = () =>
-      spawnSync(
-        "bash",
-        ["-c", `${environment}\npnpm --dir apps/repo run check`],
-        options,
-      );
+      spawnSync("bash", ["-c", `${environment}\nfactory-files check`], options);
     const clean = check();
     expect(clean.status, clean.stderr).toBe(0);
     // A shell refresh repairs the working copy, but the generated command must reject indexed drift.

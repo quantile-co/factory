@@ -274,27 +274,11 @@
                 factory.experiential.package
                 factory.prek.package
                 factory.prek.tools.package
-                factory.prek.check.package
-                factory.nixfmt.check.package
-                factory.deadnix.check.package
-                factory.statix.check.package
-                factory.editorconfig.check.package
-                factory.shellcheck.check.package
-                factory.shfmt.check.package
-                factory.markdownlint-cli2.check.package
-                factory.actionlint.check.package
-                factory.semgrep.test.package
-                factory.semgrep.check.package
-                factory.trivy.check.package
-                factory.typos.check.package
-                factory.vale.check.package
-                factory.yamllint.check.package
-                factory.taplo.check.package
-                factory.taplo.format.package
-                factory.nixfmt.fix.package
-                factory.shfmt.fix.package
-                factory.taplo.fix.package
-                factory.editorconfig.fix.package
+                factory.nixfmt.package
+                factory.deadnix.package
+                factory.statix.package
+                factory.editorconfig.checker.package
+                factory.markdownlint-cli2.package
               ];
             };
 

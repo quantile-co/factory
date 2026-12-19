@@ -5,14 +5,17 @@
   "type": "module",
   "scripts": {
     "dev": "turbo run dev",
-    "check": "turbo run check",
-    "fix": "turbo run fix",
+    "check": "turbo run check && factory-repo check",
+    "fix": "factory-repo fix",
     "test": "pnpm run check && turbo run test",
     "build": "turbo run build",
-    "prepare": "husky"
+    "prepare": "husky",
+    "github:check": "factory-github check",
+    "github:test": "factory-github test"
   },
   "devDependencies": {
     "@oxlint/plugins": "1.97.0",
+    "@quantile-co/factory": "0.2.0",
     "@types/node": "26.6.12",
     "husky": "9.1.7",
     "oxfmt": "0.82.0",

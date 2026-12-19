@@ -5,9 +5,9 @@
   "type": "module",
   "packageManager": "pnpm@12.29.0",
   "scripts": {
-    "check": "pnpm run build && turbo run check",
-    "fix": "pnpm --filter @quantile-co/factory-repo-cli fix",
-    "test": "pnpm run check && turbo run test",
+    "check": "pnpm run build && turbo run check && tsx packages/factory/src/bin/factory-repo.ts check",
+    "fix": "tsx packages/factory/src/bin/factory-repo.ts fix",
+    "test": "pnpm run check && turbo run test && vitest run nix --exclude 'packages/**' --maxWorkers=4",
     "build": "turbo run build",
     "prepare": "husky",
     "brand": "node apps/brand/cli.ts",

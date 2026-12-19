@@ -1,9 +1,0 @@
-{
-  "name": "@org/repo-repo-cli",
-  "private": true,
-  "type": "module",
-  "scripts": {
-    "check": "node cli.ts check",
-    "fix": "node cli.ts fix"
-  }
-}

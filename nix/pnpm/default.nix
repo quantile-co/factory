@@ -27,16 +27,6 @@ in
       );
       description = "Native package.json seed; existing project scripts, dependencies and pins stay repository-owned.";
     };
-    repoPackageJsonFile = lib.mkOption {
-      type = lib.types.path;
-      default = ../../etc/pnpm/apps/repo/package.json;
-      description = "Repository-owned app manifest seed for managed-file checks and fixes.";
-    };
-    repoCliFile = lib.mkOption {
-      type = lib.types.path;
-      default = ../../etc/pnpm/apps/repo/cli.ts;
-      description = "Minimal repository CLI seed; consumers extend their own checks and fixes.";
-    };
     workspaceFile = lib.mkOption {
       type = lib.types.path;
       default = ../../etc/pnpm/pnpm-workspace.yaml;
