@@ -201,9 +201,7 @@ it("publishes Nix outputs to Cachix or Namespace, never both", () => {
         const path = join(temporary, `${nixCache}-${name}.yaml`);
         writeFileSync(path, files[name]);
         const data = workflow(path);
-        expect(data.permissions["id-token"]).toBe(
-          nixCache === "namespace" ? "write" : undefined,
-        );
+        expect(data.permissions["id-token"]).toBe("write");
         expect(files[name]).not.toContain("TURBO_");
         for (const job of Object.values<{
           steps: Array<{
@@ -217,7 +215,12 @@ it("publishes Nix outputs to Cachix or Namespace, never both", () => {
           );
           expect(cachix?.with?.name).toBe(`\${{ github.repository_owner }}`);
           expect(cachix?.with?.authToken).toBe(
-            nixCache === "cachix" ? "injected-by-namespace-egress" : undefined,
+            nixCache === "cachix"
+              ? `\${{ github.ref == 'refs/heads/main' && 'replaced-from-vault' || '' }}`
+              : undefined,
+          );
+          expect(files[name].includes("CACHIX_VAULT_OBJECT")).toBe(
+            nixCache === "cachix",
           );
           const tasks = job.steps.filter(
             (step) => step.env?.NIX_CACHE_PROVIDER !== undefined,
@@ -347,12 +350,16 @@ it("keeps protected deployment gates and signed Nix substitutions", () => {
           .map((line: string) => line.trim())
           .filter((line: string) => /^require-sigs\s*=/.test(line)),
       ).toEqual(["require-sigs = true"]);
-      // The runner profile's egress policy injects the Cachix writer token;
-      // no job holds it.
-      const cachix = job.steps.find((step: { uses?: string }) =>
-        step.uses?.startsWith("cachix/cachix-action@"),
+      // Only main jobs configure the Cachix writer token; other jobs only read.
+      const steps = job.steps.map((step: { name: string }) => step.name);
+      const cachix = steps.indexOf("Set up Cachix");
+      expect(job.steps[cachix + 1].name).toBe(
+        "Configure the Cachix writer token",
       );
-      expect(cachix.with.authToken).toBe("injected-by-namespace-egress");
+      expect(job.steps[cachix + 1].if).toBe("github.ref == 'refs/heads/main'");
+      expect(job.steps[cachix].with.authToken).toBe(
+        `\${{ github.ref == 'refs/heads/main' && 'replaced-from-vault' || '' }}`,
+      );
     }
   }
   // The template builds only; Factory adds the npm release and stage jobs.
@@ -363,7 +370,9 @@ it("keeps protected deployment gates and signed Nix substitutions", () => {
 
 it("stages Factory's npm package from released bytes with OIDC on a GitHub-hosted runner", () => {
   const data = workflow(join(root, ".github/workflows/build.yaml"));
-  expect(data.permissions).toEqual({ contents: "read" });
+  // Build's OIDC token reveals the Cachix writer token; npm rejects it
+  // because Build runs on Namespace, not a GitHub-hosted runner.
+  expect(data.permissions).toEqual({ contents: "read", "id-token": "write" });
   expect(Object.keys(data.on)).toEqual(["workflow_dispatch"]);
   expect(data.on.workflow_dispatch.inputs.npm_package.options).toEqual([
     "github",
@@ -377,7 +386,7 @@ it("stages Factory's npm package from released bytes with OIDC on a GitHub-hoste
   expect(build.steps.at(-1).with.path).toBe("dist/npm/");
   expect(release.needs).toBe("build");
   expect(release.permissions).toEqual({ checks: "read", contents: "write" });
-  // npm trusts only GitHub-hosted runners, and only this job holds id-token.
+  // npm trusts only GitHub-hosted runners, so only this job can stage.
   expect(stage.needs).toEqual(["build", "release"]);
   expect(stage.permissions).toEqual({ contents: "read", "id-token": "write" });
   for (const job of [release, stage]) {

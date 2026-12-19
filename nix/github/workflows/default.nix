@@ -65,18 +65,23 @@ let
           ((goCachePaths volume) + "\n" + install)
         ]
         source;
-  # Each Nix output goes to one cache. Public repositories push to Cachix: the
-  # runner profile's egress policy injects its writer token. Private ones push
+  # Each Nix output goes to one cache. Public repositories push to Cachix: main
+  # jobs reveal its writer token with their GitHub OIDC token. Private ones push
   # only to Namespace and read Cachix: their withNixCache wrapper reads the
   # Namespace Nix cache with the runner's credentials and, when the job can
   # request a GitHub OIDC token, reveals the Vault signing key just to sign and
   # publish.
   nixcache = config.quantile-co.factory.nixcache;
   namespaceNix = cfg.nixCache == "namespace";
+  # The authToken line through the step that writes the real token, verbatim
+  # from the template; private repositories drop both and never push to Cachix.
   cachixWriter =
-    "          # The runner profile's egress policy injects the Cachix writer token\n"
-    + "          # for cachix.org; the action pushes only when authToken is set.\n"
-    + "          authToken: injected-by-namespace-egress\n";
+    let
+      source = builtins.readFile ../../../etc/github/workflows/check.yaml;
+      start = "          # The action pushes only when authToken is set.";
+      end = "| cachix authtoken --stdin\n";
+    in
+    start + lib.head (lib.splitString end (lib.elemAt (lib.splitString start source) 1)) + end;
   cacheJob =
     source:
     let
@@ -110,7 +115,7 @@ let
           "          TURBO_CACHE: local:rw\n"
         ]
         [
-          (lib.optionalString (!namespaceNix) cachixWriter)
+          (if namespaceNix then "          useDaemon: false\n" else cachixWriter)
           (
             marker
             + "          NIX_CACHE_PROVIDER: ${cfg.nixCache}\n"
@@ -124,17 +129,6 @@ let
           ""
         ]
         source;
-  # Fork jobs receive no OIDC token whatever the request.
-  idToken =
-    source:
-    if cfg.nixCache == "cachix" || lib.hasInfix "  id-token: write\n" source then
-      source
-    else
-      let
-        permissions = "\npermissions:\n  contents: read\n";
-      in
-      assert lib.assertMsg (lib.hasInfix permissions source) "Workflow permissions changed";
-      builtins.replaceStrings [ permissions ] [ (permissions + "  id-token: write\n") ] source;
 in
 {
   options.quantile-co.factory.github.workflows = {
@@ -179,18 +173,18 @@ in
     };
     check.configFile = lib.mkOption {
       type = lib.types.path;
-      default = builtins.toFile "check.yaml" (idToken (cacheJob (ordinaryWorkflow "check")));
+      default = builtins.toFile "check.yaml" (cacheJob (ordinaryWorkflow "check"));
       description = "Check workflow.";
     };
     test.configFile = lib.mkOption {
       type = lib.types.path;
-      default = builtins.toFile "test.yaml" (idToken (cacheJob (ordinaryWorkflow "test")));
+      default = builtins.toFile "test.yaml" (cacheJob (ordinaryWorkflow "test"));
       description = "Test workflow.";
     };
     build.configFile = lib.mkOption {
       type = lib.types.path;
       default = builtins.toFile "build.yaml" (
-        idToken (cacheJob (builtins.readFile ../../../etc/github/workflows/build.yaml))
+        cacheJob (builtins.readFile ../../../etc/github/workflows/build.yaml)
       );
       description = "Build workflow.";
     };

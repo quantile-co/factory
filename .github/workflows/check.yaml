@@ -6,6 +6,7 @@ on:
 
 permissions:
   contents: read
+  id-token: write
 
 env:
   pnpm_config_store_dir: /home/runner/.cache/pnpm-store
@@ -34,10 +35,32 @@ jobs:
         uses: cachix/cachix-action@38b082610b782e7e93e209c35fd730d399dee866 # v17
         with:
           name: ${{ github.repository_owner }}
-          # The runner profile's egress policy injects the Cachix writer token
-          # for cachix.org; the action pushes only when authToken is set.
-          authToken: injected-by-namespace-egress
+          # The action pushes only when authToken is set. Main jobs set this
+          # placeholder; the next step replaces it with the real token.
+          authToken: ${{ github.ref == 'refs/heads/main' && 'replaced-from-vault' || '' }}
           useDaemon: false
+
+      # Only a main job's OIDC token can reveal the Cachix writer token: the
+      # Namespace trust relationship matches refs/heads/main alone. The token
+      # goes straight into Cachix's config for the post-job push and is never
+      # printed or passed as a step output. Other jobs only read Cachix.
+      - name: Configure the Cachix writer token
+        if: github.ref == 'refs/heads/main'
+        env:
+          NAMESPACE_TENANT: tenant_0e7ev46jjuep2
+          CACHIX_VAULT_OBJECT: sec_b5pvt4t10o
+        shell: nix shell --inputs-from . nixpkgs#namespace-cli nixpkgs#jq --command bash -euo pipefail {0}
+        run: |
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          jwt=$(curl -fsS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=namespace-cachix" | jq -r .value)
+          vault() { XDG_CONFIG_HOME="$work" TMPDIR="$work" nsc --keychain cachix "$@"; }
+          vault auth exchange-oidc-token --tenant_id "$NAMESPACE_TENANT" --token "$jwt" --duration 15m
+          printf 'TOKEN=%s\n' "$CACHIX_VAULT_OBJECT" > "$work/envdef"
+          exported=$(vault vault export --envdef "$work/envdef" | tail -n 1)
+          grep -q '^TOKEN=.' "$exported"
+          sed -n 's/^TOKEN=//p' "$exported" | cachix authtoken --stdin
 
       # GitHub's workflow-job webhook exports these step durations to ClickStack.
       - name: Prepare dev shell

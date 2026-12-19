@@ -13,9 +13,5 @@
     {
       "volume_size_gb": 20
     }
-  ],
-  "network_policy": {
-    "egress": "EGRESS_POLICY_TAG",
-    "egress_policy_tag": "factory"
-  }
+  ]
 }
