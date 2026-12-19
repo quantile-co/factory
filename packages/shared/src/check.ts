@@ -5,11 +5,12 @@
  * as check configs, hooks and dependency pins. The quantile-factory GitHub
  * App's Check squared holds a change to them until an owner allows it,
  * using the copy compiled into the factory app's production release, so a
- * commit cannot change its own rule. The Amp factory plugin (amp.ts) bundles
- * this copy to warn agents as they edit. First version: whole files, tests
- * excluded (#186).
+ * commit cannot change its own rule. This floor applies to every repository;
+ * each repository adds its own paths in checkConfigFile. The Amp factory
+ * plugin (amp.ts) bundles this copy to warn agents as they edit. First
+ * version: whole files, tests excluded (#186, #212).
  */
-export const rewardHackFiles = [
+export const checkSquaredFiles = [
   // Package manager and dependency pins.
   "**/package.json",
   "**/pnpm-lock.yaml",
@@ -59,17 +60,52 @@ export const rewardHackFiles = [
   "apps/repo/**",
   "apps/github/**",
   "nix/**",
-  "etc/**",
   // Policies, baselines and thresholds.
   "**/*.rego",
   "policy/**",
-  // The factory app and this rule.
-  "apps/web/**",
-  "packages/shared/**",
 ];
 
-/** Renovate's own configuration needs an owner even in a Renovate push. */
+/**
+ * A repository's own protected paths, added to the floor. Check squared reads
+ * it from the default branch, never from the change it evaluates, so a change
+ * cannot unprotect the files it edits. Factory's Nix option check-squared
+ * generates it.
+ */
+export const checkConfigFile = ".github/check-squared.json";
+
+/**
+ * The protected paths in a checkConfigFile, or undefined when the file is not
+ * exactly an object with a protectedPaths array of strings. The file can only
+ * add paths: no key removes a floor path or exempts a file.
+ */
+export function parseProtectedPaths(
+  text: string,
+): readonly string[] | undefined {
+  let config: unknown;
+  try {
+    config = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  if (
+    typeof config !== "object" ||
+    config === null ||
+    Object.keys(config).join() !== "protectedPaths" ||
+    !("protectedPaths" in config)
+  )
+    return undefined;
+  const paths: unknown = config.protectedPaths;
+  if (!Array.isArray(paths)) return undefined;
+  const strings = paths.filter((path) => typeof path === "string");
+  return strings.length === paths.length ? strings : undefined;
+}
+
+/**
+ * Renovate's own configuration, and the repository's protected paths, need
+ * an owner even in a Renovate push.
+ */
 export const renovateConfigFiles = [
+  checkConfigFile,
   "**/renovate.json",
   "**/renovate.json5",
   "**/.renovaterc*",
@@ -110,9 +146,16 @@ export function isRenovateConfig(path: string): boolean {
   return matchesAny(path, renovateConfigFiles);
 }
 
-export function isRewardHackFile(path: string): boolean {
+/** Whether a change to path needs an owner, given the repository's additions. */
+export function isCheckSquaredFile(
+  path: string,
+  protectedPaths: readonly string[] = [],
+): boolean {
   if (isRenovateConfig(path)) return true;
-  return matchesAny(path, rewardHackFiles) && !matchesAny(path, testFiles);
+  return (
+    matchesAny(path, [...checkSquaredFiles, ...protectedPaths]) &&
+    !matchesAny(path, testFiles)
+  );
 }
 
 /** The account GitHub records for commits made with a workflow's job token. */
@@ -148,6 +191,11 @@ export interface Change {
   readonly marked: ReadonlySet<string>;
   /** GitHub returned only part of the comparison. */
   readonly truncated: boolean;
+  /**
+   * The default branch's checkConfigFile paths: empty without the file,
+   * undefined when the file is invalid.
+   */
+  readonly protectedPaths: readonly string[] | undefined;
 }
 
 export interface Verdict {
@@ -168,6 +216,7 @@ export function evaluate({
   commits,
   marked,
   truncated,
+  protectedPaths,
 }: Change): Verdict {
   if (truncated)
     return {
@@ -176,7 +225,15 @@ export function evaluate({
       summary:
         "GitHub returned only part of this comparison, so it cannot list every changed file.",
     };
-  const gated = files.filter(isRewardHackFile);
+  if (protectedPaths === undefined)
+    return {
+      conclusion: "action_required",
+      title: "An owner must allow this change",
+      summary: `\`${checkConfigFile}\` on the default branch is not an object with only a \`protectedPaths\` array of strings, so Check squared cannot tell which files this repository protects.`,
+    };
+  const gated = files.filter((path) =>
+    isCheckSquaredFile(path, protectedPaths),
+  );
   if (gated.length === 0)
     return {
       conclusion: "success",

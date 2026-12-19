@@ -71,7 +71,7 @@ interface Posted {
   readonly name: string;
   readonly head_sha: string;
   readonly conclusion?: string;
-  readonly output?: { readonly title?: string };
+  readonly output?: { readonly title?: string; readonly summary?: string };
 }
 
 export interface FakeGitHub {
@@ -107,6 +107,7 @@ export function github({
   runs = [checkWorkflow()],
   statuses = [],
   marks = [],
+  config,
 }: {
   readonly files?: readonly string[];
   readonly commits?: readonly Commit[];
@@ -118,6 +119,8 @@ export function github({
     readonly sha: string;
     readonly title?: string;
   }[];
+  /** The default branch's .github/check-squared.json; absent when undefined. */
+  readonly config?: string;
 } = {}): FakeGitHub {
   const calls: { method: string; path: string; body: unknown }[] = [];
   const posted: Posted[] = marks.map(({ name, sha, title = "" }) => ({
@@ -146,6 +149,10 @@ export function github({
         commits,
         total_commits: commits.length,
       });
+    if (path === "/contents/.github/check-squared.json")
+      return config === undefined || url.searchParams.get("ref") !== "main"
+        ? new Response("", { status: 404 })
+        : Response.json({ content: Buffer.from(config).toString("base64") });
     if (path.startsWith("/orgs/") && path.includes("/memberships/"))
       return role === "none"
         ? new Response("", { status: 404 })

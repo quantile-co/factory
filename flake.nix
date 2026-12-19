@@ -170,6 +170,17 @@
               turboCache = "namespace";
             };
 
+            # Check squared also protects the factory app and this rule, the
+            # configs downstream repositories copy, and the code their checks run.
+            check-squared.protectedPaths = [
+              "etc/**"
+              "apps/web/**"
+              "packages/shared/**"
+              "packages/github/**"
+              "packages/namespace/**"
+              "packages/nix/**"
+            ];
+
             # Public package outputs.
             flake.packages = {
               amp = agents.amp;
@@ -381,6 +392,7 @@
                 }
               );
               ".github/actionlint.yaml" = copy factory.actionlint.configFile;
+              ".github/check-squared.json" = copy factory.check-squared.configFile;
               ".github/workflows/check.yaml" = copy factory.github.workflows.check.configFile;
               ".github/workflows/github-code-quality.yaml" = copy factory.github.workflows.codeQuality.configFile;
               ".github/workflows/test.yaml" = copy factory.github.workflows.test.configFile;
@@ -420,6 +432,7 @@
         default = ./nix;
         amp = ./nix/amp;
         brand = ./nix/brand;
+        check-squared = ./nix/check-squared;
         actionlint = ./nix/actionlint;
         clang-format = ./nix/clang-format;
         clang-tidy = ./nix/clang-tidy;

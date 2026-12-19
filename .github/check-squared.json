@@ -1,0 +1,10 @@
+{
+  "protectedPaths": [
+    "etc/**",
+    "apps/web/**",
+    "packages/shared/**",
+    "packages/github/**",
+    "packages/namespace/**",
+    "packages/nix/**"
+  ]
+}

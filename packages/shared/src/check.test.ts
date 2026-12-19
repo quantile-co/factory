@@ -1,9 +1,11 @@
 import { expect, it } from "vitest";
 import {
   type Commit,
+  checkConfigFile,
   evaluate,
   githubActionsBot,
-  isRewardHackFile,
+  isCheckSquaredFile,
+  parseProtectedPaths,
 } from "./check.ts";
 
 const renovate: Commit = {
@@ -19,6 +21,9 @@ const person: Commit = {
   committer: { login: "aj-welch" },
   commit: { verification: { verified: true } },
 };
+
+// Factory's own additions, from its .github/check-squared.json.
+const factory = ["etc/**", "apps/web/**", "packages/shared/**"];
 
 it("flags dependency, check and workflow files but not tests or ordinary source", () => {
   for (const path of [
@@ -42,8 +47,9 @@ it("flags dependency, check and workflow files but not tests or ordinary source"
     "apps/web/.oxlintrc.json",
     ".oxlint/plugin.ts",
     ".amp/plugins/factory.js",
+    checkConfigFile,
   ])
-    expect(isRewardHackFile(path), path).toBe(true);
+    expect(isCheckSquaredFile(path, factory), path).toBe(true);
   for (const path of [
     "README.md",
     "packages/github/src/build.ts",
@@ -52,7 +58,68 @@ it("flags dependency, check and workflow files but not tests or ordinary source"
     "apps/web/src/features/github/server/github.test.ts",
     "packages/shared/src/check.test.ts",
   ])
-    expect(isRewardHackFile(path), path).toBe(false);
+    expect(isCheckSquaredFile(path, factory), path).toBe(false);
+});
+
+it("gates Factory's own app and rule only where a repository's config lists them", () => {
+  // The handbook's Docusaurus site, which once needed an owner for a color.
+  for (const path of [
+    "apps/web/src/css/custom.css",
+    "apps/web/src/theme/DocCard/index.tsx",
+    "etc/notes.md",
+    "packages/shared/src/check.ts",
+  ])
+    expect(isCheckSquaredFile(path), path).toBe(false);
+  expect(
+    isCheckSquaredFile("apps/web/docusaurus.config.ts", [
+      "apps/web/docusaurus.config.ts",
+    ]),
+  ).toBe(true);
+  // A repository's additions keep the floor's test exclusion.
+  expect(isCheckSquaredFile("etc/x.test.ts", factory)).toBe(false);
+});
+
+it("reads only an object with exactly a protectedPaths array of strings", () => {
+  expect(parseProtectedPaths('{ "protectedPaths": ["apps/web/**"] }')).toEqual([
+    "apps/web/**",
+  ]);
+  expect(parseProtectedPaths('{ "protectedPaths": [] }')).toEqual([]);
+  for (const text of [
+    "",
+    "not json",
+    "null",
+    '["apps/web/**"]',
+    "{}",
+    '{ "protectedPaths": "apps/web/**" }',
+    '{ "protectedPaths": ["apps/web/**", 1] }',
+    // No key can exempt a file from the floor.
+    '{ "protectedPaths": [], "unprotectedPaths": ["nix/**"] }',
+  ])
+    expect(parseProtectedPaths(text), text).toBeUndefined();
+});
+
+it("holds every change while the default branch's config is invalid", () => {
+  const held = evaluate({
+    files: ["README.md"],
+    commits: [person],
+    marked,
+    truncated: false,
+    protectedPaths: undefined,
+  });
+  expect(held.conclusion).toBe("action_required");
+  expect(held.summary).toContain(checkConfigFile);
+});
+
+it("needs an owner for the config even in a marked Renovate update", () => {
+  expect(
+    evaluate({
+      files: [checkConfigFile],
+      commits: [renovate],
+      marked,
+      truncated: false,
+      protectedPaths: [],
+    }).conclusion,
+  ).toBe("action_required");
 });
 
 it("passes an ordinary change and holds one that touches a check file", () => {
@@ -62,6 +129,7 @@ it("passes an ordinary change and holds one that touches a check file", () => {
       commits: [person],
       marked,
       truncated: false,
+      protectedPaths: [],
     }).conclusion,
   ).toBe("success");
   const held = evaluate({
@@ -69,6 +137,7 @@ it("passes an ordinary change and holds one that touches a check file", () => {
     commits: [person],
     marked,
     truncated: false,
+    protectedPaths: [],
   });
   expect(held.conclusion).toBe("action_required");
   expect(held.summary).toContain("`pnpm-lock.yaml`");
@@ -82,6 +151,7 @@ it("holds a rename that moves a gated file away", () => {
       commits: [person],
       marked,
       truncated: false,
+      protectedPaths: [],
     }).conclusion,
   ).toBe("action_required");
 });
@@ -89,14 +159,20 @@ it("holds a rename that moves a gated file away", () => {
 it("passes a marked Renovate update without an owner, except for Renovate's own config", () => {
   const files = ["package.json", "pnpm-lock.yaml"];
   expect(
-    evaluate({ files, commits: [renovate, renovate], marked, truncated: false })
-      .conclusion,
+    evaluate({
+      files,
+      commits: [renovate, renovate],
+      marked,
+      truncated: false,
+      protectedPaths: [],
+    }).conclusion,
   ).toBe("success");
   const own = evaluate({
     files: [...files, ".github/renovate.json"],
     commits: [renovate],
     marked,
     truncated: false,
+    protectedPaths: [],
   });
   expect(own.conclusion).toBe("action_required");
   expect(own.summary).toContain("`.github/renovate.json`");
@@ -120,7 +196,8 @@ it("does not exempt an unmarked job-token commit or a marked commit GitHub did n
     [],
   ])
     expect(
-      evaluate({ files, commits, marked, truncated: false }).conclusion,
+      evaluate({ files, commits, marked, truncated: false, protectedPaths: [] })
+        .conclusion,
     ).toBe("action_required");
 });
 
@@ -131,6 +208,7 @@ it("holds a comparison GitHub truncated, even when no listed file is a check fil
       commits: [renovate],
       marked,
       truncated: true,
+      protectedPaths: [],
     }).conclusion,
   ).toBe("action_required");
 });

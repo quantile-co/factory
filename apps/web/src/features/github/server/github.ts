@@ -6,8 +6,10 @@ import {
 } from "node:crypto";
 import {
   type Commit,
+  checkConfigFile,
   evaluate,
   isJobTokenCommit,
+  parseProtectedPaths,
   type Verdict,
 } from "@quantile-co/factory-shared/check";
 
@@ -200,6 +202,29 @@ async function ci(
   return "failed";
 }
 
+/**
+ * The repository's own protected paths, read from the default branch so the
+ * change under evaluation cannot unprotect what it edits. A missing file adds
+ * none; an invalid one is undefined, which holds the change.
+ */
+async function protectedPaths(
+  repository: Repository,
+  github: GitHub,
+): Promise<readonly string[] | undefined> {
+  try {
+    // GitHub documents this response shape for a file's contents.
+    const { content } = (await github(
+      `/repos/${repository.full_name}/contents/${checkConfigFile}?ref=${encodeURIComponent(repository.default_branch)}`,
+    )) as { content?: string };
+    return parseProtectedPaths(
+      Buffer.from(content ?? "", "base64").toString("utf8"),
+    );
+  } catch (error) {
+    if (error instanceof GitHubFailure && error.status === 404) return [];
+    throw error;
+  }
+}
+
 async function changes(
   repository: Repository,
   headSha: string,
@@ -209,9 +234,16 @@ async function changes(
 ): Promise<Verdict> {
   const base = encodeURIComponent(repository.default_branch);
   // GitHub documents this response shape for a commit comparison.
-  const compare = (await github(
-    `/repos/${repository.full_name}/compare/${base}...${headSha}?per_page=100`,
-  )) as { files?: CompareFile[]; commits: Commit[]; total_commits: number };
+  const [compare, paths] = await Promise.all([
+    github(
+      `/repos/${repository.full_name}/compare/${base}...${headSha}?per_page=100`,
+    ) as Promise<{
+      files?: CompareFile[];
+      commits: Commit[];
+      total_commits: number;
+    }>,
+    protectedPaths(repository, github),
+  ]);
   const files = (compare.files ?? []).flatMap((file) =>
     file.previous_filename === undefined
       ? [file.filename]
@@ -236,6 +268,7 @@ async function changes(
     truncated:
       (compare.files ?? []).length >= 300 ||
       compare.commits.length < compare.total_commits,
+    protectedPaths: paths,
   });
 }
 
