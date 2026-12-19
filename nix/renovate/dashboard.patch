@@ -1,0 +1,460 @@
+diff --git a/lib/workers/repository/dependency-dashboard.ts b/lib/workers/repository/dependency-dashboard.ts
+index f9c8f7d..41c3b82 100644
+--- a/lib/workers/repository/dependency-dashboard.ts
++++ b/lib/workers/repository/dependency-dashboard.ts
+@@ -11,6 +11,7 @@ import type { RenovateConfig } from '../../config/types.ts';
+ import { logger } from '../../logger/index.ts';
+ import type { PackageFile } from '../../modules/manager/types.ts';
+ import { platform } from '../../modules/platform/index.ts';
++import { scm } from '../../modules/platform/scm.ts';
+ import { coerceArray } from '../../util/array.ts';
+ import { emojify } from '../../util/emoji.ts';
+ import { regEx } from '../../util/regex.ts';
+@@ -240,7 +241,10 @@ function getListItem(
+   branch: BranchConfig,
+   type: DependencyDashboardListItemType,
+ ): string {
+-  let item = getCheckbox(`${type}-branch=${branch.branchName}`);
++  let item =
++    type === 'none'
++      ? ' - '
++      : getCheckbox(`${type}-branch=${branch.branchName}`);
+   if (branch.prNo) {
+     // TODO: types (#22198)
+     item += `[${branch.prTitle!}](../pull/${branch.prNo})`;
+@@ -257,87 +261,6 @@ function getListItem(
+   return `${item} (${uniquePackages.join(', ')})\n`;
+ }
+ 
+-function splitBranchesByCategory(filteredBranches: BranchConfig[]): {
+-  categories: Record<string, BranchConfig[]>;
+-  uncategorized: BranchConfig[];
+-  hasCategorized: boolean;
+-  hasUncategorized: boolean;
+-} {
+-  const categories: Record<string, BranchConfig[]> = {};
+-  const uncategorized: BranchConfig[] = [];
+-  let hasCategorized = false;
+-  let hasUncategorized = false;
+-  for (const branch of filteredBranches) {
+-    if (branch.dependencyDashboardCategory) {
+-      categories[branch.dependencyDashboardCategory] ??= [];
+-      categories[branch.dependencyDashboardCategory].push(branch);
+-      hasCategorized = true;
+-      continue;
+-    }
+-    uncategorized.push(branch);
+-    hasUncategorized = true;
+-  }
+-  return { categories, uncategorized, hasCategorized, hasUncategorized };
+-}
+-
+-function getBranchList(
+-  branches: BranchConfig[],
+-  listItemType: DependencyDashboardListItemType,
+-): string {
+-  return branches
+-    .map((branch: BranchConfig): string => getListItem(branch, listItemType))
+-    .join('');
+-}
+-
+-function getBranchesListMd(
+-  branches: BranchConfig[],
+-  predicate: (
+-    value: BranchConfig,
+-    index: number,
+-    array: BranchConfig[],
+-  ) => unknown,
+-  title: string,
+-  description: string,
+-  listItemType: DependencyDashboardListItemType = 'approvePr',
+-  bulkComment?: string,
+-  bulkMessage?: string,
+-  bulkIcon?: '🔐',
+-): string {
+-  const filteredBranches = branches.filter(predicate);
+-  if (filteredBranches.length === 0) {
+-    return '';
+-  }
+-  let result = `## ${title}\n\n${description}\n\n`;
+-  const { categories, uncategorized, hasCategorized, hasUncategorized } =
+-    splitBranchesByCategory(filteredBranches);
+-  if (hasCategorized) {
+-    for (const [category, branches] of Object.entries(categories).sort(
+-      ([keyA], [keyB]) =>
+-        keyA.localeCompare(keyB, undefined, { numeric: true }),
+-    )) {
+-      result = `${result.trimEnd()}\n\n`;
+-      result += `### ${category}\n\n`;
+-      result += getBranchList(branches, listItemType);
+-    }
+-    if (hasUncategorized) {
+-      result = `${result.trimEnd()}\n\n`;
+-      result += `### Others`;
+-    }
+-  }
+-  result = `${result.trimEnd()}\n\n`;
+-  result += getBranchList(uncategorized, listItemType);
+-
+-  if (bulkComment && bulkMessage && filteredBranches.length > 1) {
+-    if (hasCategorized) {
+-      result = `${result.trimEnd()}\n\n`;
+-      result += '### All\n\n';
+-    }
+-    result += getCheckbox(bulkComment);
+-    result += `${bulkIcon ? `${bulkIcon} ` : ''}**${bulkMessage}**${bulkIcon ? ` ${bulkIcon}` : ''}`;
+-  }
+-  return `${result.trimEnd()}\n\n`;
+-}
+-
+ function appendRepoProblems(config: RenovateConfig, issueBody: string): string {
+   let newIssueBody = issueBody;
+   const repoProblems = extractRepoProblems(config.repository);
+@@ -356,6 +279,171 @@ function appendRepoProblems(config: RenovateConfig, issueBody: string): string {
+   return newIssueBody;
+ }
+ 
++/** A workflow's token cannot push changes to .github/workflows/. */
++function isManual(branch: BranchConfig): boolean {
++  return branch.upgrades.some((upgrade) =>
++    upgrade.packageFile?.startsWith('.github/workflows/'),
++  );
++}
++
++interface FactoryItem {
++  branch: BranchConfig;
++  /** The checkbox a tick sends back to Renovate, or none. */
++  type: DependencyDashboardListItemType;
++  /** A short status in GitHub's and GitLab's words, shown first. */
++  status?: string;
++  /** What the status means for this update or what a tick does. */
++  note?: string;
++}
++
++interface FactorySections {
++  attention: FactoryItem[];
++  ready: FactoryItem[];
++  waiting: FactoryItem[];
++  progress: FactoryItem[];
++}
++
++/** Says how old a release held for minimumReleaseAge is. */
++function getAgeNote(branch: BranchConfig): string | undefined {
++  const released = Date.parse(branch.releaseTimestamp ?? '');
++  const minimum = branch.minimumReleaseAge;
++  if (Number.isNaN(released) || !minimum) {
++    return undefined;
++  }
++  const days = Math.floor((Date.now() - released) / 86_400_000);
++  return `released ${days === 1 ? '1 day' : `${days} days`} ago, needs ${minimum}`;
++}
++
++/**
++ * quantile-co/factory: sorts the dashboard's branches by what a reader can
++ * do about them. Every branch lands in exactly one section, with a status
++ * that uses GitHub's and GitLab's words for checks and jobs.
++ */
++async function getFactorySections(
++  config: SelectAllConfig,
++  branches: BranchConfig[],
++): Promise<FactorySections> {
++  const sections: FactorySections = {
++    attention: [],
++    ready: [],
++    waiting: [],
++    progress: [],
++  };
++  for (const branch of branches) {
++    const { branchName, result } = branch;
++    if (isManual(branch)) {
++      sections.attention.push({
++        branch,
++        type: 'none',
++        status: 'Manual',
++        note: 'changes `.github/workflows/`, which Renovate cannot push; apply it by hand',
++      });
++    } else if (result === 'error') {
++      sections.attention.push({
++        branch,
++        type: 'retry',
++        status: 'Error',
++        note: 'tick to retry',
++      });
++    } else if (result === 'pr-edited') {
++      sections.attention.push({
++        branch,
++        type: 'rebase',
++        status: 'Edited',
++        note: 'someone else pushed to its branch; tick to discard their commits and rebuild',
++      });
++    } else if (result === 'needs-approval') {
++      sections.ready.push({ branch, type: 'approve' });
++    } else if (
++      result === 'pending' &&
++      branch.pendingChecks &&
++      config.dependencyDashboardChecks?.[branchName] !== 'unpend'
++    ) {
++      sections.waiting.push({
++        branch,
++        type: 'unpend',
++        status: 'Minimum release age',
++        note: getAgeNote(branch),
++      });
++    } else if (result === 'not-scheduled') {
++      sections.waiting.push({
++        branch,
++        type: 'unschedule',
++        status: 'Schedule',
++      });
++    } else if (result === 'minimum-group-size-not-met') {
++      sections.waiting.push({
++        branch,
++        type: 'approveGroup',
++        status: 'Minimum group size',
++      });
++    } else if (
++      result === 'branch-limit-reached' ||
++      result === 'pr-limit-reached' ||
++      result === 'commit-per-run-limit-reached' ||
++      result === 'commit-hourly-limit-reached'
++    ) {
++      sections.waiting.push({
++        branch,
++        type: 'unlimit',
++        status: 'Rate limit',
++      });
++    } else if (result === 'needs-pr-approval') {
++      // The branch exists and the workflow merges it once Check passes.
++      // Renovate's own stability statuses must not hold a passed branch.
++      const status = await platform.getBranchStatus(branchName, true);
++      if (status === 'red') {
++        const sha = await scm.getBranchCommit(branchName);
++        sections.attention.push({
++          branch,
++          type: 'none',
++          status: 'Failed',
++          note: sha ? `[details](../commit/${sha})` : undefined,
++        });
++      } else if (status === 'green') {
++        sections.attention.push({
++          branch,
++          type: 'none',
++          status: 'Not merged',
++          note: 'passed Check but did not merge; the latest Renovate run says why',
++        });
++      } else {
++        sections.progress.push({ branch, type: 'none', status: 'Checking' });
++      }
++    } else {
++      sections.progress.push({
++        branch,
++        type: 'none',
++        status: result === 'pending' ? 'Checking' : 'Queued',
++        note: result === 'pending' ? undefined : 'for the next run',
++      });
++    }
++  }
++  return sections;
++}
++
++function getFactoryListMd(
++  title: string,
++  description: string,
++  items: FactoryItem[],
++  bulk?: string,
++): string {
++  if (items.length === 0) {
++    return '';
++  }
++  let result = `## ${title}\n\n${description}\n\n`;
++  for (const { branch, type, status, note } of items) {
++    const prTitle = [status && `**${status}**`, branch.prTitle, note]
++      .filter(isTruthy)
++      .join(' · ');
++    result += getListItem({ ...branch, prNo: undefined, prTitle }, type);
++  }
++  if (bulk && items.length > 1) {
++    result += ` - [ ] ${getMarkdownComment(approveAllPendingPrs)}**${bulk}**\n`;
++  }
++  return `${result}\n`;
++}
++
+ export async function ensureDependencyDashboard(
+   config: SelectAllConfig,
+   allBranches: BranchConfig[],
+@@ -507,79 +595,41 @@ export async function ensureDependencyDashboard(
+     issueBody += getAbandonedPackagesMd(config, packageFiles);
+   }
+ 
+-  issueBody += getBranchesListMd(
+-    branches,
+-    (branch) => branch.result === 'needs-approval',
+-    'Pending Approval',
+-    'The following branches are pending approval. To create them, click on a checkbox below.',
+-    'approve',
+-    approveAllPendingPrs,
+-    'Create all pending approval PRs at once',
+-    '🔐',
+-  );
+-  issueBody += getBranchesListMd(
+-    branches,
+-    (branch) => branch.result === 'minimum-group-size-not-met',
+-    'Group Size Not Met',
+-    'The following branches have not met their minimum group size. To create them, click on a checkbox below.',
+-    'approveGroup',
+-  );
+-  issueBody += getBranchesListMd(
+-    branches,
+-    (branch) => branch.result === 'not-scheduled',
+-    'Awaiting Schedule',
+-    'The following updates are awaiting their schedule. To get an update now, click on a checkbox below.',
+-    'unschedule',
+-    createAllAwaitingSchedulePrs,
+-    'Create all awaiting schedule PRs at once',
+-    '🔐',
+-  );
+-  issueBody += getBranchesListMd(
+-    branches,
+-    (branch) =>
+-      branch.result === 'branch-limit-reached' ||
+-      branch.result === 'pr-limit-reached' ||
+-      branch.result === 'commit-per-run-limit-reached' ||
+-      branch.result === 'commit-hourly-limit-reached',
+-    'Rate-Limited',
+-    'The following updates are currently rate-limited. To force their creation now, click on a checkbox below.',
+-    'unlimit',
+-    createAllRateLimitedPrs,
+-    'Create all rate-limited PRs at once',
+-    '🔐',
+-  );
+-  issueBody += getBranchesListMd(
+-    branches,
+-    (branch) => branch.result === 'error',
+-    'Errored',
+-    'The following updates encountered an error and will be retried. To force a retry now, click on a checkbox below.',
+-    'retry',
+-  );
+-  issueBody += getBranchesListMd(
+-    branches,
+-    (branch) => branch.result === 'needs-pr-approval',
+-    'PR Creation Approval Required',
+-    'The following branches exist but PR creation requires approval. To approve PR creation, click on a checkbox below.',
++  // quantile-co/factory: an update merges only when its branch passes the
++  // repository's own Check and the workflow's merge step fast-forwards the
++  // default branch. Pull requests are off, so no section or checkbox here
++  // offers one. Sections follow what a reader can do, most urgent first,
++  // and a tick always means "do it now".
++  const sections = await getFactorySections(config, branches);
++  const counts = [
++    [sections.attention.length, 'need attention'],
++    [sections.ready.length, 'ready'],
++    [sections.waiting.length, 'waiting'],
++    [sections.progress.length, 'in progress'],
++  ].filter(([n]) => n !== 0);
++  if (counts.length !== 0) {
++    issueBody += `**Updates:** ${counts.map(([n, label]) => `${n} ${label}`).join(' · ')}\n\n`;
++  }
++  issueBody += getFactoryListMd(
++    'Needs attention',
++    'Renovate cannot finish these updates on its own.',
++    sections.attention,
+   );
+-  issueBody += getBranchesListMd(
+-    branches,
+-    (branch) => branch.result === 'pr-edited',
+-    'PR Edited (Blocked)',
+-    'The following updates have been manually edited so Renovate will no longer make changes. To discard all commits and start over, click on a checkbox below.',
+-    'rebase',
++  issueBody += getFactoryListMd(
++    'Ready',
++    'Tick an update to build it and run Check. It merges into the default branch if Check passes.',
++    sections.ready,
++    'Update all ready',
+   );
+-  issueBody += getBranchesListMd(
+-    branches,
+-    (branch) => branch.result === 'pending',
+-    'Pending Status Checks',
+-    'The following updates await pending status checks. To force their creation now, click on a checkbox below.',
+-    'unpend',
++  issueBody += getFactoryListMd(
++    'Waiting',
++    'Renovate holds these back for the reason shown. Tick one to update now anyway.',
++    sections.waiting,
+   );
+-  issueBody += getBranchesListMd(
+-    branches,
+-    (branch) => branch.prBlockedBy === 'BranchAutomerge',
+-    'Pending Branch Automerge',
+-    'The following updates await pending status checks before automerging. To abort the branch automerge and create a PR instead, click on a checkbox below.',
++  issueBody += getFactoryListMd(
++    'In progress',
++    'Nothing to do: these merge on their own if Check passes.',
++    sections.progress,
+   );
+ 
+   const warn = getDepWarningsDashboard(packageFiles, config);
+@@ -588,51 +638,6 @@ export async function ensureDependencyDashboard(
+     issueBody += '\n';
+   }
+ 
+-  const otherRes = [
+-    'pending',
+-    'needs-approval',
+-    'needs-pr-approval',
+-    'not-scheduled',
+-    'pr-limit-reached',
+-    'commit-per-run-limit-reached',
+-    'commit-hourly-limit-reached',
+-    'branch-limit-reached',
+-    'already-existed',
+-    'error',
+-    'automerged',
+-    'pr-edited',
+-    'minimum-group-size-not-met',
+-  ];
+-  const inProgress = branches.filter(
+-    (branch) =>
+-      !otherRes.includes(branch.result!) &&
+-      branch.prBlockedBy !== 'BranchAutomerge',
+-  );
+-  issueBody += getBranchesListMd(
+-    inProgress,
+-    (branch) => !!branch.prBlockedBy || !branch.prNo,
+-    'Other Branches',
+-    'The following updates are pending. To force the creation of a PR, click on a checkbox below.',
+-    'other',
+-  );
+-  issueBody += getBranchesListMd(
+-    inProgress,
+-    (branch) => branch.prNo && !branch.prBlockedBy,
+-    'Open',
+-    'The following updates have all been created. To force a retry/rebase of any, click on a checkbox below.',
+-    'rebase',
+-    rebaseAllOpenPrs,
+-    'Click on this checkbox to rebase all open PRs at once',
+-  );
+-
+-  issueBody += getBranchesListMd(
+-    branches,
+-    (branch) => branch.result === 'already-existed',
+-    'PR Closed (Blocked)',
+-    'The following updates are blocked by an existing closed PR. To recreate the PR, click on a checkbox below.',
+-    'recreate',
+-  );
+-
+   if (!hasBranches) {
+     issueBody +=
+       'This repository currently has no open or pending branches.\n\n';
+diff --git a/lib/workers/repository/types.ts b/lib/workers/repository/types.ts
+index 912610a..eb20497 100644
+--- a/lib/workers/repository/types.ts
++++ b/lib/workers/repository/types.ts
+@@ -7,6 +7,7 @@ export type DependencyDashboardListItemType =
+   | 'approve'
+   | 'approveGroup'
+   | 'approvePr'
++  | 'none'
+   | 'other'
+   | 'rebase'
+   | 'recreate'
