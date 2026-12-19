@@ -140,12 +140,12 @@ export async function installationClient(
 }
 
 /** The titles of this app's successful marks on a commit, by mark name. */
-async function marks(
+export async function marks(
   repository: Repository,
   sha: string,
   appId: string,
   github: GitHub,
-) {
+): Promise<Map<string, string>> {
   // GitHub documents this response shape for a commit's check runs.
   const { check_runs: runs } = (await github(
     `/repos/${repository.full_name}/commits/${sha}/check-runs?app_id=${appId}&filter=all&per_page=100`,

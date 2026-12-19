@@ -108,6 +108,8 @@ export function github({
   statuses = [],
   marks = [],
   config,
+  compared = "ahead",
+  moved = false,
 }: {
   readonly files?: readonly string[];
   readonly commits?: readonly Commit[];
@@ -121,6 +123,10 @@ export function github({
   }[];
   /** The default branch's .github/check-squared.json; absent when undefined. */
   readonly config?: string;
+  /** How head compares with main. */
+  readonly compared?: "ahead" | "identical" | "diverged";
+  /** Main moved, so GitHub refuses to fast-forward it. */
+  readonly moved?: boolean;
 } = {}): FakeGitHub {
   const calls: { method: string; path: string; body: unknown }[] = [];
   const posted: Posted[] = marks.map(({ name, sha, title = "" }) => ({
@@ -145,6 +151,7 @@ export function github({
     if (path === "") return Response.json(repository);
     if (path.startsWith("/compare/"))
       return Response.json({
+        status: compared,
         files: files.map((filename) => ({ filename })),
         commits,
         total_commits: commits.length,
@@ -153,6 +160,10 @@ export function github({
       return config === undefined || url.searchParams.get("ref") !== "main"
         ? new Response("", { status: 404 })
         : Response.json({ content: Buffer.from(config).toString("base64") });
+    if (path === "/git/refs/heads/main" && method === "PATCH")
+      return moved
+        ? new Response("", { status: 422 })
+        : Response.json({ object: body });
     if (path.startsWith("/orgs/") && path.includes("/memberships/"))
       return role === "none"
         ? new Response("", { status: 404 })

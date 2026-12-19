@@ -68,7 +68,8 @@ jobs:
       # one batch, which gets one Check and one fast-forward of main, so each
       # update costs one Check however many are ticked. A batch that fails
       # splits in halves; an update that fails alone stays on the Dependency
-      # Dashboard and fails the run.
+      # Dashboard and fails the run. Only people and the factory app may
+      # update main (#213), so the app makes the fast-forward.
       - name: Run Renovate and merge what passes Check
         env:
           RENOVATE_PLATFORM: github
@@ -89,17 +90,24 @@ jobs:
           commits="$RUNNER_TEMP/commits.tsv"
           failed=0
 
-          # Have the factory app mark commits (the app checks this run's OIDC token,
-          # so the gate passes them without an owner) and dispatch Check on them, since
-          # job-token commits start no workflows. $1 lists branch<TAB>sha lines.
-          submit() {
-            [ -s "$1" ] || return 0
-            jq -Rn '{commits: [inputs | split("\t")[1]]}' "$1" > "$RUNNER_TEMP/commits.json"
+          # POST the JSON file $2 to the factory app's route $1 with this run's OIDC
+          # token, which proves the call comes from this workflow on main.
+          factory() {
+            local oidc
             oidc="$(printf 'Authorization: bearer %s\n' "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" |
               curl -fsS -H @- "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=quantile-factory" | jq -r .value)"
             printf 'Authorization: Bearer %s\n' "$oidc" |
-              curl -fsS --retry 3 --retry-all-errors -H @- -H 'Content-Type: application/json' \
-                --data-binary "@$RUNNER_TEMP/commits.json" https://factory-seven-gray.vercel.app/api/renovate
+              curl -sS --fail-with-body --retry 3 --retry-all-errors -H @- -H 'Content-Type: application/json' \
+                --data-binary "@$2" "https://factory-seven-gray.vercel.app/api/$1"
+          }
+
+          # Have the factory app mark commits, so the gate passes them without an owner,
+          # and dispatch Check on them, since job-token commits start no workflows. $1
+          # lists branch<TAB>sha lines.
+          submit() {
+            [ -s "$1" ] || return 0
+            jq -Rn '{commits: [inputs | split("\t")[1]]}' "$1" > "$RUNNER_TEMP/commits.json"
+            factory renovate "$RUNNER_TEMP/commits.json"
             cut -f1 "$1" | sort -u | while read -r branch; do
               gh workflow run check.yaml --ref "$branch" < /dev/null
             done
@@ -180,29 +188,27 @@ jobs:
           }
           JQ
 
-          # Build, check and merge one batch; $1 holds the branches as JSON.
+          # Build, check and merge one batch; $1 holds the branches as JSON. The factory
+          # app fast-forwards main only to a batch of its marked commits that passes
+          # Check squared.
           round=0
           batch() {
             local sha
             round=$((round + 1))
             jq -f "$RUNNER_TEMP/batch.jq" "$1" > "$RUNNER_TEMP/batch-$round.json"
-            export RENOVATE_X_STATIC_REPO_CONFIG_FILE="$RUNNER_TEMP/batch-$round.json"
-            RENOVATE_CHECKED_BRANCHES=renovate/batch pass "batch-$round" || true
+            RENOVATE_X_STATIC_REPO_CONFIG_FILE="$RUNNER_TEMP/batch-$round.json" \
+              RENOVATE_CHECKED_BRANCHES=renovate/batch pass "batch-$round" || true
             sha="$(awk -F '\t' '$1 == "renovate/batch" { print $2 }' "$commits" | tail -n 1)"
             if [ -z "$sha" ]; then
               echo "::warning::Renovate could not build renovate/batch from $(jq -r 'map(.branchName) | join(", ")' "$1")"
-              unset RENOVATE_X_STATIC_REPO_CONFIG_FILE
               return 1
             fi
-            if ! passed renovate/batch "$sha"; then
-              unset RENOVATE_X_STATIC_REPO_CONFIG_FILE
-              return 1
-            fi
-            pass "merge-$round" || true
-            unset RENOVATE_X_STATIC_REPO_CONFIG_FILE
-            if ! jq -e 'select(.msg == "Branch automerged" and .branch == "renovate/batch")' \
-              "$RUNNER_TEMP/renovate-merge-$round.ndjson" > /dev/null; then
-              echo "::error::renovate/batch passed Check but did not merge; main may have moved"
+            passed renovate/batch "$sha" || return 1
+            jq -n --arg sha "$sha" '{sha: $sha}' > "$RUNNER_TEMP/merge.json"
+            if factory renovate/merge "$RUNNER_TEMP/merge.json"; then
+              gh api -X DELETE "repos/$GH_REPO/git/refs/heads/renovate/batch" > /dev/null
+            else
+              echo "::error::renovate/batch passed Check but the factory app did not fast-forward main to it"
               failed=1
             fi
           }

@@ -7,8 +7,6 @@
     "osvVulnerabilitySummary": "unresolved",
     "footer": "Updates in the **workflow files (a person applies these)** group change `.github/workflows/`, which Renovate's job token cannot push. Apply them by hand; ticking one here fails under Errored."
   },
-  "automerge": true,
-  "automergeType": "branch",
   "platformCommit": "enabled",
   "postUpdateOptions": ["pnpmDedupe"],
   "prCreation": "approval",
@@ -20,8 +18,7 @@
     {
       "description": "The job token cannot push workflow files, so a person applies these updates.",
       "matchFileNames": [".github/workflows/**"],
-      "groupName": "workflow files (a person applies these)",
-      "automerge": false
+      "groupName": "workflow files (a person applies these)"
     }
   ]
 }

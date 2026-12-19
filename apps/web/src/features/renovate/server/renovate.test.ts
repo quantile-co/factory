@@ -1,6 +1,7 @@
 import { generateKeyPairSync, sign } from "node:crypto";
 import { expect, it } from "vitest";
 import {
+  checkWorkflow,
   env,
   github,
   head,
@@ -11,6 +12,7 @@ import { checkName, renovateMark } from "@/features/github/server/github.ts";
 import {
   audience,
   markRenovateCommits,
+  mergeRenovateBatch,
 } from "@/features/renovate/server/renovate.ts";
 
 const { privateKey, publicKey } = generateKeyPairSync("rsa", {
@@ -80,12 +82,22 @@ it("marks Renovate's job-token commits and passes them through Check squared", a
 });
 
 it("refuses a token from any other workflow, branch, organization or audience before reading the body", async () => {
-  for (const [status, overrides] of [
-    [403, { workflow_ref: workflow.replace("main", "renovate/x") }],
-    [403, { job_workflow_ref: workflow.replace("renovate", "check") }],
-    [403, { ref: "refs/heads/renovate/x" }],
-    [403, { repository_owner_id: "1" }],
+  for (const [route, status, overrides] of [
+    [mergeRenovateBatch, 403, { ref: "refs/heads/renovate/batch" }],
     [
+      markRenovateCommits,
+      403,
+      { workflow_ref: workflow.replace("main", "renovate/x") },
+    ],
+    [
+      markRenovateCommits,
+      403,
+      { job_workflow_ref: workflow.replace("renovate", "check") },
+    ],
+    [markRenovateCommits, 403, { ref: "refs/heads/renovate/x" }],
+    [markRenovateCommits, 403, { repository_owner_id: "1" }],
+    [
+      markRenovateCommits,
       403,
       {
         repository: "quantile-co/other",
@@ -93,13 +105,13 @@ it("refuses a token from any other workflow, branch, organization or audience be
         job_workflow_ref: workflow,
       },
     ],
-    [401, { aud: "https://github.com/quantile-co" }],
-    [401, { exp: now - 1 }],
-    [401, { iss: "https://example.test" }],
+    [markRenovateCommits, 401, { aud: "https://github.com/quantile-co" }],
+    [markRenovateCommits, 401, { exp: now - 1 }],
+    [markRenovateCommits, 401, { iss: "https://example.test" }],
   ] as const) {
     const { calls, request } = api({ commits: [jobTokenCommit] });
-    const response = await markRenovateCommits(
-      call(oidc(overrides), { commits: [head] }),
+    const response = await route(
+      call(oidc(overrides), { commits: [head], sha: head }),
       env,
       request,
       now,
@@ -160,4 +172,78 @@ it("rejects a malformed body", async () => {
     );
     expect(response.status).toBe(400);
   }
+});
+
+const merge = (options: Parameters<typeof github>[0] = {}) => {
+  const fake = api({
+    files: ["pnpm-lock.yaml"],
+    commits: [jobTokenCommit],
+    marks: [{ name: renovateMark, sha: head }],
+    ...options,
+  });
+  const patches = () => fake.calls.filter(({ method }) => method === "PATCH");
+  return { ...fake, patches };
+};
+
+it("fast-forwards main to a marked Renovate batch that passes Check squared", async () => {
+  const { request, patches } = merge();
+  const response = await mergeRenovateBatch(
+    call(oidc(), { sha: head }),
+    env,
+    request,
+    now,
+  );
+  expect(response.status).toBe(200);
+  expect(patches()).toEqual([
+    {
+      method: "PATCH",
+      path: "/repos/quantile-co/factory/git/refs/heads/main",
+      body: { sha: head, force: false },
+    },
+  ]);
+});
+
+it("leaves main alone unless every new commit is Renovate's and Check squared passes", async () => {
+  const other = "b".repeat(40);
+  for (const [status, options] of [
+    // Renovate's job token made it, but the app never marked it. Check
+    // squared alone passes a change to ordinary files.
+    [422, { files: ["README.md"], marks: [] }],
+    // A marked Renovate commit on top of someone else's.
+    [
+      422,
+      {
+        files: ["README.md"],
+        commits: [{ ...person, sha: other }, jobTokenCommit],
+      },
+    ],
+    // Renovate changed its own configuration, which needs an owner.
+    [422, { files: [".github/renovate.json"] }],
+    [422, { runs: [checkWorkflow("failure")] }],
+    [409, { compared: "diverged" as const }],
+    // Main moved between the comparison and the update.
+    [409, { moved: true }],
+  ] as const) {
+    const { request, patches } = merge(options);
+    const response = await mergeRenovateBatch(
+      call(oidc(), { sha: head }),
+      env,
+      request,
+      now,
+    );
+    expect(response.status, JSON.stringify(options)).toBe(status);
+    expect(patches().length).toBe("moved" in options ? 1 : 0);
+  }
+});
+
+it("answers a retried merge that already landed without updating main again", async () => {
+  const { request, patches } = merge({ compared: "identical" });
+  const response = await mergeRenovateBatch(
+    call(oidc(), { sha: head }),
+    env,
+    request,
+    now,
+  );
+  expect(response.status).toBe(200);
+  expect(patches()).toEqual([]);
 });

@@ -1,12 +1,18 @@
 import { createPublicKey, verify } from "node:crypto";
-import { isJobTokenCommit } from "@quantile-co/factory-shared/check";
+import {
+  type Commit,
+  isJobTokenCommit,
+} from "@quantile-co/factory-shared/check";
 import {
   appJwt,
+  checkName,
+  type GitHub,
   type GitHubEnv,
   GitHubFailure,
   githubApi,
   githubHeaders,
   installationClient,
+  marks,
   postCheck,
   type Repository,
   renovateMark,
@@ -89,99 +95,129 @@ async function verified(
   return current ? claims : undefined;
 }
 
+type Connect = () => Promise<{ github: GitHub; repo: Repository }>;
+
 /**
- * Renovate's workflow on main calls this with the job's GitHub OIDC token and
- * the commits Renovate just made. Each one that GitHub signed for the job
- * token gets the quantile-factory app's Renovate mark, so Check squared lets
- * it change dependency pins without an owner. Only renovate.yaml on main of
- * a quantile-co repository can earn the mark: a workflow on any other branch,
- * or any other workflow, gets 403.
+ * Wraps a route that only Renovate's workflow may call: it checks the job's
+ * GitHub OIDC token, parses the JSON body and passes `handle` a way to call
+ * GitHub as the quantile-factory app in the calling repository. Only
+ * renovate.yaml on main of a quantile-co repository gets through: a workflow
+ * on any other branch, or any other workflow, gets 403.
  */
-export async function markRenovateCommits(
-  request: Request,
-  env: GitHubEnv,
-  request_: typeof fetch = fetch,
-  now = Math.floor(Date.now() / 1000),
-): Promise<Response> {
-  const appId = env.QUANTILE_FACTORY_GITHUB_APP_ID ?? "";
-  const privateKey = env.QUANTILE_FACTORY_GITHUB_APP_PRIVATE_KEY ?? "";
-  if (appId === "" || privateKey === "")
-    return json(500, { error: "Not configured" });
-  const bearer = /^Bearer (\S+)$/.exec(
-    request.headers.get("authorization") ?? "",
-  );
+function renovateRoute(
+  handle: (body: unknown, connect: Connect, appId: string) => Promise<Response>,
+) {
+  return async (
+    request: Request,
+    env: GitHubEnv,
+    request_: typeof fetch = fetch,
+    now = Math.floor(Date.now() / 1000),
+  ): Promise<Response> => {
+    const appId = env.QUANTILE_FACTORY_GITHUB_APP_ID ?? "";
+    const privateKey = env.QUANTILE_FACTORY_GITHUB_APP_PRIVATE_KEY ?? "";
+    if (appId === "" || privateKey === "")
+      return json(500, { error: "Not configured" });
+    const bearer = /^Bearer (\S+)$/.exec(
+      request.headers.get("authorization") ?? "",
+    );
 
-  try {
-    const claims =
-      bearer === null ? undefined : await verified(bearer[1], request_, now);
-    if (claims === undefined) return json(401, { error: "Invalid token" });
-    const { repository } = claims;
-    const workflow = `${String(repository)}/.github/workflows/renovate.yaml@refs/heads/main`;
-    if (
-      claims.repository_owner_id !== quantileCoId ||
-      typeof repository !== "string" ||
-      !repository.startsWith("quantile-co/") ||
-      claims.ref !== "refs/heads/main" ||
-      claims.workflow_ref !== workflow ||
-      claims.job_workflow_ref !== workflow
-    )
-      return json(403, {
-        error: "Only renovate.yaml on main of a quantile-co repository",
-      });
-
-    let commits: unknown;
     try {
-      // The body is untrusted JSON; commits stays unknown until checked.
-      ({ commits } = (await request.json()) as { commits?: unknown });
-    } catch {
-      return json(400, { error: "Expected JSON" });
+      const claims =
+        bearer === null ? undefined : await verified(bearer[1], request_, now);
+      if (claims === undefined) return json(401, { error: "Invalid token" });
+      const { repository } = claims;
+      const workflow = `${String(repository)}/.github/workflows/renovate.yaml@refs/heads/main`;
+      if (
+        claims.repository_owner_id !== quantileCoId ||
+        typeof repository !== "string" ||
+        !repository.startsWith("quantile-co/") ||
+        claims.ref !== "refs/heads/main" ||
+        claims.workflow_ref !== workflow ||
+        claims.job_workflow_ref !== workflow
+      )
+        return json(403, {
+          error: "Only renovate.yaml on main of a quantile-co repository",
+        });
+
+      let body: unknown;
+      try {
+        // The body is untrusted JSON; each route checks what it reads.
+        body = await request.json();
+      } catch {
+        return json(400, { error: "Expected JSON" });
+      }
+
+      const connect: Connect = async () => {
+        const jwt = appJwt(appId, privateKey, now);
+        const installation = await request_(
+          `${githubApi}/repos/${repository}/installation`,
+          { headers: githubHeaders(`Bearer ${jwt}`) },
+        );
+        if (!installation.ok)
+          throw new GitHubFailure("installation", installation.status);
+        // GitHub documents this response shape for a repository installation.
+        const { id } = (await installation.json()) as { id: number };
+        const { github } = await installationClient(
+          jwt,
+          id,
+          repository.slice("quantile-co/".length),
+          request_,
+        );
+        // GitHub documents this response shape for a repository.
+        const repo = (await github(`/repos/${repository}`)) as Repository;
+        return { github, repo };
+      };
+      return await handle(body, connect, appId);
+    } catch (error) {
+      if (!(error instanceof GitHubFailure)) throw error;
+      // No token, header or body reaches logs or spans.
+      console.error(error.message);
+      return json(502, { error: "GitHub request failed" });
     }
+  };
+}
+
+/** What GitHub returned, or undefined when the SHA is not in the repository. */
+async function found<T>(read: Promise<unknown>): Promise<T | undefined> {
+  try {
+    // Callers name the response shape GitHub documents for what they read.
+    return (await read) as T;
+  } catch (error) {
+    if (!(error instanceof GitHubFailure) || ![404, 422].includes(error.status))
+      throw error;
+    return undefined;
+  }
+}
+
+/**
+ * Renovate's workflow on main calls this with the commits Renovate just made.
+ * Each one that GitHub signed for the job token gets the quantile-factory
+ * app's Renovate mark, so Check squared lets it change dependency pins
+ * without an owner.
+ */
+export const markRenovateCommits = renovateRoute(
+  async (body, connect, appId) => {
+    // The body is untrusted JSON; commits stays unknown until checked.
+    const commits = (body as { commits?: unknown } | null)?.commits;
     if (!isShaList(commits))
       return json(400, {
         error: `Expected {"commits": [...]} with at most ${maxCommits} full SHAs`,
       });
     if (commits.length === 0) return json(200, { marked: [] });
 
-    const jwt = appJwt(appId, privateKey, now);
-    const installation = await request_(
-      `${githubApi}/repos/${repository}/installation`,
-      { headers: githubHeaders(`Bearer ${jwt}`) },
-    );
-    if (!installation.ok)
-      throw new GitHubFailure("installation", installation.status);
-    // GitHub documents this response shape for a repository installation.
-    const { id } = (await installation.json()) as { id: number };
-    const { github } = await installationClient(
-      jwt,
-      id,
-      repository.slice("quantile-co/".length),
-      request_,
-    );
-    // GitHub documents this response shape for a repository.
-    const repo = (await github(`/repos/${repository}`)) as Repository;
-
+    const { github, repo } = await connect();
     const marked: string[] = [];
     const rejected: string[] = [];
     for (const sha of new Set(commits)) {
-      let commit: Parameters<typeof isJobTokenCommit>[0] | undefined;
-      try {
-        // GitHub documents this response shape for a commit.
-        commit = (await github(
-          `/repos/${repository}/commits/${sha}`,
-        )) as typeof commit;
-      } catch (error) {
-        // Not a commit in this repository.
-        if (
-          !(error instanceof GitHubFailure) ||
-          ![404, 422].includes(error.status)
-        )
-          throw error;
-      }
+      // GitHub documents this response shape for a commit.
+      const commit = await found<Commit>(
+        github(`/repos/${repo.full_name}/commits/${sha}`),
+      );
       if (commit === undefined || !isJobTokenCommit(commit)) {
         rejected.push(sha);
         continue;
       }
-      await github(`/repos/${repository}/check-runs`, {
+      await github(`/repos/${repo.full_name}/check-runs`, {
         method: "POST",
         body: JSON.stringify({
           name: renovateMark,
@@ -198,10 +234,67 @@ export async function markRenovateCommits(
       marked.push(sha);
     }
     return json(rejected.length === 0 ? 200 : 422, { marked, rejected });
-  } catch (error) {
-    if (!(error instanceof GitHubFailure)) throw error;
-    // No token, header or body reaches logs or spans.
-    console.error(error.message);
-    return json(502, { error: "GitHub request failed" });
-  }
-}
+  },
+);
+
+/**
+ * Renovate's workflow on main calls this with a renovate/batch commit that
+ * passed Check. Only people and this app may update main (#213), so the app
+ * fast-forwards main to the commit, and only when every new commit is one
+ * this app marked as Renovate's and Check squared passes on it.
+ */
+export const mergeRenovateBatch = renovateRoute(
+  async (body, connect, appId) => {
+    // The body is untrusted JSON; sha stays unknown until checked.
+    const sha = (body as { sha?: unknown } | null)?.sha;
+    if (typeof sha !== "string" || !/^[0-9a-f]{40}$/.test(sha))
+      return json(400, { error: 'Expected {"sha": "..."} with a full SHA' });
+
+    const { github, repo } = await connect();
+    const main = encodeURIComponent(repo.default_branch);
+    // GitHub documents this response shape for a commit comparison.
+    const compare = await found<{
+      status: string;
+      commits: Commit[];
+      total_commits: number;
+    }>(
+      github(`/repos/${repo.full_name}/compare/${main}...${sha}?per_page=100`),
+    );
+    if (compare === undefined)
+      return json(422, { error: `${sha} is not a commit in ${repo.name}` });
+    // A retry after a merge whose response was lost finds main there already.
+    if (compare.status === "identical") return json(200, { merged: sha });
+    if (compare.status !== "ahead")
+      return json(409, {
+        error: `${repo.default_branch} moved, so ${sha} is no longer a fast-forward`,
+      });
+
+    let renovate = compare.commits.length === compare.total_commits;
+    for (const commit of compare.commits)
+      renovate &&=
+        isJobTokenCommit(commit) &&
+        (await marks(repo, commit.sha, appId, github)).has(renovateMark);
+    if (!renovate)
+      return json(422, {
+        error:
+          "Every new commit must be one Renovate's workflow made and this app marked",
+      });
+    if ((await postCheck(repo, sha, appId, github)) !== "success")
+      return json(422, { error: `${checkName} has not passed on ${sha}` });
+
+    try {
+      await github(`/repos/${repo.full_name}/git/refs/heads/${main}`, {
+        method: "PATCH",
+        body: JSON.stringify({ sha, force: false }),
+      });
+    } catch (error) {
+      // GitHub refuses a ref update that is not a fast-forward.
+      if (!(error instanceof GitHubFailure) || error.status !== 422)
+        throw error;
+      return json(409, {
+        error: `${repo.default_branch} moved, so ${sha} is no longer a fast-forward`,
+      });
+    }
+    return json(200, { merged: sha });
+  },
+);
