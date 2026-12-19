@@ -16,7 +16,7 @@ repository guides rather than copying their contents.
 - [nix/amp/](nix/amp/) and [etc/amp/](etc/amp/): shared Amp orb hooks, copied to `.agents/`.
 - [nix/](nix/): reusable Nix modules and executables.
 - [nix/files/](nix/files/): generic manifest and cold-bootstrap command module.
-- [apps/github/](apps/github/): GitHub CLI.
+- [packages/factory/](packages/factory/): the published `@quantile-co/factory` package and its release scripts.
 - [nix/flake/](nix/flake/): per-system output module and consumer-bootstrap tests.
 - [etc/](etc/): reusable native-format configuration assets.
 - [etc/flake/](etc/flake/): native downstream flake starter.

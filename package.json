@@ -1,5 +1,5 @@
 {
-  "name": "@quantile-co/factory",
+  "name": "@quantile-co/factory-workspace",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -12,14 +12,13 @@
     "prepare": "husky",
     "brand": "node apps/brand/cli.ts",
     "skills:sync": "skills experimental_sync --agent amp --copy --yes",
-    "github:pack": "pnpm test && pnpm --filter @quantile-co/factory-github pack --out 'dist/npm/factory-github-%v.tgz'",
     "namespace:nixcache:proxy": "tsx apps/namespace/cli.ts nixcache proxy",
     "namespace:nixcache:publish": "tsx apps/namespace/cli.ts nixcache publish",
-    "namespace:pack": "pnpm test && pnpm --filter @quantile-co/factory-namespace pack --out 'dist/npm/factory-namespace-%v.tgz'",
-    "github:build": "tsx apps/github/cli.ts build",
-    "github:check": "tsx apps/github/cli.ts check",
-    "github:test": "tsx apps/github/cli.ts test",
-    "github:code-quality": "tsx apps/github/cli.ts code-quality"
+    "factory:pack": "pnpm test && pnpm --filter @quantile-co/factory pack --out 'dist/npm/factory-%v.tgz'",
+    "github:build": "tsx packages/factory/pack.ts",
+    "github:check": "tsx packages/factory/src/bin/factory-github.ts check",
+    "github:test": "tsx packages/factory/src/bin/factory-github.ts test",
+    "github:code-quality": "tsx packages/factory/src/bin/factory-github.ts code-quality"
   },
   "devDependencies": {
     "@oxlint/plugins": "1.97.0",

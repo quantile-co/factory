@@ -2,14 +2,6 @@ name: Build
 
 on:
   workflow_dispatch:
-    inputs:
-      npm_package:
-        description: Package to stage on npm
-        type: choice
-        default: github
-        options:
-          - github
-          - namespace
 
 permissions:
   contents: read
@@ -91,7 +83,6 @@ jobs:
       - name: Build
         id: build
         env:
-          NPM_PACKAGE: ${{ inputs.npm_package }}
           NIX_CACHE_PROVIDER: cachix
         run: |
           direnv="$(nix build --no-link --print-out-paths '.#direnv')/bin/direnv"
@@ -172,6 +163,5 @@ jobs:
       - name: Stage the released tarball
         env:
           GH_TOKEN: ${{ github.token }}
-          NPM_PACKAGE: ${{ inputs.npm_package }}
           SHA256: ${{ needs.build.outputs.sha256 }}
-        run: node apps/github/stage.ts "$NPM_PACKAGE" "$SHA256"
+        run: node packages/factory/stage.ts "$SHA256"

@@ -14,6 +14,9 @@ concurrency:
   group: github-code-quality
   cancel-in-progress: false
 
+env:
+  pnpm_config_store_dir: /home/runner/.cache/pnpm-store
+
 jobs:
   sync:
     if: github.ref == 'refs/heads/main'
@@ -25,10 +28,12 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Mount the Nix store and database
+      - name: Mount workflow caches
         uses: namespacelabs/nscloud-cache-action@1124a6f3ce44e5cf84cc22111530961f4d2a15f9 # v1
         with:
-          path: /nix
+          path: |
+            /nix
+            /home/runner/.cache/pnpm-store
           spacectl-version: 0.12.3
           spacectl-system-binary: ignore
 
@@ -38,11 +43,14 @@ jobs:
           install_options: --no-daemon
           extra_nix_config: require-sigs = true
 
-      - name: Build the pinned CLI
-        run: nix build .#github-code-quality --out-link "$RUNNER_TEMP/github-code-quality"
+      - name: Install workspace dependencies
+        run: |
+          direnv="$(nix build --no-link --print-out-paths '.#direnv')/bin/direnv"
+          "$direnv" allow .
+          "$direnv" exec . pnpm install --frozen-lockfile
+          dirname "$direnv" >> "$GITHUB_PATH"
 
       - name: Sync the tracking issue
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          "$RUNNER_TEMP/github-code-quality/bin/github-code-quality"
+        run: direnv exec . pnpm run github:code-quality

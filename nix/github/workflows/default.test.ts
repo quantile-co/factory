@@ -256,11 +256,10 @@ it("runs the Build task at the repository root and forwards failures", () => {
       "node",
       `#!${process.execPath}
 const args = process.argv.slice(2);
-const entry = args.indexOf("apps/github/cli.ts");
+const entry = args.indexOf("packages/factory/pack.ts");
 if (entry !== -1) {
   require("node:fs").writeFileSync(process.env.TEST_WORKFLOW_RESULT, JSON.stringify({
-    cwd: process.cwd(), args: args.slice(entry + 1),
-    cache: args[entry + 1] === "build" ? process.env.TURBO_CACHE : null
+    cwd: process.cwd(), args: args.slice(entry + 1), cache: process.env.TURBO_CACHE
   }));
   process.exit(Number(process.env.TEST_WORKFLOW_EXIT));
 }
@@ -319,7 +318,7 @@ process.exit(result.status ?? 1);
       expect(JSON.parse(readFileSync(resultFile, "utf8"))).toEqual({
         cwd: root,
         cache: "local:rw",
-        args: ["build"],
+        args: [],
       });
       rmSync(resultFile);
     }
@@ -377,16 +376,11 @@ it("stages Factory's npm package from released bytes with OIDC on a GitHub-hoste
   // Build's OIDC token reveals the Cachix writer token; npm rejects it
   // because Build runs on Namespace, not a GitHub-hosted runner.
   expect(data.permissions).toEqual({ contents: "read", "id-token": "write" });
-  expect(Object.keys(data.on)).toEqual(["workflow_dispatch"]);
-  expect(data.on.workflow_dispatch.inputs.npm_package.options).toEqual([
-    "github",
-    "namespace",
-  ]);
+  expect(data.on).toEqual({ workflow_dispatch: null });
   const { build, release, stage } = data.jobs;
   expect(Object.keys(data.jobs)).toEqual(["build", "release", "stage"]);
   // Build packs without registry credentials and passes on what it packed.
   expect(build.permissions).toBeUndefined();
-  expect(build.steps.at(-2).env.NPM_PACKAGE).toBe(`\${{ inputs.npm_package }}`);
   expect(build.steps.at(-1).with.path).toBe("dist/npm/");
   expect(release.needs).toBe("build");
   expect(release.permissions).toEqual({ checks: "read", contents: "write" });
@@ -398,6 +392,6 @@ it("stages Factory's npm package from released bytes with OIDC on a GitHub-hoste
     expect(job.if).toBeUndefined();
   }
   expect(stage.steps.at(-1).run).toBe(
-    'node apps/github/stage.ts "$NPM_PACKAGE" "$SHA256"',
+    'node packages/factory/stage.ts "$SHA256"',
   );
 });

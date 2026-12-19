@@ -31,7 +31,7 @@
             inherit source;
             mode = "copy";
           };
-          # Build tests and packs one npm package on Namespace without registry
+          # Build tests and packs @quantile-co/factory on Namespace without registry
           # credentials. GitHub-hosted jobs then attach those bytes to a
           # release tagged at the dispatched commit and stage them on npm with
           # the job's OIDC identity: npm trusted publishing needs a
@@ -40,7 +40,6 @@
             let
               source = builtins.readFile factory.github.workflows.build.configFile;
               markers = [
-                "  workflow_dispatch:\n"
                 "    timeout-minutes: 30\n"
                 "      - name: Build\n        env:\n"
               ];
@@ -51,29 +50,13 @@
             pkgs.writeText "build.yaml" (
               builtins.replaceStrings markers [
                 (
-                  "  workflow_dispatch:\n"
-                  + "    inputs:\n"
-                  + "      npm_package:\n"
-                  + "        description: Package to stage on npm\n"
-                  + "        type: choice\n"
-                  + "        default: github\n"
-                  + "        options:\n"
-                  + "          - github\n"
-                  + "          - namespace\n"
-                )
-                (
                   "    timeout-minutes: 30\n"
                   + "    outputs:\n"
                   + "      tag: \${{ steps.build.outputs.tag }}\n"
                   + "      file: \${{ steps.build.outputs.file }}\n"
                   + "      sha256: \${{ steps.build.outputs.sha256 }}\n"
                 )
-                (
-                  "      - name: Build\n"
-                  + "        id: build\n"
-                  + "        env:\n"
-                  + "          NPM_PACKAGE: \${{ inputs.npm_package }}\n"
-                )
+                "      - name: Build\n        id: build\n        env:\n"
               ] source
               # Indented strings drop their common indent; jobs sit two deeper.
               + lib.concatMapStrings (line: lib.optionalString (line != "") "  ${line}" + "\n") (
@@ -153,9 +136,8 @@
                         - name: Stage the released tarball
                           env:
                             GH_TOKEN: ''${{ github.token }}
-                            NPM_PACKAGE: ''${{ inputs.npm_package }}
                             SHA256: ''${{ needs.build.outputs.sha256 }}
-                          run: node apps/github/stage.ts "$NPM_PACKAGE" "$SHA256"
+                          run: node packages/factory/stage.ts "$SHA256"
                   ''
                 )
               )
@@ -176,6 +158,7 @@
               "etc/**"
               "apps/web/**"
               "packages/shared/**"
+              "packages/factory/**"
               "packages/github/**"
               "packages/namespace/**"
               "packages/nix/**"
@@ -205,8 +188,6 @@
               jq = pkgs.jq;
               nix = pkgs.nix;
               namespace-cli = pkgs.namespace-cli;
-              factory-github = factory.github.package;
-              github-code-quality = factory.github.codeQuality.package;
               renovate = factory.renovate.package;
               nixcache = factory.nixcache.package;
               shfmt = pkgs.shfmt;

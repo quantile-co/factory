@@ -1,24 +1,30 @@
 import { dts } from "rolldown-plugin-dts";
 import { defineConfig } from "vite";
 
+// The published package bundles the workspace libraries and commander, so it
+// has no runtime dependencies: the lockfile's integrity hash covers every byte
+// a pinned command runs.
 export default defineConfig(({ command }) => ({
   oxc: { exclude: [/\.js$/, /\.d\.[cm]?ts$/] },
   plugins:
     command === "build"
-      ? [dts({ generator: "tsgo", tsconfig: "tsconfig.json" })]
+      ? [dts({ generator: "tsgo", tsconfig: "tsconfig.build.json" })]
       : [],
   build: {
     target: "node24",
     minify: false,
     lib: {
-      entry: "src/index.ts",
+      entry: {
+        github: "src/github.ts",
+        namespace: "src/namespace.ts",
+        "bin/factory-github": "src/bin/factory-github.ts",
+      },
       formats: ["es"],
       fileName: (_format, name) => `${name}.js`,
     },
     rolldownOptions: {
       platform: "node",
       external: [/^node:/],
-      output: { banner: "#!/usr/bin/env node" },
     },
   },
 }));

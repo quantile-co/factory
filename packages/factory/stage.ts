@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Stage one Factory release candidate on npm from a GitHub-hosted job:
-//   node apps/github/stage.ts <github|namespace> <sha256 reported by Build>
+//   node packages/factory/stage.ts <sha256 reported by Build>
 // Build packed the package on Namespace without registry credentials, and the
 // release job attached that tarball and its digest to a release tagged at the
 // dispatched main commit. This verifies the tag, package, version and digest,
@@ -29,9 +29,7 @@ function required(name: string): string {
   return value;
 }
 
-async function stage(selection: string, expected: string): Promise<void> {
-  if (selection !== "github" && selection !== "namespace")
-    throw new Error(`Unknown package: ${selection}`);
+async function stage(expected: string): Promise<void> {
   if (!/^[0-9a-f]{64}$/.test(expected))
     throw new Error("Expected Build's SHA-256 digest");
   const sha = required("GITHUB_SHA");
@@ -54,12 +52,12 @@ async function stage(selection: string, expected: string): Promise<void> {
     );
 
   // The checkout is the dispatched commit; its manifest names the candidate.
-  // Every Factory package manifest names its package and version.
+  // The package manifest names its package and version.
   const { name, version } = JSON.parse(
-    readFileSync(`packages/${selection}/package.json`, "utf8"),
+    readFileSync("packages/factory/package.json", "utf8"),
   ) as Manifest;
-  const tag = `factory-${selection}-v${version}`;
-  const file = `factory-${selection}-${version}.tgz`;
+  const tag = `factory-v${version}`;
+  const file = `factory-${version}.tgz`;
   const line = `${expected}  ${file}\n`;
 
   // GitHub's REST API documents both response shapes.
@@ -125,7 +123,7 @@ async function stage(selection: string, expected: string): Promise<void> {
 }
 
 try {
-  await stage(process.argv[2] ?? "", process.argv[3] ?? "");
+  await stage(process.argv[2] ?? "");
 } catch (error) {
   console.error(error instanceof Error ? error.message : String(error));
   process.exitCode = 1;
