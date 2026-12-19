@@ -1,5 +1,6 @@
-#!/usr/bin/env bash
-set -euo pipefail
+#!/usr/bin/env sh
+# Husky runs hooks with `sh -e`, ignoring this shebang, so keep it POSIX.
+set -eu
 
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
@@ -7,8 +8,7 @@ cat >"$work/refs"
 (
     # Hook-local Git routing breaks nested -C lookups and module clones.
     # Isolate checks; LFS still receives the original push environment.
-    git_env=$(git rev-parse --local-env-vars)
-    while IFS= read -r name; do unset "$name"; done <<<"$git_env"
+    for name in $(git rev-parse --local-env-vars); do unset "$name"; done
     direnv exec . pnpm run check </dev/null
 )
 direnv exec . git lfs pre-push "$@" <"$work/refs"

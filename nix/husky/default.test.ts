@@ -45,9 +45,11 @@ exit "$LFS_STATUS"
     );
     const refs = "refs/heads/main abc refs/heads/main def\n";
     const args = ["origin", "remote with spaces"];
+    // Husky runs hooks as `sh -e <hook>`, ignoring the shebang.
     const run = spawnSync(
-      "bash",
+      "sh",
       [
+        "-e",
         fileURLToPath(new URL("../../etc/husky/pre-push", import.meta.url)),
         ...args,
       ],
