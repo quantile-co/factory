@@ -114,10 +114,15 @@ jobs:
           }
 
           # Run Renovate, then submit whatever it committed, even if it then failed.
+          # A pass takes a minute or two; a hung one fails after 15 minutes instead of
+          # holding the job to its limit.
           pass() {
             local log="$RUNNER_TEMP/renovate-$1.ndjson" status=0
             LOG_FILE="$log" RENOVATE_REPORT_TYPE=file RENOVATE_REPORT_PATH="$RUNNER_TEMP/report-$1.json" \
-              "$RUNNER_TEMP/renovate/bin/renovate" || status=$?
+              timeout --kill-after=1m 15m "$RUNNER_TEMP/renovate/bin/renovate" || status=$?
+            if [ "$status" -eq 124 ] || [ "$status" -eq 137 ]; then
+              echo "::error::Renovate's $1 pass did not finish in 15 minutes"
+            fi
             touch "$log"
             jq -r 'select(.msg == "Branch created" or .msg == "Branch updated")
               | [.branch, .commitSha] | @tsv' "$log" > "$commits"
