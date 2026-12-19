@@ -3,6 +3,7 @@
   imports = [
     ./actionlint
     ./amp
+    ./brand
     ./clang-format
     ./clang-tidy
     ./clickhousectl

@@ -431,6 +431,7 @@
       nixModules = {
         default = ./nix;
         amp = ./nix/amp;
+        brand = ./nix/brand;
         actionlint = ./nix/actionlint;
         clang-format = ./nix/clang-format;
         clang-tidy = ./nix/clang-tidy;

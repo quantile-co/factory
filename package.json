@@ -10,6 +10,7 @@
     "test": "pnpm run check && turbo run test",
     "build": "turbo run build",
     "prepare": "husky",
+    "brand": "node apps/brand/cli.ts",
     "skills:sync": "skills experimental_sync --agent amp --copy --yes",
     "github:pack": "pnpm test && pnpm --filter @quantile-co/factory-github pack --out 'dist/npm/factory-github-%v.tgz'",
     "namespace:nixcache:proxy": "tsx apps/namespace/cli.ts nixcache proxy",
