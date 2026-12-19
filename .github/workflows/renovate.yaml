@@ -4,9 +4,6 @@ on:
   schedule:
     - cron: '17 */4 * * *'
   workflow_dispatch:
-  # A ticked Dependency Dashboard checkbox runs Renovate now.
-  issues:
-    types: [edited]
 
 permissions:
   contents: read
@@ -20,12 +17,7 @@ env:
 
 jobs:
   renovate:
-    # Only a person's edit of the bot's dashboard runs Renovate; the bot's own
-    # edits must not loop.
-    if: >-
-      github.ref == 'refs/heads/main' && (github.event_name != 'issues' ||
-      (github.event.issue.title == 'Dependency Dashboard' && github.event.issue.user.type == 'Bot' &&
-      github.event.sender.type == 'User'))
+    if: github.ref == 'refs/heads/main'
     runs-on: namespace-profile-factory-4x8
     # Renovate passes, one Check per update branch, and one Check per batch.
     timeout-minutes: 180

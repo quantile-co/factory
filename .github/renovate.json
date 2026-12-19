@@ -3,6 +3,7 @@
   "extends": ["config:recommended", ":semanticCommits"],
   "dependencyDashboardApproval": true,
   "dependencyDashboard": {
+    "header": "This issue lists Renovate updates and detected dependencies. Read the [Dependency Dashboard](https://docs.renovatebot.com/key-concepts/dashboard/) docs to learn more.\n\nRenovate applies a ticked box on its next run, which starts every 4 hours. To apply it sooner, someone who can run workflows here can start the **Renovate** workflow from the Actions tab or with `gh workflow run renovate.yaml`.",
     "osvVulnerabilitySummary": "unresolved",
     "footer": "Updates in the **workflow files (a person applies these)** group change `.github/workflows/`, which Renovate's job token cannot push. Apply them by hand; ticking one here fails under Errored."
   },
