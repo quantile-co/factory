@@ -46,7 +46,7 @@ it("flags dependency, check and workflow files but not tests or ordinary source"
     "nix/.hidden/default.nix",
     "apps/web/.oxlintrc.json",
     ".oxlint/plugin.ts",
-    ".amp/plugins/factory.js",
+    ".amp/plugins/factory.ts",
     checkConfigFile,
   ])
     expect(isCheckSquaredFile(path, factory), path).toBe(true);

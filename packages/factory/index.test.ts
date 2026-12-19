@@ -135,6 +135,18 @@ it("installs the packed package with no dependencies, its declarations and a wor
     );
     expect(help.status, help.stderr).toBe(0);
     expect(help.stdout).toContain("code-quality");
+    // Each repository's .amp/plugins/factory.ts re-exports the plugin; Amp
+    // runs it with Bun, but the bundle must load under plain Node too.
+    const plugin = spawnSync(
+      process.execPath,
+      [
+        "--input-type=module",
+        "-e",
+        'const { default: plugin, description } = await import("@quantile-co/factory/amp"); if (typeof plugin !== "function" || typeof description !== "string") process.exit(1);',
+      ],
+      { cwd: root, encoding: "utf8" },
+    );
+    expect(plugin.status, plugin.stderr).toBe(0);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

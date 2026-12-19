@@ -7,6 +7,11 @@
     "rootDir": "..",
     "rewriteRelativeImportExtensions": true
   },
-  "include": ["src/**/*.ts", "../github/src/*.ts", "../namespace/src/*.ts"],
+  "include": [
+    "src/**/*.ts",
+    "../github/src/*.ts",
+    "../namespace/src/*.ts",
+    "../shared/src/*.ts"
+  ],
   "exclude": ["**/*.test.ts"]
 }

@@ -1,5 +1,5 @@
-// The Amp factory plugin. Nix bundles this file with check.ts into
-// .amp/plugins/factory.js in Factory and every downstream repository.
+// The Amp factory plugin, published as @quantile-co/factory/amp. Each
+// repository's .amp/plugins/factory.ts re-exports it from node_modules.
 import { readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import type { PluginAPI } from "@ampcode/plugin";
@@ -7,7 +7,7 @@ import {
   checkConfigFile,
   isCheckSquaredFile,
   parseProtectedPaths,
-} from "./check.ts";
+} from "@quantile-co/factory-shared/check";
 
 export const description =
   "Warns the agent when an edit touches a file Check squared holds for an owner; never blocks the edit.";

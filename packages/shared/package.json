@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "license": "MIT",
-  "description": "Shared Factory code: checks, such as Check squared, which the factory GitHub App enforces and the Amp factory plugin uses to warn.",
+  "description": "Shared Factory code: Check squared's file rule, which the factory GitHub App enforces and the Amp plugin in @quantile-co/factory uses to warn.",
   "type": "module",
   "engines": {
     "node": ">=24"
@@ -14,8 +14,5 @@
   "scripts": {
     "check": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run --maxWorkers=4"
-  },
-  "devDependencies": {
-    "@ampcode/plugin": "0.0.0-20261217001202-gded3075"
   }
 }

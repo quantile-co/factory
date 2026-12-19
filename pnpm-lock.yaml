@@ -188,6 +188,9 @@ importers:
       '@oxlint/plugins':
         specifier: 1.97.0
         version: 1.97.0
+      '@quantile-co/factory':
+        specifier: workspace:*
+        version: link:packages/factory
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
@@ -300,12 +303,18 @@ importers:
 
   packages/factory:
     devDependencies:
+      '@ampcode/plugin':
+        specifier: 0.0.0-20261217001202-gded3075
+        version: 0.0.0-20261217001202-gded3075
       '@quantile-co/factory-github':
         specifier: workspace:*
         version: link:../github
       '@quantile-co/factory-namespace':
         specifier: workspace:*
         version: link:../namespace
+      '@quantile-co/factory-shared':
+        specifier: workspace:*
+        version: link:../shared
       commander:
         specifier: 15.1.0
         version: 15.1.0
@@ -316,11 +325,7 @@ importers:
 
   packages/nix: {}
 
-  packages/shared:
-    devDependencies:
-      '@ampcode/plugin':
-        specifier: 0.0.0-20261217001202-gded3075
-        version: 0.0.0-20261217001202-gded3075
+  packages/shared: {}
 
 packages:
 

@@ -7,7 +7,7 @@
  * using the copy compiled into the factory app's production release, so a
  * commit cannot change its own rule. This floor applies to every repository;
  * each repository adds its own paths in checkConfigFile. The Amp factory
- * plugin (amp.ts) bundles this copy to warn agents as they edit. First
+ * plugin in @quantile-co/factory bundles this copy to warn agents as they edit. First
  * version: whole files, tests excluded (#186, #212).
  */
 export const checkSquaredFiles = [

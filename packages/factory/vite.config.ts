@@ -15,6 +15,7 @@ export default defineConfig(({ command }) => ({
     minify: false,
     lib: {
       entry: {
+        amp: "src/amp.ts",
         github: "src/github.ts",
         namespace: "src/namespace.ts",
         "bin/factory-github": "src/bin/factory-github.ts",
@@ -24,7 +25,8 @@ export default defineConfig(({ command }) => ({
     },
     rolldownOptions: {
       platform: "node",
-      external: [/^node:/],
+      // Amp supplies its plugin types; the published declarations import them.
+      external: [/^node:/, "@ampcode/plugin"],
     },
   },
 }));
