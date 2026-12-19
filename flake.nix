@@ -382,6 +382,8 @@
               ".github/workflows/renovate.yaml" = copy factory.github.workflows.renovate.configFile;
               ".semgrep/typescript" = copy (factory.semgrep.rulesDir + "/typescript");
               ".semgrep/tests/typescript" = copy (factory.semgrep.test.fixturesDir + "/typescript");
+              ".semgrep/github" = copy (factory.semgrep.rulesDir + "/github");
+              ".semgrep/tests/github" = copy (factory.semgrep.test.fixturesDir + "/github");
               ".semgrep/packs/typescript.yaml" = copy factory.semgrep.packs.typescript;
               ".semgrep/packs/github-actions.yaml" = copy factory.semgrep.packs.github-actions;
               ".semgrepignore" = copy factory.semgrep.ignoreFile;

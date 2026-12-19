@@ -1,0 +1,19 @@
+rules:
+  - id: github-issue-template-agent-label
+    languages: [regex]
+    severity: ERROR
+    message: >-
+      This issue template applies the factory-automatic label, so anyone who
+      opens an issue from it would start an unattended agent. Remove the label;
+      a maintainer adds it to issues an agent should take.
+    paths:
+      include:
+        - "**/ISSUE_TEMPLATE/*"
+        - "**/ISSUE_TEMPLATE.md"
+    pattern-either:
+      # One line, as in an issue form or Markdown front matter.
+      - pattern-regex: (?im)^labels:[^\n]*\bfactory-automatic\b
+      # A flow list spread over several lines.
+      - pattern-regex: (?im)^labels:[ \t]*\[[^\]]*\bfactory-automatic\b
+      # A block list of "- label" items.
+      - pattern-regex: (?im)^labels:[ \t]*\n(?:[ \t]*-[^\n]*\n)*[ \t]*-[ \t]*["']?factory-automatic\b

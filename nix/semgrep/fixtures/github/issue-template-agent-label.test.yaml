@@ -1,0 +1,20 @@
+# ruleid: github-issue-template-agent-label
+labels: ["bug", "factory-automatic"]
+---
+# ruleid: github-issue-template-agent-label
+labels: bug, Factory-Automatic
+---
+# ruleid: github-issue-template-agent-label
+labels: [
+  bug,
+  factory-automatic,
+]
+---
+# ruleid: github-issue-template-agent-label
+labels:
+  - bug
+  - "factory-automatic"
+---
+# ok: github-issue-template-agent-label
+labels: [bug]
+description: Maintainers add factory-automatic when an agent should take the issue.
