@@ -262,7 +262,8 @@ if (process.argv[2] === "cache") {
       .trimEnd()
       .split("\n");
     // The exchanged identity, not a stored token, issues a read-only Turbo
-    // token that Turbo reads from its global config.
+    // token. Turbo reads it from its global config with the cache URL and
+    // team, since turbo.json names no cache.
     expect(turbo).toBe(
       "nsc cache turborepo setup --team main --read-only --token_duration 23h",
     );
@@ -270,7 +271,11 @@ if (process.argv[2] === "cache") {
       JSON.parse(
         readFileSync(join(temporary, "turborepo", "config.json"), "utf8"),
       ),
-    ).toEqual({ token: "nsct_fixture" });
+    ).toEqual({
+      apiUrl: "https://turbo.example",
+      teamSlug: "main",
+      token: "nsct_fixture",
+    });
     expect(identity).toBe(
       "amp orb id-token --audience namespace-nixcache --subject-scope workspace --ttl-seconds 600",
     );
