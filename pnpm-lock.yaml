@@ -256,12 +256,6 @@ importers:
         specifier: workspace:*
         version: link:../../packages/namespace
 
-  apps/nix:
-    dependencies:
-      '@quantile-co/factory-nix':
-        specifier: workspace:*
-        version: link:../../packages/nix
-
   apps/repo: {}
 
   apps/web:
