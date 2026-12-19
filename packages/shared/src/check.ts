@@ -34,7 +34,6 @@ export const rewardHackFiles = [
   "**/.markdownlint*",
   "**/.shellcheckrc",
   "**/trivy.yaml",
-  "**/sonar-project.properties",
   "**/tsconfig*.json",
   "**/.editorconfig",
   "**/.editorconfig-checker.json",

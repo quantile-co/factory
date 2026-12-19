@@ -293,7 +293,6 @@
                 factory.actionlint.check.package
                 factory.semgrep.test.package
                 factory.semgrep.check.package
-                factory.sonarqube.check.package
                 factory.trivy.check.package
                 factory.typos.check.package
                 factory.vale.check.package
@@ -357,17 +356,6 @@
               ".oxlintrc.json" = copy factory.oxlint.configFile;
               ".oxlint/plugin.ts" = copy factory.oxlint.pluginFile;
               ".oxfmtrc.json" = copy factory.oxfmt.configFile;
-              "sonar-project.properties" = copy (
-                factory.sonarqube.withProject {
-                  projectKey = "quantile-co_factory";
-                  roots = [
-                    "apps"
-                    "etc/pnpm/apps/repo"
-                    "nix"
-                    "packages"
-                  ];
-                }
-              );
               "tsconfig.json" = copy (
                 factory.typescript.withOverrides {
                   compilerOptions = {
@@ -478,7 +466,6 @@
         semgrep = ./nix/semgrep;
         shellcheck = ./nix/shellcheck;
         shfmt = ./nix/shfmt;
-        sonarqube = ./nix/sonarqube;
         statix = ./nix/statix;
         taplo = ./nix/taplo;
         trivy = ./nix/trivy;

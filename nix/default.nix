@@ -50,7 +50,6 @@
     ./semgrep
     ./shellcheck
     ./shfmt
-    ./sonarqube
     ./statix
     ./taplo
     ./trivy
