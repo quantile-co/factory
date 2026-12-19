@@ -278,6 +278,7 @@ process.exit(result.status ?? 1);
     );
     const pnpm = execFileSync("bash", ["-c", "command -v pnpm"], {
       encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
     }).trim();
     executable(
       "pnpm",
@@ -299,6 +300,9 @@ process.exit(result.status ?? 1);
       spawnSync("bash", ["-e", "-o", "pipefail", "-c", step.run], {
         cwd: root,
         encoding: "utf8",
+        // Turbo gives tasks a socket stdin and drops SHLVL, which makes bash
+        // read ~/.bashrc as a remote shell and replace the stubbed PATH.
+        stdio: ["ignore", "pipe", "pipe"],
         env: {
           ...process.env,
           PATH: `${bin}:${process.env.PATH}`,

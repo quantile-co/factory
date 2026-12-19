@@ -191,6 +191,9 @@ printf '%s\\0%s\\0%s\\0%s' "$UV_PYTHON" "$UV_PYTHON_DOWNLOADS" "$LD_LIBRARY_PATH
         {
           cwd: nested,
           encoding: "utf8",
+          // Turbo gives tasks a socket stdin and drops SHLVL, which makes
+          // bash read ~/.bashrc as a remote shell and override this env.
+          stdio: ["ignore", "pipe", "pipe"],
           env: {
             ...process.env,
             NODE_PATH: "",
