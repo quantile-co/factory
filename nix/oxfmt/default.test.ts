@@ -8,6 +8,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 
 it("lets callers replace formatting for independently selected native config renderers", () => {
@@ -63,6 +64,25 @@ it("lets callers replace formatting for independently selected native config ren
   expect(rendered["firebase.json"].hosting.public).toBe("out");
   expect(rendered["package.json"].packageManager).toMatch(/^pnpm@/);
 }, 150_000);
+
+it("formats JSONC as strict JSON, which downstream flakes read with builtins.fromJSON", () => {
+  const result = spawnSync(
+    fileURLToPath(new URL("../../node_modules/.bin/oxfmt", import.meta.url)),
+    [
+      `--config=${fileURLToPath(new URL("../../etc/oxfmt/default.json", import.meta.url))}`,
+      "--stdin-filepath=.markdownlint-cli2.jsonc",
+    ],
+    {
+      input: `{ "config": { "MD013": false, "MD033": { "allowed_elements": ["br", "div", "h1", "p", "em", "a"] } } }\n`,
+      encoding: "utf8",
+      timeout: 10_000,
+    },
+  );
+  if (result.error) throw result.error;
+  expect(result.status, result.stderr).toBe(0);
+  expect(result.stdout).toContain("\n    ");
+  expect(JSON.parse(result.stdout).config.MD013).toBe(false);
+});
 
 it("formats a native file for consumer placement without changing its source or import base", () => {
   const work = mkdtempSync(join(tmpdir(), "factory-oxfmt-format-"));
