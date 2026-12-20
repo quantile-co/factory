@@ -66,6 +66,11 @@ jobs:
     name: Stage
     needs: all
     if: github.ref == 'refs/heads/main'
+    # Only main may use this environment, and only its tokens unlock the
+    # signing key, so a branch that drops the if still can't sign.
+    environment:
+      name: main
+      deployment: false
     # A raw runner, so it mounts no shared cache volume.
     runs-on: nscloud-ubuntu-24.04-amd64-2x4
     permissions:

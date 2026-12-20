@@ -95,6 +95,7 @@ function expectStage(data: {
     {
       needs?: string;
       if?: string;
+      environment?: unknown;
       "runs-on": string;
       permissions?: Record<string, string>;
       steps: Array<{ uses?: string; run?: string }>;
@@ -106,6 +107,7 @@ function expectStage(data: {
   expect(all.permissions).toBeUndefined();
   expect(stage.needs).toBe("all");
   expect(stage.if).toBe("github.ref == 'refs/heads/main'");
+  expect(stage.environment).toEqual({ name: "main", deployment: false });
   expect(stage["runs-on"]).toBe("nscloud-ubuntu-24.04-amd64-2x4");
   expect(stage.permissions).toEqual({ contents: "read", "id-token": "write" });
   expect(JSON.stringify(stage.steps)).not.toMatch(
@@ -128,7 +130,7 @@ function expectStage(data: {
   });
 }
 
-it("keeps public Check and Test free of secrets and environments while they use the Nix cache", () => {
+it("keeps public Check and Test free of secrets, with an environment only on Stage, while they use the Nix cache", () => {
   const files = namespaceWorkflows("public");
   const temporary = mkdtempSync(join(tmpdir(), "factory-public-workflow-"));
   try {
