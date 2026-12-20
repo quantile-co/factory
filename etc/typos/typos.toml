@@ -17,8 +17,8 @@ extend-exclude = [
   # Agent instructions, negative-rule fixtures, and vendored rules/styles.
   "**/AGENTS.md",
   "nix/**/fixtures/**",
-  ".vale/Google/**",
-  "etc/vale/styles/Google/**",
+  ".vale/pnpm/**",
+  "etc/vale/styles/pnpm/**",
   ".semgrep/packs/**",
 ]
 ignore-files = false

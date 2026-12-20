@@ -9,8 +9,8 @@ ignore:
   - "*.min.yml"
   # Keep generated upstream rule metadata and Vale styles unchanged.
   - ".semgrep/packs/**"
-  - ".vale/Google/**"
-  - "etc/vale/styles/Google/**"
+  - ".vale/pnpm/**"
+  - "etc/vale/styles/pnpm/**"
 
 rules:
   comments:

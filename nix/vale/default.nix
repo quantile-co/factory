@@ -16,7 +16,7 @@
     stylesDirectory = lib.mkOption {
       type = lib.types.path;
       default = ../../etc/vale/styles;
-      description = "Native Google and Quantile writing styles, including editable vocabulary files.";
+      description = "Native pnpm and Quantile writing styles, including editable vocabulary files.";
     };
   };
 }

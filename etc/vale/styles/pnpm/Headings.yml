@@ -1,0 +1,63 @@
+extends: existence
+message: "Use sentence case in headings. Lowercase '%s' unless it is a proper noun."
+link: https://developers.google.com/style/capitalization#capitalization-in-titles-and-headings
+level: error
+scope: heading
+nonword: true
+ignorecase: false
+tokens:
+  # Skips the first word after a section number, such as "1.5 What" or "A.3 Why".
+  - '(?<!^(?:[A-Z]\.)?\d+(?:\.\d+)*\.? )(?<=[a-z0-9,)] )[A-Z][a-z]+\b'
+exceptions:
+  - Actions
+  - Alpine
+  - Amp
+  - AppVeyor
+  - Azure
+  - Bitbucket
+  - Bitcoin
+  - Btrfs
+  - Bun
+  - Cargo
+  - Cash
+  - Changesets
+  - ClickHouse Cloud
+  - Cloudflare
+  - Corepack
+  - Daemons
+  - Deno
+  - Docker
+  - Electron
+  - Enterprise
+  - Ethereum
+  - Experiential Labs
+  - Experiential
+  - Forge
+  - Git
+  - GitHub
+  - GitLab
+  - Google Workspace
+  - Hub
+  - Homebrew
+  - Application Load Balancer
+  - Intel
+  - Jest
+  - Langfuse
+  - Linux
+  - Macs?
+  - Members
+  - Node
+  - Owners
+  - Pipelines
+  - Podman
+  - Postgres
+  - Python
+  - Remote Cache
+  - Rust
+  - Tailscale
+  - TypeScript
+  - Vector
+  - Vercel
+  - WebContainers
+  - Windows
+  - Yarn
