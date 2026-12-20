@@ -1,8 +1,13 @@
 #!/usr/bin/env node
 import { spawn } from "node:child_process";
-import { CommandFailure, syncCodeQuality } from "@quantile-co/factory-github";
+import {
+  build,
+  CommandFailure,
+  processRunner,
+  syncCodeQuality,
+} from "@quantile-co/factory-github";
 import { withNixCache } from "@quantile-co/factory-namespace";
-import { Command } from "commander";
+import { Command, Option } from "commander";
 
 const abort = new AbortController();
 for (const signal of ["SIGINT", "SIGTERM"] as const)
@@ -24,33 +29,82 @@ program
     });
     console.log(`Code Quality tracking issue: ${result}`);
   });
+async function runTask(
+  task: string,
+  environment: Readonly<NodeJS.ProcessEnv>,
+): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    const child = spawn("pnpm", ["run", task], {
+      env: environment,
+      stdio: "inherit",
+      signal: abort.signal,
+    });
+    let failure: Error | undefined;
+    child.on("error", (error) => {
+      failure = error;
+    });
+    child.on("close", (code) => {
+      if (code === 0 && !failure) resolve();
+      else reject(failure ?? new CommandFailure(code ?? 1, `${task} failed`));
+    });
+  });
+}
 // Check and Test share the Nix cache wrapper; Test runs the checks first.
 for (const task of ["check", "test"])
-  program.command(task).action(async () =>
-    withNixCache(
-      async (environment) => {
-        await new Promise<void>((resolve, reject) => {
-          const child = spawn("pnpm", ["run", task], {
-            env: environment,
-            stdio: "inherit",
-            signal: abort.signal,
-          });
-          let failure: Error | undefined;
-          child.on("error", (error) => {
-            failure = error;
-          });
-          child.on("close", (code) => {
-            if (code === 0 && !failure) resolve();
-            else
-              reject(
-                failure ?? new CommandFailure(code ?? 1, `${task} failed`),
-              );
-          });
-        });
-      },
-      process.env,
-      abort.signal,
-    ),
+  program
+    .command(task)
+    .action(async () =>
+      withNixCache(
+        async (environment) => runTask(task, environment),
+        process.env,
+        abort.signal,
+      ),
+    );
+// Build runs the tests, then writes what each enabled target publishes to
+// dist/build for the workflow to upload. It holds no OIDC token.
+program
+  .command("build")
+  .description("Test, then pack the npm package and build daemon images")
+  .option("--npm <directory>", "package directory to pack for npm staging")
+  .addOption(
+    new Option(
+      "--daemon <name=installable>",
+      "daemon image to build for Vercel Container Registry",
+    )
+      .default([])
+      .argParser((value: string, previous: readonly string[]) => [
+        ...previous,
+        value,
+      ]),
+  )
+  .action(
+    async (options: {
+      readonly npm?: string;
+      readonly daemon: readonly string[];
+    }) =>
+      withNixCache(
+        async (environment) => {
+          await runTask("test", environment);
+          const execute = processRunner(environment);
+          const root = await execute("git", ["rev-parse", "--show-toplevel"]);
+          await build(
+            {
+              root,
+              output: `${root}/dist/build`,
+              npm: options.npm,
+              daemons: options.daemon.map((value) => {
+                const [name = "", installable = ""] = value.split(/=(.*)/s);
+                return { name, installable };
+              }),
+              githubOutput: process.env.GITHUB_OUTPUT,
+              signal: abort.signal,
+            },
+            execute,
+          );
+        },
+        process.env,
+        abort.signal,
+      ),
   );
 
 try {

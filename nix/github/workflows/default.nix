@@ -67,22 +67,12 @@ let
         ]
         source;
   # Each Nix output goes to one cache: public repositories push to Cachix,
-  # private ones to Namespace and read Cachix. Check and Test hold no OIDC
-  # token: on main their All job leaves what it built in the stage directory
-  # and the Stage job signs and pushes it. Build still pushes from its own job
-  # until it gets a Stage job (#187).
+  # private ones to Namespace and read Cachix. Jobs that run repository code
+  # hold no OIDC token: on main they leave what they built in the stage
+  # directory and the Stage job signs and pushes it.
   nixcache = config.quantile-co.factory.nixcache;
   namespaceNix = cfg.nixCache == "namespace";
   stageDir = "\${{ github.ref == 'refs/heads/main' && format('{0}/stage', runner.temp) || '' }}";
-  # The authToken line through the step that writes the real token, verbatim
-  # from the Build template; private repositories drop both.
-  cachixWriter =
-    let
-      source = builtins.readFile ../../../etc/github/workflows/build.yaml;
-      start = "          # The action pushes only when authToken is set.";
-      end = "| cachix authtoken --stdin\n";
-    in
-    start + lib.head (lib.splitString end (lib.elemAt (lib.splitString start source) 1)) + end;
   # Runners are x86_64-linux, whatever system evaluates the flake.
   x86 = import pkgs.path {
     system = "x86_64-linux";
@@ -196,19 +186,16 @@ let
       !namespaceNix || nixcache.publicKey != "" && nixcache.tenant != "" && nixcache.signingSecret != ""
     ) "Namespace Nix cache needs nixcache.publicKey, tenant and signingSecret";
     assert lib.assertMsg (marker != null) "Workflow task environment changed";
-    assert lib.assertMsg (build -> lib.hasInfix cachixWriter source) "Cachix step changed";
     # With the Namespace Turbo cache, the wrapper issues a short-lived Turbo
     # token from the runner's identity, so no job references a stored
     # TURBO_TOKEN.
     builtins.replaceStrings
       [
-        cachixWriter
         marker
         "direnv exec . pnpm run check\n"
         "          TURBO_CACHE: local:rw\n"
       ]
       [
-        (if namespaceNix then "          useDaemon: false\n" else cachixWriter)
         (
           marker
           + "          NIX_CACHE_PROVIDER: ${cfg.nixCache}\n"
@@ -216,7 +203,7 @@ let
           + lib.optionalString (
             cfg.turboCache == "namespace"
           ) "          NIX_CACHE_PUBLIC_KEY: ${value nixcache.publicKey}\n"
-          + lib.optionalString (!build) "          QUANTILE_CACHE_STAGE_DIR: ${stageDir}\n"
+          + "          QUANTILE_CACHE_STAGE_DIR: ${stageDir}\n"
           + lib.optionalString namespaceNix (
             "          NIX_CACHE_TENANT: ${value nixcache.tenant}\n"
             + "          NIX_CACHE_SIGNING_SECRET: ${value nixcache.signingSecret}\n"
@@ -226,7 +213,107 @@ let
         ""
       ]
       source
-    + lib.optionalString (!build) (uploadStage + "\n" + stageJob);
+    # Build uploads for Stage inside its build job, ahead of its publishing jobs.
+    + lib.optionalString (!build) uploadStage
+    + "\n"
+    + (
+      if build then
+        # Build's build job, not All, leaves what it built for Stage.
+        builtins.replaceStrings
+          [
+            "The only job that can mint an OIDC token."
+            "what All staged"
+            "needs: all\n"
+            "what All built"
+          ]
+          [
+            "Like the publishing jobs, it can mint an OIDC token."
+            "what the build job staged"
+            "needs: build\n"
+            "what the build job built"
+          ]
+          stageJob
+      else
+        stageJob
+    );
+  # Build's publishing jobs run on raw runners, so their tools are pinned
+  # x86_64-linux store paths from Factory's nixpkgs, substituted from
+  # cache.nixos.org, never the runner image's.
+  pinned = package: builtins.unsafeDiscardStringContext (lib.getBin package).outPath;
+  buildWorkflow =
+    let
+      source = builtins.readFile ../../../etc/github/workflows/build.yaml;
+      parts = lib.splitString "\n  release:\n" source;
+      buildJob = lib.elemAt parts 0;
+      publishers = lib.splitString "\n  vcr:\n" (lib.elemAt parts 1);
+      npmJobs = "\n  release:\n" + lib.elemAt publishers 0;
+      vcrJob = "\n  vcr:\n" + lib.elemAt publishers 1;
+      npm = cfg.build.npm.package != null;
+      vcr = cfg.build.vcr != null;
+      outputs = ''
+        outputs:
+              tag: ''${{ steps.build.outputs.tag }}
+              file: ''${{ steps.build.outputs.file }}
+              sha256: ''${{ steps.build.outputs.sha256 }}
+      '';
+      upload = "\n      - name: Upload the build output\n";
+      generated =
+        builtins.replaceStrings
+          [
+            "    ${outputs}"
+            "        id: build\n"
+          ]
+          [
+            (lib.optionalString npm "    ${outputs}")
+            (lib.optionalString npm "        id: build\n")
+          ]
+          (
+            if npm || vcr then
+              lib.replaceStrings [ upload ] [ (uploadStage + upload) ] buildJob
+            else
+              lib.head (lib.splitString upload buildJob) + uploadStage
+          )
+        + lib.optionalString npm npmJobs
+        + lib.optionalString vcr vcrJob;
+      script = indent 10 (builtins.readFile ../../../packages/github/src/npm-stage.ts);
+    in
+    assert lib.assertMsg (
+      lib.length parts == 2 && lib.length publishers == 2 && lib.hasInfix upload buildJob
+    ) "Build template jobs changed";
+    builtins.replaceStrings
+      [
+        "          @npmStageScript@\n"
+        "@npmPackage@"
+        "@vercelTeamId@"
+        "@vercelTeamSlug@"
+        "@vercelProject@"
+        "@nodejs@"
+        "@gnutar@"
+        "@gzip@"
+        "@gh@"
+        "@coreutils@"
+        "@diffutils@"
+        "@skopeo@"
+        "@curl@"
+        "@jq@"
+      ]
+      [
+        script
+        (toString cfg.build.npm.package)
+        (cfg.build.vcr.teamId or "")
+        (cfg.build.vcr.teamSlug or "")
+        (cfg.build.vcr.project or "")
+        (pinned x86.nodejs_24)
+        (pinned x86.gnutar)
+        (pinned x86.gzip)
+        (pinned x86.gh)
+        (pinned x86.coreutils)
+        (pinned x86.diffutils)
+        (pinned x86.skopeo)
+        (pinned x86.curl)
+        (pinned x86.jq)
+      ]
+      generated;
 in
 {
   options.quantile-co.factory.github.workflows = {
@@ -279,12 +366,40 @@ in
       default = builtins.toFile "test.yaml" (cacheJob (ordinaryWorkflow "test"));
       description = "Test workflow.";
     };
-    build.configFile = lib.mkOption {
-      type = lib.types.path;
-      default = builtins.toFile "build.yaml" (
-        cacheJob (builtins.readFile ../../../etc/github/workflows/build.yaml)
-      );
-      description = "Build workflow.";
+    build = {
+      npm.package = lib.mkOption {
+        type = lib.types.nullOr lib.types.str;
+        default = null;
+        example = "@quantile-co/factory";
+        description = "npm package Build stages: a release candidate tagged `<name>-v<version>`, then `npm stage publish` through trusted publishing for a package maintainer to approve with 2FA. The repository's github:build script packs it with `factory-github build --npm <directory>`.";
+      };
+      vcr = lib.mkOption {
+        type = lib.types.nullOr (
+          lib.types.submodule {
+            options = {
+              teamId = lib.mkOption {
+                type = lib.types.strMatching "team_[A-Za-z0-9]+";
+                description = "Vercel team ID, a public identifier.";
+              };
+              teamSlug = lib.mkOption {
+                type = lib.types.strMatching "[a-z0-9]([a-z0-9-]{0,46}[a-z0-9])?";
+                description = "Vercel team slug.";
+              };
+              project = lib.mkOption {
+                type = lib.types.strMatching "[a-z0-9]([a-z0-9-]{0,46}[a-z0-9])?";
+                description = "Vercel project whose registry receives the daemon images.";
+              };
+            };
+          }
+        );
+        default = null;
+        description = "Vercel project Build pushes daemon images to, tagged with the main revision, through registry-only OIDC. The repository's github:build script builds them with `factory-github build --daemon <name>=<installable>`. An owner releases by pushing the revision to `production`.";
+      };
+      configFile = lib.mkOption {
+        type = lib.types.path;
+        default = builtins.toFile "build.yaml" (cacheJob buildWorkflow);
+        description = "Build workflow: a build job without an OIDC token, then one publishing job per enabled target.";
+      };
     };
   };
 }

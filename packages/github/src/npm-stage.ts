@@ -1,15 +1,15 @@
-#!/usr/bin/env node
-// Stage one Factory release candidate on npm from a GitHub-hosted job:
-//   node packages/factory/stage.ts <sha256 reported by Build>
-// Build packed the package on Namespace without registry credentials, and the
-// release job attached that tarball and its digest to a release tagged at the
-// dispatched main commit. This verifies the tag, package, version and digest,
-// then stages those exact bytes with the job's OIDC identity; it never
+// Stage one release candidate on npm from Build's GitHub-hosted npm job:
+//   node stage.mts <package name> <tag> <sha256 reported by Build>
+// The generator inlines this file in the workflow, so the job runs no
+// repository code. Build packed the package without registry credentials, and
+// the release job attached that tarball and its digest to a release tagged at
+// the dispatched main commit. This verifies the tag, package, version and
+// digest, then stages those exact bytes with the job's OIDC identity; it never
 // rebuilds. A package maintainer approves the staged version on npm with 2FA.
 // Node runs this file directly, so it imports only Node built-ins.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -29,9 +29,23 @@ function required(name: string): string {
   return value;
 }
 
-async function stage(expected: string): Promise<void> {
+async function stage(
+  name: string,
+  tag: string,
+  expected: string,
+): Promise<void> {
   if (!/^[0-9a-f]{64}$/.test(expected))
     throw new Error("Expected Build's SHA-256 digest");
+  // The workflow names the package; Build's tag names its version.
+  const short = name.split("/").at(-1) ?? "";
+  const version = tag.startsWith(`${short}-v`)
+    ? tag.slice(short.length + 2)
+    : "";
+  if (
+    !/^[a-z0-9][\w.-]*$/.test(short) ||
+    !/^\d+\.\d+\.\d+[\w.+-]*$/.test(version)
+  )
+    throw new Error(`Expected a ${short}-v<version> tag`);
   const sha = required("GITHUB_SHA");
   const token = required("GH_TOKEN");
   const api = `${process.env.GITHUB_API_URL ?? "https://api.github.com"}/repos/${required("GITHUB_REPOSITORY")}`;
@@ -51,13 +65,7 @@ async function stage(expected: string): Promise<void> {
       await (await github(url, "application/octet-stream")).arrayBuffer(),
     );
 
-  // The checkout is the dispatched commit; its manifest names the candidate.
-  // The package manifest names its package and version.
-  const { name, version } = JSON.parse(
-    readFileSync("packages/factory/package.json", "utf8"),
-  ) as Manifest;
-  const tag = `factory-v${version}`;
-  const file = `factory-${version}.tgz`;
+  const file = `${short}-${version}.tgz`;
   const line = `${expected}  ${file}\n`;
 
   // GitHub's REST API documents both response shapes.
@@ -123,7 +131,11 @@ async function stage(expected: string): Promise<void> {
 }
 
 try {
-  await stage(process.argv[2] ?? "");
+  await stage(
+    process.argv[2] ?? "",
+    process.argv[3] ?? "",
+    process.argv[4] ?? "",
+  );
 } catch (error) {
   console.error(error instanceof Error ? error.message : String(error));
   process.exitCode = 1;

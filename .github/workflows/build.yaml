@@ -1,14 +1,24 @@
 name: Build
 
+# Run by hand on main for a revision you intend to release. Build runs the
+# repository's code without an OIDC token and uploads what it made. Jobs that
+# publish those bytes run fixed, pinned commands and are the only ones that
+# can request an OIDC token. Stage signs and pushes the Nix paths and Turbo
+# artifacts the build job made, and each enabled target gets its own job:
+# - npm: attach the tarball to a release, then stage it on npm for a package
+#   maintainer to approve with 2FA.
+# - vcr: push each daemon image to Vercel Container Registry with a
+#   registry-only token; an owner releases by pushing the same revision to
+#   `production`.
 on:
   workflow_dispatch:
 
 permissions:
   contents: read
-  id-token: write
 
+# Queue rather than cancel, so a run never stops partway through a push.
 concurrency:
-  group: factory-production
+  group: build
   cancel-in-progress: false
 
 env:
@@ -49,53 +59,39 @@ jobs:
             require-sigs = true
             build-dir = ${{ runner.temp }}
 
+      # Build only reads Cachix; Stage pushes what it built.
       - name: Set up Cachix
         uses: cachix/cachix-action@38b082610b782e7e93e209c35fd730d399dee866 # v17
         with:
           name: ${{ github.repository_owner }}
-          # The action pushes only when authToken is set. Main jobs set this
-          # placeholder; the next step replaces it with the real token.
-          authToken: ${{ github.ref == 'refs/heads/main' && 'replaced-from-vault' || '' }}
           useDaemon: false
 
-      # Only a main job's OIDC token can reveal the Cachix writer token: the
-      # Namespace trust relationship matches refs/heads/main alone. The token
-      # goes straight into Cachix's config for the post-job push and is never
-      # printed or passed as a step output. Other jobs only read Cachix.
-      - name: Configure the Cachix writer token
-        if: github.ref == 'refs/heads/main'
-        env:
-          NAMESPACE_TENANT: tenant_0e7ev46jjuep2
-          CACHIX_VAULT_OBJECT: sec_b5pvt4t10o
-        shell: nix shell --inputs-from . nixpkgs#namespace-cli nixpkgs#jq --command bash -euo pipefail {0}
-        run: |
-          work=$(mktemp -d)
-          trap 'rm -rf "$work"' EXIT
-          jwt=$(curl -fsS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
-            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=namespace-cachix" | jq -r .value)
-          vault() { XDG_CONFIG_HOME="$work" TMPDIR="$work" nsc --keychain cachix "$@"; }
-          vault auth exchange-oidc-token --tenant_id "$NAMESPACE_TENANT" --token "$jwt" --duration 15m
-          printf 'TOKEN=%s\n' "$CACHIX_VAULT_OBJECT" > "$work/envdef"
-          exported=$(vault vault export --envdef "$work/envdef" | tail -n 1)
-          grep -q '^TOKEN=.' "$exported"
-          sed -n 's/^TOKEN=//p' "$exported" | cachix authtoken --stdin
-
       - name: Build
-        id: build
         env:
           NIX_CACHE_PROVIDER: cachix
           NIX_CACHE_PUBLIC_KEY: "quantile-co-cache-1:BTf3y3kWIqF9UNZxQa4DeLAnYLHqnHDKhTPPeKbo8bg="
+          QUANTILE_CACHE_STAGE_DIR: ${{ github.ref == 'refs/heads/main' && format('{0}/stage', runner.temp) || '' }}
+        id: build
         run: |
           direnv="$(nix build --no-link --print-out-paths '.#direnv')/bin/direnv"
           "$direnv" allow .
           "$direnv" exec . pnpm install --frozen-lockfile
           "$direnv" exec . pnpm run github:build
 
-      - name: Upload the tarball and its digest
+      - name: Upload what this job built for Stage
+        if: github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: npm
-          path: dist/npm/
+          name: stage
+          path: ${{ runner.temp }}/stage
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Upload the build output
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: build
+          path: dist/build/
           if-no-files-found: error
           retention-days: 7
 
@@ -108,6 +104,19 @@ jobs:
       contents: write # Creates the tag and release; nothing else.
     timeout-minutes: 10
     steps:
+      - name: Install Nix
+        uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31.11.5
+        with:
+          install_options: --no-daemon
+          extra_nix_config: |
+            require-sigs = true
+
+      # gh, coreutils and cmp come from pinned Nix store paths, never the runner image.
+      - name: Fetch pinned tools
+        run: |
+          nix-store --realise /nix/store/8nkivkrdj9p478fq37g75nal1j5fdjpp-gh-2.104.0 /nix/store/a50ml7za6h61m4mv4cdbvkl33c6sx5yn-coreutils-9.12 /nix/store/jcfp7ykkgcc3k0dda8j0km7ma0viaizh-diffutils-3.12 > /dev/null
+          printf '%s\n' /nix/store/8nkivkrdj9p478fq37g75nal1j5fdjpp-gh-2.104.0/bin /nix/store/a50ml7za6h61m4mv4cdbvkl33c6sx5yn-coreutils-9.12/bin /nix/store/jcfp7ykkgcc3k0dda8j0km7ma0viaizh-diffutils-3.12/bin >> "$GITHUB_PATH"
+
       - name: Require a signed commit that passed All
         env:
           GH_TOKEN: ${{ github.token }}
@@ -121,11 +130,11 @@ jobs:
       - name: Download the tarball and its digest
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: npm
-          path: npm
+          name: build
+          path: build
 
       - name: Attach them to a release tagged at this commit
-        working-directory: npm
+        working-directory: build/npm
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -141,28 +150,673 @@ jobs:
             --target "$GITHUB_SHA" --title "$TAG" --latest=false \
             --notes "Staged on npm for a package maintainer to approve with 2FA."
 
-  stage:
+  npm:
     name: Stage on npm
     needs: [build, release]
+    # npm trusted publishing accepts only GitHub-hosted runners.
     runs-on: ubuntu-24.04
     permissions:
       contents: read
       id-token: write # npm trusted publishing allows this workflow to stage only.
     timeout-minutes: 10
     steps:
-      - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install Nix
+        uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31.11.5
         with:
-          persist-credentials: false
+          install_options: --no-daemon
+          extra_nix_config: |
+            require-sigs = true
 
-      - name: Set up Node
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          package-manager-cache: false
+      # Node, npm and tar come from pinned Nix store paths, never the runner image.
+      - name: Fetch pinned tools
+        run: |
+          nix-store --realise /nix/store/3kfmdqn711fqcc2y1qnjssancqf7b36l-nodejs-24.22.2 /nix/store/80c50gsgpxymdhvs5c2vvnq4zfc44k2r-gnutar-1.35 /nix/store/pd6kmgkpz1bmpck9sc2yr520hmvrzm1l-gzip-1.15 > /dev/null
+          printf '%s\n' /nix/store/3kfmdqn711fqcc2y1qnjssancqf7b36l-nodejs-24.22.2/bin /nix/store/80c50gsgpxymdhvs5c2vvnq4zfc44k2r-gnutar-1.35/bin /nix/store/pd6kmgkpz1bmpck9sc2yr520hmvrzm1l-gzip-1.15/bin >> "$GITHUB_PATH"
 
       - name: Stage the released tarball
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.build.outputs.tag }}
           SHA256: ${{ needs.build.outputs.sha256 }}
-        run: node packages/factory/stage.ts "$SHA256"
+        run: |
+          cat > "$RUNNER_TEMP/stage.mts" <<'STAGE'
+          // Stage one release candidate on npm from Build's GitHub-hosted npm job:
+          //   node stage.mts <package name> <tag> <sha256 reported by Build>
+          // The generator inlines this file in the workflow, so the job runs no
+          // repository code. Build packed the package without registry credentials, and
+          // the release job attached that tarball and its digest to a release tagged at
+          // the dispatched main commit. This verifies the tag, package, version and
+          // digest, then stages those exact bytes with the job's OIDC identity; it never
+          // rebuilds. A package maintainer approves the staged version on npm with 2FA.
+          // Node runs this file directly, so it imports only Node built-ins.
+          import { execFileSync } from "node:child_process";
+          import { createHash } from "node:crypto";
+          import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+          import { tmpdir } from "node:os";
+          import { join } from "node:path";
+
+          interface Asset {
+            name: string;
+            url: string;
+            digest?: string;
+          }
+          interface Manifest {
+            name: string;
+            version: string;
+          }
+
+          function required(name: string): string {
+            const value = process.env[name];
+            if (value === undefined || value === "") throw new Error(`Missing ${name}`);
+            return value;
+          }
+
+          async function stage(
+            name: string,
+            tag: string,
+            expected: string,
+          ): Promise<void> {
+            if (!/^[0-9a-f]{64}$/.test(expected))
+              throw new Error("Expected Build's SHA-256 digest");
+            // The workflow names the package; Build's tag names its version.
+            const short = name.split("/").at(-1) ?? "";
+            const version = tag.startsWith(`${short}-v`)
+              ? tag.slice(short.length + 2)
+              : "";
+            if (
+              !/^[a-z0-9][\w.-]*$/.test(short) ||
+              !/^\d+\.\d+\.\d+[\w.+-]*$/.test(version)
+            )
+              throw new Error(`Expected a ${short}-v<version> tag`);
+            const sha = required("GITHUB_SHA");
+            const token = required("GH_TOKEN");
+            const api = `${process.env.GITHUB_API_URL ?? "https://api.github.com"}/repos/${required("GITHUB_REPOSITORY")}`;
+            const github = async (
+              url: string,
+              accept = "application/vnd.github+json",
+            ) => {
+              const response = await fetch(url, {
+                headers: { accept, authorization: `Bearer ${token}` },
+              });
+              if (!response.ok)
+                throw new Error(`GitHub returned ${response.status} for ${url}`);
+              return response;
+            };
+            const download = async (url: string) =>
+              Buffer.from(
+                await (await github(url, "application/octet-stream")).arrayBuffer(),
+              );
+
+            const file = `${short}-${version}.tgz`;
+            const line = `${expected}  ${file}\n`;
+
+            // GitHub's REST API documents both response shapes.
+            const tagged = (await (await github(`${api}/commits/${tag}`)).json()) as {
+              sha: string;
+            };
+            if (tagged.sha !== sha)
+              throw new Error(`${tag} points at ${tagged.sha}, not ${sha}`);
+            // Same documented shape as the commit above.
+            const release = (await (
+              await github(`${api}/releases/tags/${tag}`)
+            ).json()) as { assets: Asset[]; draft: boolean };
+            const { assets } = release;
+            const names = assets.map((asset) => asset.name).sort();
+            if (release.draft === true || names.join() !== `${file},${file}.sha256`)
+              throw new Error(`Release ${tag} must hold only ${file} and its digest`);
+            // The exact name check above guarantees both assets exist.
+            const asset = (assetName: string) =>
+              assets.find((entry) => entry.name === assetName) as Asset;
+            const tarball = await download(asset(file).url);
+            if (
+              createHash("sha256").update(tarball).digest("hex") !== expected ||
+              asset(file).digest !== `sha256:${expected}` ||
+              (await download(asset(`${file}.sha256`).url)).toString() !== line
+            )
+              throw new Error(`Release ${tag} does not hold the tarball Build packed`);
+            // npm requires the packed manifest to name the package and version.
+            const packed = JSON.parse(
+              execFileSync("tar", ["-xzOf", "-", "package/package.json"], {
+                input: tarball,
+                encoding: "utf8",
+              }),
+            ) as Manifest;
+            if (packed.name !== name || packed.version !== version)
+              throw new Error(
+                `Tarball holds ${packed.name}@${packed.version}, not ${name}@${version}`,
+              );
+
+            // An empty user config leaves npm only the job's OIDC identity: no stored
+            // token and no fallback. npm refuses unless the package trusts this
+            // workflow, and a stage-only trust refuses anything but staging.
+            const scratch = mkdtempSync(join(tmpdir(), "factory-stage-"));
+            try {
+              const config = join(scratch, "npmrc");
+              writeFileSync(config, "");
+              const path = join(scratch, file);
+              writeFileSync(path, tarball);
+              const environment: NodeJS.ProcessEnv = {
+                ...process.env,
+                NPM_CONFIG_USERCONFIG: config,
+              };
+              for (const variable of ["GH_TOKEN", "NPM_TOKEN", "NODE_AUTH_TOKEN"])
+                delete environment[variable];
+              console.log(`Staging ${name}@${version} (sha256 ${expected}) from ${sha}`);
+              execFileSync("npm", ["stage", "publish", path], {
+                cwd: scratch,
+                env: environment,
+                stdio: "inherit",
+              });
+            } finally {
+              rmSync(scratch, { recursive: true, force: true });
+            }
+          }
+
+          try {
+            await stage(
+              process.argv[2] ?? "",
+              process.argv[3] ?? "",
+              process.argv[4] ?? "",
+            );
+          } catch (error) {
+            console.error(error instanceof Error ? error.message : String(error));
+            process.exitCode = 1;
+          }
+          STAGE
+          node "$RUNNER_TEMP/stage.mts" "@quantile-co/factory" "$TAG" "$SHA256"
+
+  # Like the publishing jobs, it can mint an OIDC token. It runs no repository code: it
+  # fetches pinned tools by hash, then signs and pushes what the build job staged.
+  stage:
+    name: Stage
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    # A raw runner, so it mounts no shared cache volume.
+    runs-on: nscloud-ubuntu-24.04-amd64-2x4
+    permissions:
+      contents: read
+      id-token: write
+    timeout-minutes: 20
+    steps:
+      - name: Download what the build job built
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: stage
+          path: ${{ runner.temp }}/stage
+
+      - name: Install pinned tools
+        env:
+          NIX_URL: https://hydra.nixos.org/build/357404090/download/2/nix
+          NIX_SHA256: 56279d3f133cd7175da9913fbbffffdc6895a9d2a24b91544f8f690f25cb764f
+          TOOLS: /nix/store/p6qz7sbyrk15sq92zqad72xvq3lg2r5r-nodejs-slim-24.22.2 /nix/store/whn036b911g1mdbmjvwy1i2jis1kyq3x-namespace-cli-0.0.595
+        run: |
+          nix="$RUNNER_TEMP/nix-static"
+          curl -fsSL --retry 3 "$NIX_URL" -o "$nix"
+          echo "$NIX_SHA256  $nix" | sha256sum --check --strict
+          chmod +x "$nix"
+          sudo install -d -o "$(id -u)" -g "$(id -g)" /nix /nix/var /nix/var/nix
+          # shellcheck disable=SC2086 # TOOLS is a list of store paths.
+          NIX_CONFIG="experimental-features = nix-command" "$nix" build --no-link \
+            --option substituters 'https://cache.nixos.org https://quantile-co.cachix.org' \
+            --option trusted-public-keys 'cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY= quantile-co.cachix.org-1:OM+kQzUqP3Ija8QQMUxvQNs97u6PB5/s83ZJe7c9WIQ=' \
+            --option require-sigs true $TOOLS
+
+      - name: Sign and push
+        env:
+          STAGE_DIR: ${{ runner.temp }}/stage
+          STAGE_NSC: /nix/store/whn036b911g1mdbmjvwy1i2jis1kyq3x-namespace-cli-0.0.595/bin/nsc
+          STAGE_NIXCACHE: ""
+          NIX_CACHE_PROVIDER: cachix
+          NIX_CACHE_PUBLIC_KEY: "quantile-co-cache-1:BTf3y3kWIqF9UNZxQa4DeLAnYLHqnHDKhTPPeKbo8bg="
+          NIX_CACHE_SIGNING_SECRET: "sec_nbsm8f42nk"
+          NAMESPACE_TENANT: "tenant_0e7ev46jjuep2"
+          TURBO_TEAM: main
+          CACHIX_CACHE: ${{ github.repository_owner }}
+          CACHIX_VAULT_OBJECT: sec_b5pvt4t10o
+        run: |
+          /nix/store/p6qz7sbyrk15sq92zqad72xvq3lg2r5r-nodejs-slim-24.22.2/bin/node --input-type=module-typescript - <<'STAGE'
+          // Main's Stage job: sign and push what the All job built. It runs only this
+          // file, inlined into the workflow, with Node and nsc from Nix, and it never
+          // checks out or runs repository code. It reveals the cache signing key with
+          // the job's GitHub OIDC token, signs the staged Turbo artifacts and Nix
+          // narinfos, and pushes them to the Namespace Turbo cache and to Cachix or the
+          // Namespace Nix cache. It imports only Node built-ins.
+          import { execFileSync, spawn } from "node:child_process";
+          import {
+            createHash,
+            createPrivateKey,
+            createPublicKey,
+            sign,
+            type KeyObject,
+          } from "node:crypto";
+          import {
+            existsSync,
+            mkdtempSync,
+            readdirSync,
+            readFileSync,
+            rmSync,
+            statSync,
+            writeFileSync,
+          } from "node:fs";
+          import { join } from "node:path";
+          import { setTimeout as delay } from "node:timers/promises";
+
+          const env = process.env;
+          function required(name: string): string {
+            const value = env[name] ?? "";
+            if (value === "") throw new Error(`Missing ${name}`);
+            return value;
+          }
+          const stage = required("STAGE_DIR");
+          const nsc = required("STAGE_NSC");
+          const provider = required("NIX_CACHE_PROVIDER");
+          const publicKey = (env.NIX_CACHE_PUBLIC_KEY ?? "").trim();
+          const work = mkdtempSync(join(required("RUNNER_TEMP"), "stage-"));
+
+          function nscRun(args: readonly string[], keychain?: string): string {
+            return execFileSync(
+              nsc,
+              keychain === undefined ? args : ["--keychain", keychain, ...args],
+              {
+                encoding: "utf8",
+                env: { ...env, XDG_CONFIG_HOME: work, TMPDIR: work },
+                stdio: ["ignore", "pipe", "inherit"],
+              },
+            ).trim();
+          }
+
+          // Exchange the job's OIDC token for a Namespace token that may reveal only
+          // this Vault object, in a keychain removed when the job ends.
+          async function reveal(audience: string, object: string): Promise<string> {
+            const request = new URL(required("ACTIONS_ID_TOKEN_REQUEST_URL"));
+            request.searchParams.set("audience", audience);
+            const response = await fetch(request, {
+              headers: {
+                Authorization: `bearer ${required("ACTIONS_ID_TOKEN_REQUEST_TOKEN")}`,
+              },
+            });
+            if (!response.ok)
+              throw new Error(`GitHub OIDC token request failed (${response.status})`);
+            // GitHub's OIDC token endpoint documents this shape; the value is checked.
+            const { value: jwt } = (await response.json()) as { value?: string };
+            if (jwt === undefined || jwt === "")
+              throw new Error("GitHub returned no OIDC token");
+            nscRun(
+              [
+                "auth",
+                "exchange-oidc-token",
+                "--tenant_id",
+                required("NAMESPACE_TENANT"),
+                "--token",
+                jwt,
+                "--duration",
+                "15m",
+              ],
+              audience,
+            );
+            const envdef = join(work, `${audience}.envdef`);
+            writeFileSync(envdef, `VALUE=${object}\n`, { mode: 0o600 });
+            const exported = nscRun(["vault", "export", "--envdef", envdef], audience)
+              .split("\n")
+              .at(-1);
+            if (exported === undefined || !exported.startsWith(work))
+              throw new Error("Unexpected Vault export path");
+            const value = /^VALUE=(.+)$/m.exec(readFileSync(exported, "utf8"))?.[1];
+            rmSync(exported, { force: true });
+            if (value === undefined || value.trim() === "")
+              throw new Error(`Vault object for ${audience} is empty`);
+            return value.trim();
+          }
+
+          // Nix keys are name:base64(64-byte Ed25519 secret) and name:base64(32-byte
+          // public key); signatures are name:base64(signature).
+          function signer(secret: string): (message: string) => string {
+            const separator = secret.indexOf(":");
+            const name = secret.slice(0, separator);
+            const raw = Buffer.from(secret.slice(separator + 1), "base64");
+            if (separator < 1 || raw.length !== 64)
+              throw new Error("Invalid cache signing key");
+            const key: KeyObject = createPrivateKey({
+              key: {
+                kty: "OKP",
+                crv: "Ed25519",
+                d: raw.subarray(0, 32).toString("base64url"),
+                x: raw.subarray(32).toString("base64url"),
+              },
+              format: "jwk",
+            });
+            // createPublicKey exports the key the seed derives, not the stored half.
+            const derived = createPublicKey(key).export({ format: "jwk" }).x ?? "";
+            if (
+              `${name}:${Buffer.from(derived, "base64url").toString("base64")}` !==
+              publicKey
+            )
+              throw new Error(
+                "The cache signing key does not match NIX_CACHE_PUBLIC_KEY",
+              );
+            return (message) =>
+              `${name}:${sign(null, Buffer.from(message), key).toString("base64")}`;
+          }
+
+          function files(directory: string): string[] {
+            return existsSync(directory) ? readdirSync(directory).sort() : [];
+          }
+
+          // The proxy in Check and Test accepts only artifacts with this signature.
+          async function pushTurbo(sign: (message: string) => string): Promise<number> {
+            const directory = join(stage, "turbo");
+            const hashes = files(directory).filter((name) =>
+              /^[0-9A-Za-z_-]+$/.test(name),
+            );
+            if (hashes.length === 0) return 0;
+            // nsc's JSON output has these fields; the check below rejects missing ones.
+            const setup = JSON.parse(
+              nscRun([
+                "cache",
+                "turborepo",
+                "setup",
+                "--team",
+                required("TURBO_TEAM"),
+                "--token_duration",
+                "1h",
+                "-o",
+                "json",
+              ]),
+            ) as { api?: string; team?: string; token?: string };
+            if (
+              setup.api === undefined ||
+              setup.api === "" ||
+              setup.team === undefined ||
+              setup.team === "" ||
+              setup.token === undefined ||
+              setup.token === ""
+            )
+              throw new Error("Namespace returned no Turbo cache token");
+            for (const hash of hashes) {
+              const body = readFileSync(join(directory, hash));
+              const digest = createHash("sha256").update(body).digest("hex");
+              const headers: Record<string, string> = {
+                Authorization: `Bearer ${setup.token}`,
+                "Content-Type": "application/octet-stream",
+                "x-artifact-tag": sign(
+                  `turbo-artifact-1;${setup.team};${hash};sha256:${digest}`,
+                ),
+              };
+              const duration = join(directory, `${hash}.duration`);
+              if (existsSync(duration))
+                headers["x-artifact-duration"] = readFileSync(duration, "utf8").trim();
+              const url = new URL(
+                `${setup.api.replace(/\/+$/, "")}/v8/artifacts/${hash}`,
+              );
+              url.searchParams.set("slug", setup.team);
+              const response = await fetch(url, {
+                method: "PUT",
+                headers,
+                body: new Uint8Array(body),
+              });
+              if (!response.ok)
+                throw new Error(`Turbo upload of ${hash} failed (${response.status})`);
+            }
+            return hashes.length;
+          }
+
+          interface NarInfo {
+            readonly file: string;
+            readonly fields: Map<string, string>;
+            readonly text: string;
+          }
+          function narinfos(directory: string): NarInfo[] {
+            const result = files(directory)
+              .filter((name) => name.endsWith(".narinfo"))
+              .map((name) => {
+                const text = readFileSync(join(directory, name), "utf8");
+                const fields = new Map<string, string>();
+                for (const line of text.split("\n")) {
+                  const separator = line.indexOf(": ");
+                  if (separator > 0)
+                    fields.set(line.slice(0, separator), line.slice(separator + 2));
+                }
+                return { file: name, fields, text };
+              });
+            // Push references before the paths that need them.
+            const byPath = new Map(
+              result.map((info) => [info.fields.get("StorePath"), info]),
+            );
+            const ordered: NarInfo[] = [];
+            const seen = new Set<NarInfo>();
+            const visit = (info: NarInfo) => {
+              if (seen.has(info)) return;
+              seen.add(info);
+              for (const reference of references(info)) {
+                const dependency = byPath.get(`/nix/store/${reference}`);
+                if (dependency !== undefined) visit(dependency);
+              }
+              ordered.push(info);
+            };
+            for (const info of result) visit(info);
+            return ordered;
+          }
+          // Most staged paths come from nixpkgs or an earlier main run, and readers
+          // already substitute them from cache.nixos.org or Cachix. Push only the rest.
+          async function unpublished(infos: readonly NarInfo[]): Promise<NarInfo[]> {
+            const caches = [
+              "https://cache.nixos.org",
+              `https://${required("CACHIX_CACHE")}.cachix.org`,
+            ];
+            const published = new Set<NarInfo>();
+            let next = 0;
+            const worker = async () => {
+              while (next < infos.length) {
+                const info = infos[next++];
+                const hash = field(info, "StorePath").slice("/nix/store/".length, 43);
+                for (const cache of caches) {
+                  const response = await fetch(`${cache}/${hash}.narinfo`, {
+                    method: "HEAD",
+                  });
+                  if (response.ok) {
+                    published.add(info);
+                    break;
+                  }
+                }
+              }
+            };
+            await Promise.all(Array.from({ length: 32 }, worker));
+            return infos.filter((info) => !published.has(info));
+          }
+          function field(info: NarInfo, name: string): string {
+            const value = info.fields.get(name);
+            if (value === undefined) throw new Error(`${info.file} has no ${name}`);
+            return value;
+          }
+          function references(info: NarInfo): string[] {
+            return (info.fields.get("References") ?? "").split(" ").filter(Boolean);
+          }
+          // Nix verifies this fingerprint against the narinfo's signature.
+          function fingerprint(info: NarInfo): string {
+            return [
+              "1",
+              field(info, "StorePath"),
+              field(info, "NarHash"),
+              field(info, "NarSize"),
+              references(info)
+                .map((reference) => `/nix/store/${reference}`)
+                .join(","),
+            ].join(";");
+          }
+
+          // Namespace's pinned nixcache proxy stores what it receives in the workspace's
+          // Nix cache, with the runner's own Namespace identity.
+          async function pushNamespace(
+            directory: string,
+            infos: readonly NarInfo[],
+            sign: (message: string) => string,
+          ): Promise<void> {
+            const port = 18765;
+            // The proxy listens only on the runner's loopback.
+            const url = new URL(`http://127.0.0.1:${port}/`);
+            const proxy = spawn(
+              required("STAGE_NIXCACHE"),
+              [
+                "-foreground",
+                "-listen",
+                `127.0.0.1:${port}`,
+                "-cache_dir",
+                join(work, "nixcache"),
+                "-cache-upstream=persist",
+              ],
+              { stdio: "inherit" },
+            );
+            try {
+              for (let attempt = 0; ; attempt++) {
+                try {
+                  if ((await fetch(new URL("nix-cache-info", url))).ok) break;
+                } catch {
+                  /* Not listening yet. */
+                }
+                if (attempt > 150) throw new Error("nixcache did not become ready");
+                await delay(100);
+              }
+              const put = async (
+                path: string,
+                body: string | Readonly<Buffer>,
+                type: string,
+              ) => {
+                const response = await fetch(new URL(path, url), {
+                  method: "PUT",
+                  headers: { "Content-Type": type },
+                  body: typeof body === "string" ? body : Uint8Array.from(body),
+                });
+                if (!response.ok)
+                  throw new Error(
+                    `Nix cache upload of ${path} failed (${response.status})`,
+                  );
+              };
+              for (const info of infos) {
+                const nar = field(info, "URL");
+                await put(
+                  nar,
+                  readFileSync(join(directory, nar)),
+                  "application/x-nix-nar",
+                );
+                await put(
+                  info.file,
+                  `${info.text.trimEnd()}\nSig: ${sign(fingerprint(info))}\n`,
+                  "text/x-nix-narinfo",
+                );
+              }
+            } finally {
+              proxy.kill("SIGTERM");
+            }
+          }
+
+          // Cachix signs uploads with its own key, so the narinfo carries no signature.
+          // This follows the multipart upload that `cachix push` uses.
+          async function pushCachix(
+            directory: string,
+            infos: readonly NarInfo[],
+          ): Promise<void> {
+            const token = await reveal(
+              "namespace-cachix",
+              required("CACHIX_VAULT_OBJECT"),
+            );
+            const api = `https://app.cachix.org/api/v1/cache/${required("CACHIX_CACHE")}`;
+            const call = async (path: string, body?: unknown): Promise<unknown> => {
+              const response = await fetch(`${api}/${path}`, {
+                method: "POST",
+                headers: {
+                  Authorization: `Bearer ${token}`,
+                  "Content-Type": "application/json",
+                },
+                body: body === undefined ? undefined : JSON.stringify(body),
+              });
+              if (!response.ok)
+                throw new Error(
+                  `Cachix ${path.split("?")[0]} failed (${response.status})`,
+                );
+              const text = await response.text();
+              return text === "" ? undefined : JSON.parse(text);
+            };
+            const chunk = 32 * 1024 * 1024;
+            for (const info of infos) {
+              const nar = field(info, "URL");
+              const compression = field(info, "Compression");
+              if (compression !== "xz") throw new Error(`${nar} is not xz`);
+              const body = readFileSync(join(directory, nar));
+              // Cachix's multipart API documents these response fields.
+              const { narId, uploadId } = (await call(
+                "multipart-nar?compression=xz",
+              )) as { narId: string; uploadId: string };
+              const query = `uploadId=${encodeURIComponent(uploadId)}`;
+              const parts: { partNumber: number; eTag: string }[] = [];
+              for (let offset = 0, partNumber = 1; offset < body.length; partNumber++) {
+                const part = body.subarray(offset, offset + chunk);
+                offset += part.length;
+                const contentMD5 = createHash("md5").update(part).digest("base64");
+                // Cachix's multipart API documents this response field.
+                const { uploadUrl } = (await call(
+                  `multipart-nar/${narId}?${query}&partNumber=${partNumber}`,
+                  { contentMD5 },
+                )) as { uploadUrl: string };
+                const response = await fetch(uploadUrl, {
+                  method: "PUT",
+                  headers: {
+                    "Content-Type": "application/octet-stream",
+                    "Content-MD5": contentMD5,
+                  },
+                  body: new Uint8Array(part),
+                });
+                const eTag = response.headers.get("etag");
+                if (!response.ok || eTag === null)
+                  throw new Error(`Cachix part upload failed (${response.status})`);
+                parts.push({ partNumber, eTag });
+              }
+              const storePath = field(info, "StorePath").slice("/nix/store/".length);
+              const deriver = info.fields.get("Deriver");
+              await call(`multipart-nar/${narId}/complete?${query}`, {
+                parts,
+                narInfoCreate: {
+                  cStoreHash: storePath.slice(0, 32),
+                  cStoreSuffix: storePath.slice(33),
+                  cNarHash: field(info, "NarHash"),
+                  cNarSize: Number(field(info, "NarSize")),
+                  cFileHash: createHash("sha256").update(body).digest("hex"),
+                  cFileSize: statSync(join(directory, nar)).size,
+                  cReferences: references(info),
+                  cDeriver: deriver ?? "unknown-deriver",
+                  cSig: null,
+                  cCa: info.fields.get("CA") ?? null,
+                },
+              });
+            }
+          }
+
+          try {
+            if (!existsSync(join(stage, "ready")))
+              throw new Error("The All job staged nothing");
+            const nix = join(stage, "nix");
+            const infos = await unpublished(narinfos(nix));
+            const turbo = files(join(stage, "turbo")).length > 0;
+            let sign: ((message: string) => string) | undefined;
+            if (turbo || (provider === "namespace" && infos.length > 0)) {
+              if (publicKey === "") throw new Error("Missing NIX_CACHE_PUBLIC_KEY");
+              sign = signer(
+                await reveal(
+                  "namespace-nix-signing",
+                  required("NIX_CACHE_SIGNING_SECRET"),
+                ),
+              );
+            }
+            const artifacts = sign === undefined ? 0 : await pushTurbo(sign);
+            if (infos.length > 0) {
+              if (provider === "namespace" && sign !== undefined)
+                await pushNamespace(nix, infos, sign);
+              else if (provider === "cachix") await pushCachix(nix, infos);
+              else throw new Error(`Unknown NIX_CACHE_PROVIDER ${provider}`);
+            }
+            console.log(
+              `Pushed ${artifacts} Turbo artifacts and ${infos.length} Nix paths to ${provider}.`,
+            );
+          } finally {
+            rmSync(work, { recursive: true, force: true });
+          }
+          STAGE

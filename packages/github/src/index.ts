@@ -14,6 +14,8 @@ export { syncCodeQuality } from "./code-quality.ts";
 
 export interface Execution {
   readonly input?: string;
+  /** Working directory; defaults to this process's. */
+  readonly cwd?: string;
   readonly logFile?: string;
   readonly append?: boolean;
   readonly signal?: AbortSignal;
@@ -54,6 +56,7 @@ export function processRunner(environment: NodeJS.ProcessEnv): Execute {
       const grouped = process.platform !== "win32";
       const child = spawn(program, [...args], {
         env: environment,
+        cwd: options.cwd,
         detached: grouped,
         stdio: [
           options.input === undefined ? "ignore" : "pipe",
