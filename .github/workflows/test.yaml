@@ -43,7 +43,7 @@ jobs:
       - name: Run checks, then tests
         env:
           NIX_CACHE_PROVIDER: cachix
-          NIX_CACHE_PUBLIC_KEY: "quantile-co-nix-1:yta4fRrxneMltwNdE96I8yVACRYREZaP9qarCINA2HU="
+          NIX_CACHE_PUBLIC_KEY: "quantile-co-cache-1:BTf3y3kWIqF9UNZxQa4DeLAnYLHqnHDKhTPPeKbo8bg="
           QUANTILE_CACHE_STAGE_DIR: ${{ github.ref == 'refs/heads/main' && format('{0}/stage', runner.temp) || '' }}
         run: |
           direnv="$(nix build --no-link --print-out-paths '.#direnv')/bin/direnv"
@@ -102,8 +102,8 @@ jobs:
           STAGE_NSC: /nix/store/whn036b911g1mdbmjvwy1i2jis1kyq3x-namespace-cli-0.0.595/bin/nsc
           STAGE_NIXCACHE: ""
           NIX_CACHE_PROVIDER: cachix
-          NIX_CACHE_PUBLIC_KEY: "quantile-co-nix-1:yta4fRrxneMltwNdE96I8yVACRYREZaP9qarCINA2HU="
-          NIX_CACHE_SIGNING_SECRET: ""
+          NIX_CACHE_PUBLIC_KEY: "quantile-co-cache-1:BTf3y3kWIqF9UNZxQa4DeLAnYLHqnHDKhTPPeKbo8bg="
+          NIX_CACHE_SIGNING_SECRET: "sec_nbsm8f42nk"
           NAMESPACE_TENANT: "tenant_0e7ev46jjuep2"
           TURBO_TEAM: main
           CACHIX_CACHE: ${{ github.repository_owner }}

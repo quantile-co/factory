@@ -145,7 +145,12 @@
         in
         {
           quantile-co.factory = {
-            nixcache.publicKey = "quantile-co-nix-1:yta4fRrxneMltwNdE96I8yVACRYREZaP9qarCINA2HU=";
+            nixcache = {
+              publicKey = "quantile-co-cache-1:BTf3y3kWIqF9UNZxQa4DeLAnYLHqnHDKhTPPeKbo8bg=";
+              # The Vault object holding the matching key, which only main's Stage job
+              # may reveal; it signs Turbo artifacts.
+              signingSecret = "sec_nbsm8f42nk";
+            };
 
             github.workflows = {
               context = "public";
