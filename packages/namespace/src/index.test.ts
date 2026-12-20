@@ -15,6 +15,9 @@ import { join } from "node:path";
 import { expect, it, vi } from "vitest";
 import { withNixCache } from "./index.ts";
 
+// A well-formed Nix public key; the Turbo proxy parses it.
+const publicKey = `fixture:${Buffer.alloc(32, 1).toString("base64")}`;
+
 async function fixture() {
   const root = mkdtempSync(join(tmpdir(), "factory-namespace-"));
   const bin = join(root, "bin");
@@ -46,7 +49,7 @@ const fs = require("node:fs"), args = process.argv.slice(2);
 if (process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN) process.exit(80);
 if (args[0] === "key") {
   if (fs.readFileSync(0, "utf8") !== "fixture-private\\n") process.exit(81);
-  console.log("fixture:public");
+  console.log(process.env.NIX_CACHE_PUBLIC_KEY);
 } else if (args[0] === "path-info") console.log("/nix/store/restored\\n/nix/store/built");
 else if (args[0] === "copy") {
   const key = new URL(args[3]).searchParams.get("secret-key");
@@ -110,7 +113,7 @@ if (args[0] === "auth") {
     GITHUB_REF: "refs/heads/main",
     RUNNER_TEMP: root,
     GITHUB_ENV: join(root, "environment"),
-    NIX_CACHE_PUBLIC_KEY: "fixture:public",
+    NIX_CACHE_PUBLIC_KEY: publicKey,
     NIX_CACHE_TENANT: "tenant_fixture",
     NIX_CACHE_SIGNING_SECRET: "sec_fixture",
     ACTIONS_ID_TOKEN_REQUEST_URL: `http://127.0.0.1:${oidcAddress.port}/token?api-version=2.0`,
@@ -151,11 +154,13 @@ it("wraps the task with a runner-issued Turbo token, publishes restored paths wi
         async (taskEnv) => {
           expect(taskEnv.ACTIONS_ID_TOKEN_REQUEST_TOKEN).toBeUndefined();
           expect(taskEnv.ACTIONS_ID_TOKEN_REQUEST_URL).toBeUndefined();
+          // Tasks reach Turbo only through the verifying proxy, which
+          // holds the token; without a stage directory they only read.
           expect(taskEnv).toMatchObject({
-            TURBO_API: "https://turbo.fixture",
+            TURBO_API: expect.stringMatching(/^http:\/\/127\.0\.0\.1:\d+$/),
             TURBO_TEAM: "main",
-            TURBO_TOKEN: "nsct_fixture",
-            TURBO_CACHE: "local:rw,remote:rw",
+            TURBO_TOKEN: "local-proxy",
+            TURBO_CACHE: "local:rw,remote:r",
           });
           expect(taskEnv.NIX_CONFIG).toContain(
             "https://quantile-co.cachix.org",
@@ -208,7 +213,7 @@ it("gives Cachix publishers the Turbo cache without starting, signing or publish
         expect(taskEnv.ACTIONS_ID_TOKEN_REQUEST_TOKEN).toBeUndefined();
         expect(taskEnv.NIXCACHE_STATE).toBeUndefined();
         expect(taskEnv.NIX_CONFIG).toBe(f.env.NIX_CONFIG);
-        expect(taskEnv.TURBO_TOKEN).toBe("nsct_fixture");
+        expect(taskEnv.TURBO_TOKEN).toBe("local-proxy");
         return "done";
       },
       { ...f.env, NIX_CACHE_PROVIDER: "cachix" },

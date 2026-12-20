@@ -84,6 +84,7 @@ jobs:
         id: build
         env:
           NIX_CACHE_PROVIDER: cachix
+          NIX_CACHE_PUBLIC_KEY: "quantile-co-nix-1:yta4fRrxneMltwNdE96I8yVACRYREZaP9qarCINA2HU="
         run: |
           direnv="$(nix build --no-link --print-out-paths '.#direnv')/bin/direnv"
           "$direnv" allow .

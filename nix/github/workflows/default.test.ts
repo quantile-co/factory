@@ -82,6 +82,48 @@ function expectCacheTask(step: { env?: Record<string, string> }) {
   });
 }
 
+// Only Stage can mint an OIDC token. It runs after All on main, on a raw
+// runner without the cache volume, and runs only pinned tools: no checkout,
+// no install and no repository scripts.
+function expectStage(data: {
+  jobs: Record<
+    string,
+    {
+      needs?: string;
+      if?: string;
+      "runs-on": string;
+      permissions?: Record<string, string>;
+      steps: Array<{ uses?: string; run?: string }>;
+    }
+  >;
+}) {
+  const { all, stage } = data.jobs;
+  expect(Object.keys(data.jobs)).toEqual(["all", "stage"]);
+  expect(all.permissions).toBeUndefined();
+  expect(stage.needs).toBe("all");
+  expect(stage.if).toBe("github.ref == 'refs/heads/main'");
+  expect(stage["runs-on"]).toBe("nscloud-ubuntu-24.04-amd64-2x4");
+  expect(stage.permissions).toEqual({ contents: "read", "id-token": "write" });
+  expect(JSON.stringify(stage.steps)).not.toMatch(
+    /actions\/checkout|nscloud-cache-action|pnpm |direnv|install-nix-action/,
+  );
+  expect(stage.steps[0].uses).toMatch(
+    /^actions\/download-artifact@[0-9a-f]{40}$/,
+  );
+  expect(stage.steps[1].run).toContain("sha256sum --check --strict");
+  // Stage runs the reviewed stage.ts, inlined verbatim.
+  const script = readFileSync(
+    join(root, "packages/namespace/src/stage.ts"),
+    "utf8",
+  );
+  expect(stage.steps[2].run).toContain(`<<'STAGE'\n${script}STAGE\n`);
+  // All stages what it built only on main.
+  expect(all.steps.at(-1)).toMatchObject({
+    if: "github.ref == 'refs/heads/main'",
+    with: { name: "stage" },
+  });
+}
+
 it("keeps public Check and Test free of secrets and environments while they use the Nix cache", () => {
   const files = namespaceWorkflows("public");
   const temporary = mkdtempSync(join(tmpdir(), "factory-public-workflow-"));
@@ -90,17 +132,15 @@ it("keeps public Check and Test free of secrets and environments while they use 
       const path = join(temporary, `${name}.yaml`);
       writeFileSync(path, files[name]);
       const data = workflow(path);
-      expect(data.permissions).toEqual({
-        contents: "read",
-        "id-token": "write",
-      });
+      expect(data.permissions).toEqual({ contents: "read" });
       expect(data.jobs.all.environment).toBeUndefined();
+      expectStage(data);
       const steps = data.jobs.all.steps;
       expect(steps[0].with["persist-credentials"]).toBe(false);
       expect(files[name]).not.toMatch(
-        /secrets\.|nscloud-cache-action|NIX_CACHE_PRIVATE_KEY|TURBO_|pull_request/,
+        /secrets\.|nscloud-cache-action|NIX_CACHE_PRIVATE_KEY|^\s+TURBO_(?!TEAM: main$)|pull_request/,
       );
-      const task = steps.at(-1);
+      const task = steps.at(-2);
       expectCacheTask(task);
       expect(task.run).toContain(`pnpm run github:${name}\n`);
       if (name === "check") {
@@ -140,6 +180,10 @@ it("gives internal checks and tests read-only Turbo and every task the Nix cache
           run?: string;
         }>;
       }>(data.jobs)) {
+        if (job === data.jobs.stage) {
+          expectStage(data);
+          continue;
+        }
         const paths = job.steps.flatMap(
           (step) => step.with?.path?.split("\n") ?? [],
         );
@@ -154,7 +198,9 @@ it("gives internal checks and tests read-only Turbo and every task the Nix cache
         expect(permissions).toEqual(
           name === "codeQuality"
             ? { contents: "read", "code-quality": "read", issues: "write" }
-            : { contents: "read", "id-token": "write" },
+            : name === "build"
+              ? { contents: "read", "id-token": "write" }
+              : { contents: "read" },
         );
         const tasks = job.steps.filter(
           (step) => step.env?.NIX_CACHE_PROVIDER === "namespace",
@@ -166,7 +212,7 @@ it("gives internal checks and tests read-only Turbo and every task the Nix cache
         );
         expect(job.environment).toBeUndefined();
         expect(source).not.toContain("NIX_CACHE_PRIVATE_KEY");
-        expect(source).not.toContain("TURBO_");
+        expect(source).not.toMatch(/^\s+TURBO_(?!TEAM: main$)/m);
         if (name === "codeQuality") {
           expect(tasks).toHaveLength(0);
           continue;
@@ -201,8 +247,19 @@ it("publishes Nix outputs to Cachix or Namespace, never both", () => {
         const path = join(temporary, `${nixCache}-${name}.yaml`);
         writeFileSync(path, files[name]);
         const data = workflow(path);
-        expect(data.permissions["id-token"]).toBe("write");
-        expect(files[name]).not.toContain("TURBO_");
+        expect(data.permissions["id-token"]).toBe(
+          name === "build" ? "write" : undefined,
+        );
+        expect(files[name]).not.toMatch(/^\s+TURBO_(?!TEAM: main$)/m);
+        if (name !== "build") {
+          expectStage(data);
+          expect(data.jobs.stage.steps[2].env).toMatchObject({
+            NIX_CACHE_PROVIDER: nixCache,
+          });
+          // Only Stage reveals the Cachix writer token.
+          expect(files[name]).not.toContain("cachix authtoken");
+          delete data.jobs.stage;
+        }
         for (const job of Object.values<{
           steps: Array<{
             uses?: string;
@@ -215,12 +272,9 @@ it("publishes Nix outputs to Cachix or Namespace, never both", () => {
           );
           expect(cachix?.with?.name).toBe(`\${{ github.repository_owner }}`);
           expect(cachix?.with?.authToken).toBe(
-            nixCache === "cachix"
+            nixCache === "cachix" && name === "build"
               ? `\${{ github.ref == 'refs/heads/main' && 'replaced-from-vault' || '' }}`
               : undefined,
-          );
-          expect(files[name].includes("CACHIX_VAULT_OBJECT")).toBe(
-            nixCache === "cachix",
           );
           const tasks = job.steps.filter(
             (step) => step.env?.NIX_CACHE_PROVIDER !== undefined,
@@ -232,7 +286,11 @@ it("publishes Nix outputs to Cachix or Namespace, never both", () => {
               Object.keys(tasks[0].env ?? {}).filter((key) =>
                 key.startsWith("NIX_CACHE_"),
               ),
-            ).toEqual(["NIX_CACHE_PROVIDER"]);
+            ).toEqual(["NIX_CACHE_PROVIDER", "NIX_CACHE_PUBLIC_KEY"]);
+          // Build reads remote Turbo but stages nothing until it has Stage.
+          expect(tasks[0].env?.QUANTILE_CACHE_STAGE_DIR === undefined).toBe(
+            name === "build",
+          );
         }
       }
     }
@@ -353,16 +411,25 @@ it("keeps protected deployment gates and signed Nix substitutions", () => {
           .map((line: string) => line.trim())
           .filter((line: string) => /^require-sigs\s*=/.test(line)),
       ).toEqual(["require-sigs = true"]);
-      // Only main jobs configure the Cachix writer token; other jobs only read.
+      // Only Build's main job configures the Cachix writer token; Check and
+      // Test leave it to Stage.
       const steps = job.steps.map((step: { name: string }) => step.name);
       const cachix = steps.indexOf("Set up Cachix");
-      expect(job.steps[cachix + 1].name).toBe(
-        "Configure the Cachix writer token",
-      );
-      expect(job.steps[cachix + 1].if).toBe("github.ref == 'refs/heads/main'");
-      expect(job.steps[cachix].with.authToken).toBe(
-        `\${{ github.ref == 'refs/heads/main' && 'replaced-from-vault' || '' }}`,
-      );
+      if (name === "build") {
+        expect(job.steps[cachix + 1].name).toBe(
+          "Configure the Cachix writer token",
+        );
+        expect(job.steps[cachix + 1].if).toBe(
+          "github.ref == 'refs/heads/main'",
+        );
+        expect(job.steps[cachix].with.authToken).toBe(
+          `\${{ github.ref == 'refs/heads/main' && 'replaced-from-vault' || '' }}`,
+        );
+      } else {
+        expect(steps).not.toContain("Configure the Cachix writer token");
+        expect(job.steps[cachix].with.authToken).toBeUndefined();
+        expect(data.permissions).toEqual({ contents: "read" });
+      }
     }
   }
   // The template builds only; Factory adds the npm release and stage jobs.

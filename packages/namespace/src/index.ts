@@ -7,6 +7,7 @@ import {
   constants,
   existsSync,
   lstatSync,
+  mkdirSync,
   mkdtempSync,
   openSync,
   readFileSync,
@@ -14,10 +15,12 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
+import { uptime } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
+import { startTurboProxy, type TurboProxy } from "./turbo.ts";
 
 type Environment = NodeJS.ProcessEnv;
 interface Context {
@@ -463,8 +466,15 @@ export async function namespaceCli(
 }
 
 // The runner's own Namespace identity issues a short-lived Turbo token, so no
-// standing TURBO_TOKEN exists. Every branch reads and writes the shared team.
-async function turboCache(context: Context): Promise<Environment> {
+// standing TURBO_TOKEN exists. Tasks reach the cache only through a local
+// proxy that holds the token and accepts only artifacts main's Stage job
+// signed with the cache signing key. When the job stages, Turbo's uploads stay
+// in the stage directory for Stage; without the public key, Turbo stays local.
+async function turboCache(
+  context: Context,
+): Promise<{ env: Environment; proxy?: TurboProxy }> {
+  const publicKey = context.env.NIX_CACHE_PUBLIC_KEY?.trim() ?? "";
+  if (publicKey === "") return { env: { TURBO_CACHE: "local:rw" } };
   // nsc's JSON output has these fields; the check below rejects missing ones.
   const setup = JSON.parse(
     await run(
@@ -484,19 +494,112 @@ async function turboCache(context: Context): Promise<Environment> {
     ),
   ) as { api?: string; team?: string; token?: string };
   if (
-    [setup.api, setup.team, setup.token].some(
-      (value) => value === undefined || value === "",
-    )
+    setup.api === undefined ||
+    setup.api === "" ||
+    setup.team === undefined ||
+    setup.team === "" ||
+    setup.token === undefined ||
+    setup.token === ""
   )
     throw new Error("Namespace returned no Turbo cache token");
   if (context.env.GITHUB_ACTIONS === "true")
     console.log(`::add-mask::${setup.token}`);
+  const stage = context.env.QUANTILE_CACHE_STAGE_DIR ?? "";
+  const proxy = await startTurboProxy({
+    upstream: setup.api,
+    token: setup.token,
+    team: setup.team,
+    publicKey,
+    stageDir: stage === "" ? undefined : join(stage, "turbo"),
+  });
   return {
-    TURBO_API: setup.api,
-    TURBO_TEAM: setup.team,
-    TURBO_TOKEN: setup.token,
-    TURBO_CACHE: "local:rw,remote:rw",
+    proxy,
+    env: {
+      TURBO_API: proxy.url,
+      TURBO_TEAM: setup.team,
+      TURBO_TOKEN: "local-proxy",
+      // A staging job reads only the remote cache, whose artifacts the proxy
+      // verifies; the local cache on the shared volume is unverified.
+      TURBO_CACHE: stage === "" ? "local:rw,remote:r" : "local:w,remote:rw",
+    },
   };
+}
+
+// Write what this job built for main's Stage job, which signs and pushes it:
+// unsigned NARs and narinfos of the unsigned paths registered here, which
+// include files that evaluation adds to the store. nix copy to a file
+// cache needs each reference to be there, so stub narinfos stand in for
+// references built elsewhere until the copy finishes.
+export async function stageNix(
+  directory: string,
+  since: number,
+  context: Context,
+): Promise<number> {
+  // nix path-info --json-format 2 documents this shape.
+  const { info } = JSON.parse(
+    await run(
+      "nix",
+      ["path-info", "--all", "--json", "--json-format", "2"],
+      context,
+    ),
+  ) as {
+    info: Record<
+      string,
+      {
+        narHash: string;
+        narSize: number;
+        references: string[];
+        signatures?: string[];
+        registrationTime?: number;
+      } | null
+    >;
+  };
+  const until = Math.floor(Date.now() / 1000);
+  const built = Object.entries(info)
+    .filter(
+      ([name, path]) =>
+        path !== null &&
+        !name.endsWith(".drv") &&
+        (path.signatures ?? []).length === 0 &&
+        (path.registrationTime ?? 0) >= since &&
+        (path.registrationTime ?? 0) <= until,
+    )
+    .map(([name]) => name);
+  if (built.length === 0) return 0;
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(join(directory, "nix-cache-info"), "StoreDir: /nix/store\n");
+  const inside = new Set(built);
+  const stubs = new Set<string>();
+  for (const name of built)
+    for (const reference of info[name]?.references ?? [])
+      if (!inside.has(reference)) stubs.add(reference);
+  const stubFiles = [...stubs].map((name) => {
+    const path = info[name];
+    if (!path) throw new Error(`Missing path info for ${name}`);
+    const file = join(directory, `${name.slice(0, 32)}.narinfo`);
+    writeFileSync(
+      file,
+      `StorePath: /nix/store/${name}\nURL: nar/stub\nCompression: none\nNarHash: ${path.narHash}\nNarSize: ${path.narSize}\nReferences: \n`,
+    );
+    return file;
+  });
+  try {
+    await run(
+      "nix",
+      [
+        "copy",
+        "--no-recursive",
+        "--stdin",
+        "--to",
+        `file://${directory}?compression=xz`,
+      ],
+      context,
+      `${built.map((name) => `/nix/store/${name}`).join("\n")}\n`,
+    );
+  } finally {
+    for (const file of stubFiles) rmSync(file, { force: true });
+  }
+  return built.length;
 }
 
 export async function withNixCache<T>(
@@ -505,23 +608,50 @@ export async function withNixCache<T>(
   signal?: AbortSignal,
 ): Promise<T> {
   const env = { ...environment };
-  // Public repositories publish Nix outputs to Cachix through the workflow's
-  // cachix-action step, so their tasks only need the Namespace Turbo cache.
-  // Private repositories sign and publish to the Namespace Nix cache instead.
-  if (env.NIX_CACHE_PROVIDER === "cachix")
-    return task({
-      ...childEnvironment(env),
-      ...(await turboCache({ env, signal })),
-    });
+  const stage = env.QUANTILE_CACHE_STAGE_DIR ?? "";
+  // Each job runs on a fresh VM, so stage what was registered since it booted,
+  // including the dev shell. Paths on the shared volume were registered by
+  // earlier jobs, possibly branch jobs, and are never staged.
+  const since = Math.floor(Date.now() / 1000 - uptime());
+  // Check and Test hold no OIDC token: on main they leave what they built in
+  // the stage directory, and their Stage job signs and pushes it.
+  const staged = async (result: T): Promise<T> => {
+    if (stage !== "") {
+      mkdirSync(stage, { recursive: true });
+      const count = await stageNix(join(stage, "nix"), since, { env, signal });
+      // The Stage job expects the artifact even when nothing was built.
+      writeFileSync(join(stage, "ready"), `${count}\n`);
+      console.log(`Staged ${count} Nix paths for the Stage job.`);
+    }
+    return result;
+  };
+  // Public repositories read Nix from Cachix, so their tasks only need the
+  // Namespace Turbo cache. Private repositories also read the Namespace Nix
+  // cache.
+  if (env.NIX_CACHE_PROVIDER === "cachix") {
+    const turbo = await turboCache({ env, signal });
+    try {
+      return await staged(
+        await task({ ...childEnvironment(env), ...turbo.env }),
+      );
+    } finally {
+      await turbo.proxy?.close();
+    }
+  }
   if (env.NIX_CACHE_PROVIDER !== "namespace")
     return task(childEnvironment(env));
+  let turbo: TurboProxy | undefined;
   try {
     await namespaceCli(["nixcache", "proxy"], env, signal);
-    const turbo = await turboCache({ env, signal });
-    const result = await task({ ...childEnvironment(env), ...turbo });
-    await namespaceCli(["nixcache", "publish"], env, signal);
-    return result;
+    const cache = await turboCache({ env, signal });
+    turbo = cache.proxy;
+    const result = await task({ ...childEnvironment(env), ...cache.env });
+    // Only a job with an OIDC token publishes itself: Build, until it gets a
+    // Stage job.
+    if (stage === "") await namespaceCli(["nixcache", "publish"], env, signal);
+    return await staged(result);
   } finally {
+    await turbo?.close();
     await ciCleanup({ env });
   }
 }
