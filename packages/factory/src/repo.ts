@@ -347,12 +347,13 @@ const checks: Record<string, Task> = {
   },
   vale: {
     config: ".vale.ini",
-    // Agent guidance, test fixtures and legal templates keep their wording.
+    // Agent guidance, test fixtures and legal notices keep their wording.
     paths: [
       "*.md",
       ":(exclude,glob)**/AGENTS.md",
       ":(exclude,glob)nix/**/fixtures/**",
       ":(exclude,glob)etc/license/**",
+      ":(exclude)NOTICE.md",
     ],
     run: ({ root, paths, run }) => {
       const files = select(root, paths, true);
