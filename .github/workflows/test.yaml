@@ -331,6 +331,33 @@ jobs:
             for (const info of result) visit(info);
             return ordered;
           }
+          // Most staged paths come from nixpkgs or an earlier main run, and readers
+          // already substitute them from cache.nixos.org or Cachix. Push only the rest.
+          async function unpublished(infos: readonly NarInfo[]): Promise<NarInfo[]> {
+            const caches = [
+              "https://cache.nixos.org",
+              `https://${required("CACHIX_CACHE")}.cachix.org`,
+            ];
+            const published = new Set<NarInfo>();
+            let next = 0;
+            const worker = async () => {
+              while (next < infos.length) {
+                const info = infos[next++];
+                const hash = field(info, "StorePath").slice("/nix/store/".length, 43);
+                for (const cache of caches) {
+                  const response = await fetch(`${cache}/${hash}.narinfo`, {
+                    method: "HEAD",
+                  });
+                  if (response.ok) {
+                    published.add(info);
+                    break;
+                  }
+                }
+              }
+            };
+            await Promise.all(Array.from({ length: 32 }, worker));
+            return infos.filter((info) => !published.has(info));
+          }
           function field(info: NarInfo, name: string): string {
             const value = info.fields.get(name);
             if (value === undefined) throw new Error(`${info.file} has no ${name}`);
@@ -502,7 +529,7 @@ jobs:
             if (!existsSync(join(stage, "ready")))
               throw new Error("The All job staged nothing");
             const nix = join(stage, "nix");
-            const infos = narinfos(nix);
+            const infos = await unpublished(narinfos(nix));
             const turbo = files(join(stage, "turbo")).length > 0;
             let sign: ((message: string) => string) | undefined;
             if (turbo || (provider === "namespace" && infos.length > 0)) {
