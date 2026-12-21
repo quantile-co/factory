@@ -1,15 +1,19 @@
 import { execFileSync, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   chmodSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 import { parse as parseWorkflow } from "yaml";
@@ -384,6 +388,110 @@ process.exit(result.status ?? 1);
     expect(failed.status, failed.stderr + failed.stdout).toBe(17);
     expect(existsSync(resultFile)).toBe(false);
   } finally {
+    rmSync(temporary, { recursive: true, force: true });
+  }
+});
+
+// A branch can plant anything on the volume. The check must keep only what a
+// trusted key signed or what matches its content address, and drop the rest
+// with everything that refers to it.
+it("deletes unsigned and tampered Nix paths from the cache volume", () => {
+  const steps = workflow(join(root, ".github/workflows/build.yaml")).jobs.build
+    .steps;
+  const names = steps.map((step: { name: string }) => step.name);
+  expect(names.indexOf("Check the cache volume")).toBe(
+    names.indexOf("Install Nix") - 1,
+  );
+  const step = steps[names.indexOf("Check the cache volume")];
+  // Skip the download; the dev shell's nix stands in for the pinned one.
+  const [download, check] = step.run.split('chmod +x "$nix"\n');
+  expect(download).toContain("sha256sum --check --strict");
+  const temporary = mkdtempSync(join(tmpdir(), "factory-volume-"));
+  try {
+    const volume = join(temporary, "volume");
+    const nixBin = execFileSync("bash", ["-c", "command -v nix"], {
+      encoding: "utf8",
+    }).trim();
+    const nix = (...args: string[]) =>
+      execFileSync(nixBin, ["--store", `local?root=${volume}`, ...args], {
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+        env: {
+          ...process.env,
+          NIX_CONFIG:
+            "experimental-features = nix-command\nbuild-users-group =\nsandbox = false\nsubstituters =",
+        },
+      }).trim();
+    const build = (name: string, text: string) =>
+      nix(
+        "build",
+        "--no-link",
+        "--print-out-paths",
+        "--impure",
+        "--expr",
+        `derivation { name = "${name}"; system = builtins.currentSystem; builder = "/bin/sh"; args = [ "-c" "echo ${text} > $out" ]; }`,
+      );
+    const key = join(temporary, "key");
+    writeFileSync(key, nix("key", "generate-secret", "--key-name", "main-1"));
+    const publicKey = execFileSync(
+      nixBin,
+      ["key", "convert-secret-to-public"],
+      { input: readFileSync(key), encoding: "utf8" },
+    ).trim();
+    const signed = build("signed", "kept");
+    nix("store", "sign", "--key-file", key, signed);
+    const planted = build("nix-2.35.6", "planted");
+    // Signed, but it refers to the unsigned path, so it must go too.
+    const dependent = build("uses-it", `\${builtins.storePath "${planted}"}`);
+    nix("store", "sign", "--key-file", key, dependent);
+    writeFileSync(join(temporary, "good.txt"), "good\n");
+    const content = nix("store", "add-file", join(temporary, "good.txt"));
+    writeFileSync(join(temporary, "bad.txt"), "bad\n");
+    const tampered = nix("store", "add-file", join(temporary, "bad.txt"));
+    chmodSync(join(volume, "nix/store"), 0o755);
+    chmodSync(join(volume, tampered), 0o644);
+    writeFileSync(join(volume, tampered), "evil\n");
+    // Rewrite its database row to match, so only the content-address check
+    // can tell: verify accepts an unsigned path that claims a content address.
+    const nar = execFileSync(nixBin, [
+      "nar",
+      "dump-path",
+      join(volume, tampered),
+    ]);
+    const db = new DatabaseSync(join(volume, "nix/var/nix/db/db.sqlite"));
+    db.prepare(
+      "update ValidPaths set hash = ?, narSize = ? where path = ?",
+    ).run(
+      `sha256:${createHash("sha256").update(nar).digest("hex")}`,
+      nar.length,
+      tampered,
+    );
+    db.close();
+    // A copy of nix the database doesn't list, which the installer would
+    // adopt, and a profile pointing at it.
+    const untracked = "/nix/store/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-nix-2.35.6";
+    mkdirSync(join(volume, untracked, "bin"), { recursive: true });
+    const profile = join(volume, "nix/var/nix/profiles/default");
+    mkdirSync(dirname(profile), { recursive: true });
+    symlinkSync(untracked, profile);
+    const run = spawnSync("bash", ["-e", "-o", "pipefail", "-c", check], {
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        nix: nixBin,
+        NIX_VOLUME_ROOT: volume,
+        NIX_TRUSTED_PUBLIC_KEYS: publicKey,
+      },
+    });
+    expect(run.status, run.stderr + run.stdout).toBe(0);
+    expect(run.stdout).toContain("Nix store on the volume verified");
+    for (const path of [signed, content])
+      expect(existsSync(join(volume, path)), path).toBe(true);
+    for (const path of [planted, dependent, tampered, untracked])
+      expect(existsSync(join(volume, path)), path).toBe(false);
+    expect(() => lstatSync(profile)).toThrow();
+  } finally {
+    spawnSync("chmod", ["-R", "u+w", temporary]);
     rmSync(temporary, { recursive: true, force: true });
   }
 });

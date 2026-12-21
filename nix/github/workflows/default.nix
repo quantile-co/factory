@@ -110,6 +110,132 @@ let
     size = 38282248;
     sha256 = "56279d3f133cd7175da9913fbbffffdc6895a9d2a24b91544f8f690f25cb764f";
   };
+  # Readers trust these keys alone; the volume check keeps only what they signed.
+  trustedKeys = [
+    "cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY="
+    "quantile-co.cachix.org-1:OM+kQzUqP3Ija8QQMUxvQNs97u6PB5/s83ZJe7c9WIQ="
+  ]
+  ++ lib.optional (nixcache.publicKey != "") nixcache.publicKey;
+  # Leaves the static nix at $nix, outside /nix.
+  fetchStaticNix = ''
+    nix="$RUNNER_TEMP/nix-static"
+    curl -fsSL --retry 3 ${staticNix.url} -o "$nix.nar.zst"
+    echo "${staticNix.narSha256}  $nix.nar.zst" | sha256sum --check --strict
+    zstd -dc "$nix.nar.zst" | tail -c +${
+      toString (staticNix.offset + 1)
+    } | head -c ${toString staticNix.size} > "$nix"
+    echo "${staticNix.sha256}  $nix" | sha256sum --check --strict
+    chmod +x "$nix"
+  '';
+  # Any branch can write the cache volume, including its nix, its database and
+  # its profiles, so the check runs only the static nix, configured from this
+  # script alone. It keeps a path only if a trusted key signed it or its
+  # content matches its content address, deletes every other path with
+  # everything that refers to it, and removes store entries the database
+  # doesn't list, so the installer can't adopt a planted copy of itself.
+  checkVolumeScript = ''
+    root=''${NIX_VOLUME_ROOT:-}
+    work=$(mktemp -d)
+    trap 'rm -rf "$work"' EXIT
+    ln -s "$nix" "$work/nix-store"
+    unset NIX_REMOTE NIX_STORE_DIR NIX_STATE_DIR NIX_LOG_DIR NIX_DAEMON_SOCKET_PATH
+    export NIX_CONF_DIR=$work NIX_USER_CONF_FILES=$work/none XDG_CONFIG_HOME=$work XDG_CACHE_HOME=$work
+    export NIX_CONFIG="experimental-features = nix-command
+    trusted-public-keys = $NIX_TRUSTED_PUBLIC_KEYS
+    substituters =
+    build-users-group =
+    sandbox = false"
+    store="local?root=$root/"
+    n() { "$nix" --store "$store" "$@"; }
+    # Store paths are read-only, so make them writable before removing them.
+    clear() {
+      chmod -R u+w "$root/nix"
+      find "$root/nix" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+    }
+    # Profiles and GC roots could point the installer at an old path; the
+    # rest is disposable.
+    rm -rf "$root/nix/var/nix/profiles" "$root/nix/var/nix/gcroots" \
+      "$root/nix/var/nix/temproots" "$root/nix/store/.links"
+    if [ ! -f "$root/nix/var/nix/db/db.sqlite" ]; then
+      echo "No Nix database on the volume; clearing /nix."
+      clear
+      exit 0
+    fi
+    # verify checks contents and signatures, but trusts any path that claims a
+    # content address, so check each claim's hash too.
+    n store verify --all --sigs-needed 1 2> "$work/verify.log" || true
+    sed -nE "s#^.*path '(/nix/store/[^']*)' (was modified|is untrusted).*#\1#p" \
+      "$work/verify.log" > "$work/bad"
+    n path-info --all --json --json-format 2 > "$work/info.json"
+    ca_check=$(cat <<'NIX'
+    let
+      root = builtins.getEnv "ROOT";
+      data = (builtins.fromJSON (builtins.readFile (builtins.getEnv "INFO"))).info;
+      sri = path: builtins.convertHash {
+        hash = builtins.hashFile "sha256" path;
+        hashAlgo = "sha256";
+        toHashFormat = "sri";
+      };
+      ok = name: value:
+        let path = root + "/nix/store/" + name;
+        in if value.ca.method == "nar" then value.ca.hash == value.narHash
+        else builtins.elem value.ca.method [ "flat" "text" ]
+          && builtins.readFileType path == "regular" && sri path == value.ca.hash;
+      bad = builtins.filter (name: data.''${name} != null && data.''${name}.ca != null
+        && !ok name data.''${name}) (builtins.attrNames data);
+    in builtins.concatStringsSep "" (map (name: "/nix/store/" + name + "\n") bad)
+    NIX
+    )
+    ROOT=$root INFO=$work/info.json n eval --impure --raw --expr "$ca_check" >> "$work/bad"
+    sort -u "$work/bad" -o "$work/bad"
+    if [ -s "$work/bad" ]; then
+      echo "Deleting $(wc -l < "$work/bad") untrusted paths and every path that refers to them:"
+      sed 's/^/  /' "$work/bad"
+      xargs "$work/nix-store" --store "$store" --query --referrers-closure < "$work/bad" |
+        sort -u > "$work/delete"
+      xargs "$nix" --store "$store" store delete --ignore-liveness < "$work/delete" > /dev/null
+    fi
+    # The installer copies a path only if it's missing, so remove every store
+    # entry the database doesn't list, and anything else under /nix.
+    n path-info --all | sed 's|^/nix/store/||' | sort > "$work/valid"
+    find "$root/nix/store" -mindepth 1 -maxdepth 1 -printf '%f\n' | sort |
+      comm -23 - "$work/valid" | sed "s|^|$root/nix/store/|" > "$work/untracked"
+    xargs -r chmod -R u+w < "$work/untracked"
+    xargs -r rm -rf < "$work/untracked"
+    find "$root/nix" -mindepth 1 -maxdepth 1 ! -name store ! -name var -exec rm -rf {} +
+    # Anything still failing means the store can't be trusted at all.
+    if ! n store verify --all --sigs-needed 1 2> "$work/verify.log" ||
+      grep -Eq "was modified|is untrusted|^error" "$work/verify.log"; then
+      echo "The Nix store on the volume still fails verification; clearing /nix:"
+      grep -E "was modified|is untrusted|^error" "$work/verify.log" || true
+      clear
+      exit 0
+    fi
+    echo "Nix store on the volume verified: $(wc -l < "$work/valid") paths kept."
+  '';
+  install = "      - name: Install Nix\n";
+  # Every job that mounts the volume's /nix checks it before installing Nix.
+  checkVolume =
+    source:
+    if lib.hasInfix "nscloud-cache-action" source && lib.hasInfix "            /nix\n" source then
+      assert lib.length (lib.splitString install source) == 2;
+      builtins.replaceStrings
+        [ install ]
+        [
+          (
+            indent 6 ''
+              - name: Check the cache volume
+                env:
+                  NIX_TRUSTED_PUBLIC_KEYS: ${lib.concatStringsSep " " trustedKeys}
+                run: |
+              ${indent 4 (fetchStaticNix + checkVolumeScript)}''
+            + "\n"
+            + install
+          )
+        ]
+        source
+    else
+      source;
   stageJob = indent 2 ''
     # The only job that can mint an OIDC token. It runs no repository code: it
     # fetches pinned tools by hash, then signs and pushes what All staged.
@@ -132,9 +258,6 @@ let
 
         - name: Install pinned tools
           env:
-            NIX_URL: ${staticNix.url}
-            NIX_NAR_SHA256: ${staticNix.narSha256}
-            NIX_SHA256: ${staticNix.sha256}
             TOOLS: ${
               lib.concatStringsSep " " (
                 [
@@ -145,15 +268,7 @@ let
               )
             }
           run: |
-            nix="$RUNNER_TEMP/nix-static"
-            curl -fsSL --retry 3 "$NIX_URL" -o "$nix.nar.zst"
-            echo "$NIX_NAR_SHA256  $nix.nar.zst" | sha256sum --check --strict
-            zstd -dc "$nix.nar.zst" | tail -c +${
-              toString (staticNix.offset + 1)
-            } | head -c ${toString staticNix.size} > "$nix"
-            echo "$NIX_SHA256  $nix" | sha256sum --check --strict
-            chmod +x "$nix"
-            sudo install -d -o "$(id -u)" -g "$(id -g)" /nix /nix/var /nix/var/nix
+    ${indent 8 fetchStaticNix}        sudo install -d -o "$(id -u)" -g "$(id -g)" /nix /nix/var /nix/var/nix
             # shellcheck disable=SC2086 # TOOLS is a list of store paths.
             NIX_CONFIG="experimental-features = nix-command" "$nix" build --no-link \
               --option substituters 'https://cache.nixos.org https://quantile-co.cachix.org' \
@@ -251,12 +366,16 @@ in
     };
     codeQuality.configFile = lib.mkOption {
       type = lib.types.path;
-      default = ../../../etc/github/workflows/github-code-quality.yaml;
+      default = builtins.toFile "github-code-quality.yaml" (
+        checkVolume (builtins.readFile ../../../etc/github/workflows/github-code-quality.yaml)
+      );
       description = "Scheduled workflow for synchronizing open Standard findings to one issue.";
     };
     renovate.configFile = lib.mkOption {
       type = lib.types.path;
-      default = ../../../etc/github/workflows/renovate.yaml;
+      default = builtins.toFile "renovate.yaml" (
+        checkVolume (builtins.readFile ../../../etc/github/workflows/renovate.yaml)
+      );
       description = "Scheduled Renovate workflow; it needs the flake's renovate package and .github/renovate.json, and runs as the workflow's job token on the factory-4x8 runner profile.";
     };
     nixCache = lib.mkOption {
@@ -282,18 +401,18 @@ in
     };
     check.configFile = lib.mkOption {
       type = lib.types.path;
-      default = builtins.toFile "check.yaml" (cacheJob (ordinaryWorkflow "check"));
+      default = builtins.toFile "check.yaml" (cacheJob (checkVolume (ordinaryWorkflow "check")));
       description = "Check workflow.";
     };
     test.configFile = lib.mkOption {
       type = lib.types.path;
-      default = builtins.toFile "test.yaml" (cacheJob (ordinaryWorkflow "test"));
+      default = builtins.toFile "test.yaml" (cacheJob (checkVolume (ordinaryWorkflow "test")));
       description = "Test workflow.";
     };
     build.configFile = lib.mkOption {
       type = lib.types.path;
       default = builtins.toFile "build.yaml" (
-        cacheJob (builtins.readFile ../../../etc/github/workflows/build.yaml)
+        cacheJob (checkVolume (builtins.readFile ../../../etc/github/workflows/build.yaml))
       );
       description = "Build workflow.";
     };

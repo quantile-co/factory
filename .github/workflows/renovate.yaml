@@ -46,6 +46,95 @@ jobs:
           spacectl-version: 0.12.3
           spacectl-system-binary: ignore
 
+      - name: Check the cache volume
+        env:
+          NIX_TRUSTED_PUBLIC_KEYS: cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY= quantile-co.cachix.org-1:OM+kQzUqP3Ija8QQMUxvQNs97u6PB5/s83ZJe7c9WIQ= quantile-co-cache-1:BTf3y3kWIqF9UNZxQa4DeLAnYLHqnHDKhTPPeKbo8bg=
+        run: |
+          nix="$RUNNER_TEMP/nix-static"
+          curl -fsSL --retry 3 https://cache.nixos.org/nar/1pk5cis2zf32vj15w07lb7sjcr2rlyb0sfm3yzyf464j0fbyn1n8.nar.zst -o "$nix.nar.zst"
+          echo "81d37bc383753956b78fd8b415bd8bd650f3f99d85c3c9305bf2bc975044820a  $nix.nar.zst" | sha256sum --check --strict
+          zstd -dc "$nix.nar.zst" | tail -c +401 | head -c 38282248 > "$nix"
+          echo "56279d3f133cd7175da9913fbbffffdc6895a9d2a24b91544f8f690f25cb764f  $nix" | sha256sum --check --strict
+          chmod +x "$nix"
+          root=${NIX_VOLUME_ROOT:-}
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          ln -s "$nix" "$work/nix-store"
+          unset NIX_REMOTE NIX_STORE_DIR NIX_STATE_DIR NIX_LOG_DIR NIX_DAEMON_SOCKET_PATH
+          export NIX_CONF_DIR=$work NIX_USER_CONF_FILES=$work/none XDG_CONFIG_HOME=$work XDG_CACHE_HOME=$work
+          export NIX_CONFIG="experimental-features = nix-command
+          trusted-public-keys = $NIX_TRUSTED_PUBLIC_KEYS
+          substituters =
+          build-users-group =
+          sandbox = false"
+          store="local?root=$root/"
+          n() { "$nix" --store "$store" "$@"; }
+          # Store paths are read-only, so make them writable before removing them.
+          clear() {
+            chmod -R u+w "$root/nix"
+            find "$root/nix" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+          }
+          # Profiles and GC roots could point the installer at an old path; the
+          # rest is disposable.
+          rm -rf "$root/nix/var/nix/profiles" "$root/nix/var/nix/gcroots" \
+            "$root/nix/var/nix/temproots" "$root/nix/store/.links"
+          if [ ! -f "$root/nix/var/nix/db/db.sqlite" ]; then
+            echo "No Nix database on the volume; clearing /nix."
+            clear
+            exit 0
+          fi
+          # verify checks contents and signatures, but trusts any path that claims a
+          # content address, so check each claim's hash too.
+          n store verify --all --sigs-needed 1 2> "$work/verify.log" || true
+          sed -nE "s#^.*path '(/nix/store/[^']*)' (was modified|is untrusted).*#\1#p" \
+            "$work/verify.log" > "$work/bad"
+          n path-info --all --json --json-format 2 > "$work/info.json"
+          ca_check=$(cat <<'NIX'
+          let
+            root = builtins.getEnv "ROOT";
+            data = (builtins.fromJSON (builtins.readFile (builtins.getEnv "INFO"))).info;
+            sri = path: builtins.convertHash {
+              hash = builtins.hashFile "sha256" path;
+              hashAlgo = "sha256";
+              toHashFormat = "sri";
+            };
+            ok = name: value:
+              let path = root + "/nix/store/" + name;
+              in if value.ca.method == "nar" then value.ca.hash == value.narHash
+              else builtins.elem value.ca.method [ "flat" "text" ]
+                && builtins.readFileType path == "regular" && sri path == value.ca.hash;
+            bad = builtins.filter (name: data.${name} != null && data.${name}.ca != null
+              && !ok name data.${name}) (builtins.attrNames data);
+          in builtins.concatStringsSep "" (map (name: "/nix/store/" + name + "\n") bad)
+          NIX
+          )
+          ROOT=$root INFO=$work/info.json n eval --impure --raw --expr "$ca_check" >> "$work/bad"
+          sort -u "$work/bad" -o "$work/bad"
+          if [ -s "$work/bad" ]; then
+            echo "Deleting $(wc -l < "$work/bad") untrusted paths and every path that refers to them:"
+            sed 's/^/  /' "$work/bad"
+            xargs "$work/nix-store" --store "$store" --query --referrers-closure < "$work/bad" |
+              sort -u > "$work/delete"
+            xargs "$nix" --store "$store" store delete --ignore-liveness < "$work/delete" > /dev/null
+          fi
+          # The installer copies a path only if it's missing, so remove every store
+          # entry the database doesn't list, and anything else under /nix.
+          n path-info --all | sed 's|^/nix/store/||' | sort > "$work/valid"
+          find "$root/nix/store" -mindepth 1 -maxdepth 1 -printf '%f\n' | sort |
+            comm -23 - "$work/valid" | sed "s|^|$root/nix/store/|" > "$work/untracked"
+          xargs -r chmod -R u+w < "$work/untracked"
+          xargs -r rm -rf < "$work/untracked"
+          find "$root/nix" -mindepth 1 -maxdepth 1 ! -name store ! -name var -exec rm -rf {} +
+          # Anything still failing means the store can't be trusted at all.
+          if ! n store verify --all --sigs-needed 1 2> "$work/verify.log" ||
+            grep -Eq "was modified|is untrusted|^error" "$work/verify.log"; then
+            echo "The Nix store on the volume still fails verification; clearing /nix:"
+            grep -E "was modified|is untrusted|^error" "$work/verify.log" || true
+            clear
+            exit 0
+          fi
+          echo "Nix store on the volume verified: $(wc -l < "$work/valid") paths kept."
+
       - name: Install Nix
         uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31.11.5
         with:

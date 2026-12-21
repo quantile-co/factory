@@ -85,16 +85,13 @@ jobs:
 
       - name: Install pinned tools
         env:
-          NIX_URL: https://cache.nixos.org/nar/1pk5cis2zf32vj15w07lb7sjcr2rlyb0sfm3yzyf464j0fbyn1n8.nar.zst
-          NIX_NAR_SHA256: 81d37bc383753956b78fd8b415bd8bd650f3f99d85c3c9305bf2bc975044820a
-          NIX_SHA256: 56279d3f133cd7175da9913fbbffffdc6895a9d2a24b91544f8f690f25cb764f
           TOOLS: /nix/store/p6qz7sbyrk15sq92zqad72xvq3lg2r5r-nodejs-slim-24.22.2 /nix/store/whn036b911g1mdbmjvwy1i2jis1kyq3x-namespace-cli-0.0.595
         run: |
           nix="$RUNNER_TEMP/nix-static"
-          curl -fsSL --retry 3 "$NIX_URL" -o "$nix.nar.zst"
-          echo "$NIX_NAR_SHA256  $nix.nar.zst" | sha256sum --check --strict
+          curl -fsSL --retry 3 https://cache.nixos.org/nar/1pk5cis2zf32vj15w07lb7sjcr2rlyb0sfm3yzyf464j0fbyn1n8.nar.zst -o "$nix.nar.zst"
+          echo "81d37bc383753956b78fd8b415bd8bd650f3f99d85c3c9305bf2bc975044820a  $nix.nar.zst" | sha256sum --check --strict
           zstd -dc "$nix.nar.zst" | tail -c +401 | head -c 38282248 > "$nix"
-          echo "$NIX_SHA256  $nix" | sha256sum --check --strict
+          echo "56279d3f133cd7175da9913fbbffffdc6895a9d2a24b91544f8f690f25cb764f  $nix" | sha256sum --check --strict
           chmod +x "$nix"
           sudo install -d -o "$(id -u)" -g "$(id -g)" /nix /nix/var /nix/var/nix
           # shellcheck disable=SC2086 # TOOLS is a list of store paths.
