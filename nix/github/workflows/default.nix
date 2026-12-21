@@ -100,8 +100,14 @@ let
     }";
   };
   # A statically linked Nix, so nothing on the runner decides what Stage runs.
+  # cache.nixos.org serves it content-addressed: the NAR of
+  # /nix/store/9yvags5yan7gyfxn3c8czilbbvmxagwr-nix-static-x86_64-unknown-linux-musl-2.35.7
+  # (Hydra build 357404090), whose bin/nix starts at byte 400.
   staticNix = {
-    url = "https://hydra.nixos.org/build/357404090/download/2/nix";
+    url = "https://cache.nixos.org/nar/1pk5cis2zf32vj15w07lb7sjcr2rlyb0sfm3yzyf464j0fbyn1n8.nar.zst";
+    narSha256 = "81d37bc383753956b78fd8b415bd8bd650f3f99d85c3c9305bf2bc975044820a";
+    offset = 400;
+    size = 38282248;
     sha256 = "56279d3f133cd7175da9913fbbffffdc6895a9d2a24b91544f8f690f25cb764f";
   };
   stageJob = indent 2 ''
@@ -127,6 +133,7 @@ let
         - name: Install pinned tools
           env:
             NIX_URL: ${staticNix.url}
+            NIX_NAR_SHA256: ${staticNix.narSha256}
             NIX_SHA256: ${staticNix.sha256}
             TOOLS: ${
               lib.concatStringsSep " " (
@@ -139,7 +146,11 @@ let
             }
           run: |
             nix="$RUNNER_TEMP/nix-static"
-            curl -fsSL --retry 3 "$NIX_URL" -o "$nix"
+            curl -fsSL --retry 3 "$NIX_URL" -o "$nix.nar.zst"
+            echo "$NIX_NAR_SHA256  $nix.nar.zst" | sha256sum --check --strict
+            zstd -dc "$nix.nar.zst" | tail -c +${
+              toString (staticNix.offset + 1)
+            } | head -c ${toString staticNix.size} > "$nix"
             echo "$NIX_SHA256  $nix" | sha256sum --check --strict
             chmod +x "$nix"
             sudo install -d -o "$(id -u)" -g "$(id -g)" /nix /nix/var /nix/var/nix
