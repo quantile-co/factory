@@ -420,10 +420,6 @@ let
             cfg.turboCache == "namespace"
           ) "          NIX_CACHE_PUBLIC_KEY: ${value nixcache.publicKey}\n"
           + "          QUANTILE_CACHE_UNSIGNED_DIR: ${unsignedDir}\n"
-          + lib.optionalString namespaceNix (
-            "          NIX_CACHE_TENANT: ${value nixcache.tenant}\n"
-            + "          NIX_CACHE_SIGNING_SECRET: ${value nixcache.signingSecret}\n"
-          )
         )
         "direnv exec . pnpm run github:check\n"
         ""
@@ -465,7 +461,7 @@ in
         "namespace"
       ];
       default = "cachix";
-      description = "Where every Check/Test/Build job publishes Nix outputs. Public repositories use cachix. Private repositories use namespace: they sign and publish to the Namespace cache only and read Cachix; it needs nixcache.publicKey, tenant and signingSecret.";
+      description = "Where Sign publishes the Nix outputs of Check, Test and Build. Public repositories use cachix. Private repositories use namespace: Sign signs and publishes to the Namespace cache only, and every job reads it and Cachix; it needs nixcache.publicKey, tenant and signingSecret.";
     };
     turboCache = lib.mkOption {
       type = lib.types.enum [

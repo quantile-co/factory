@@ -40,7 +40,7 @@ interface State extends Proxy {
 
 function childEnvironment(env: Environment): Environment {
   const result = { ...env };
-  // Only the publisher may request the OIDC token that reveals the signing key.
+  // Tasks run repository code, so they never get the job's OIDC request.
   delete result.ACTIONS_ID_TOKEN_REQUEST_TOKEN;
   delete result.ACTIONS_ID_TOKEN_REQUEST_URL;
   delete result.NIX_CACHE_PROVIDER;
@@ -300,131 +300,6 @@ async function ciStart(port: number, context: Context): Promise<void> {
     throw error;
   }
 }
-// Exchange the job's GitHub OIDC token for a short-lived Namespace token that
-// may reveal only the signing key, in a keychain removed before returning.
-async function signingKey(
-  directory: string,
-  context: Context,
-): Promise<string | undefined> {
-  const {
-    ACTIONS_ID_TOKEN_REQUEST_URL: url,
-    ACTIONS_ID_TOKEN_REQUEST_TOKEN: bearer,
-    GITHUB_REF: ref,
-  } = context.env;
-  // The trust relationship reveals the key to main jobs only.
-  if (
-    ref !== "refs/heads/main" ||
-    url === undefined ||
-    url === "" ||
-    bearer === undefined ||
-    bearer === ""
-  )
-    return undefined;
-  const tenant = required(context.env, "NIX_CACHE_TENANT");
-  const secret = required(context.env, "NIX_CACHE_SIGNING_SECRET");
-  const request = new URL(url);
-  request.searchParams.set("audience", "namespace-nix-signing");
-  const response = await fetch(request, {
-    headers: { Authorization: `bearer ${bearer}` },
-    signal: context.signal,
-  });
-  if (!response.ok)
-    throw new Error(`GitHub OIDC token request failed (${response.status})`);
-  // GitHub's OIDC token endpoint documents this shape; the value is checked.
-  const { value: jwt } = (await response.json()) as { value?: string };
-  if (jwt === undefined || jwt === "")
-    throw new Error("GitHub returned no OIDC token");
-  const home = mkdtempSync(join(directory, "signer-"));
-  try {
-    const signer = {
-      env: { ...context.env, XDG_CONFIG_HOME: home, TMPDIR: home },
-      signal: context.signal,
-    };
-    await run(
-      "nsc",
-      [
-        "auth",
-        "exchange-oidc-token",
-        "--keychain",
-        "signer",
-        "--tenant_id",
-        tenant,
-        "--token",
-        jwt,
-        "--duration",
-        "15m",
-      ],
-      signer,
-    );
-    const envdef = join(home, "envdef");
-    writeFileSync(envdef, `KEY=${secret}\n`, { mode: 0o600, flag: "wx" });
-    const exported = (
-      await run(
-        "nsc",
-        ["--keychain", "signer", "vault", "export", "--envdef", envdef],
-        signer,
-      )
-    )
-      .split("\n")
-      .at(-1);
-    if (
-      exported === undefined ||
-      exported === "" ||
-      dirname(resolve(exported)) !== home
-    )
-      throw new Error("Unexpected Vault export path");
-    const key = /^KEY=(.+)$/m.exec(readFileSync(exported, "utf8"))?.[1];
-    if (key === undefined || key === "")
-      throw new Error("Vault export has no signing key");
-    return key.trim();
-  } finally {
-    rmSync(home, { recursive: true, force: true });
-  }
-}
-async function ciFinish(context: Context): Promise<void> {
-  const current = state(context.env);
-  if (
-    !current ||
-    !(await owned(current.record, context.env)) ||
-    !(await ready(current.record.url))
-  )
-    throw new Error("No managed Namespace cache is running");
-  const privateKey = await signingKey(current.directory, context);
-  if (privateKey === undefined) {
-    // Only main jobs sign; branch and fork jobs only read.
-    console.log(
-      "Namespace Nix cache: not a main job with an OIDC token; not publishing.",
-    );
-    return;
-  }
-  if (
-    (await run(
-      "nix",
-      ["key", "convert-secret-to-public"],
-      context,
-      `${privateKey}\n`,
-    )) !== current.record.publicKey
-  )
-    throw new Error("Nix cache signing keys do not match");
-  const paths = await run("nix", ["path-info", "--all"], context);
-  if (!paths) return;
-  const key = join(current.directory, "secret.key");
-  let created = false;
-  try {
-    writeFileSync(key, `${privateKey}\n`, { mode: 0o600, flag: "wx" });
-    created = true;
-    const destination = new URL(current.record.url);
-    destination.searchParams.set("secret-key", key);
-    await run(
-      "nix",
-      ["copy", "--stdin", "--to", destination.href],
-      context,
-      `${paths}\n`,
-    );
-  } finally {
-    if (created) rmSync(key, { force: true });
-  }
-}
 async function ciCleanup(context: Context): Promise<void> {
   const current = state(context.env);
   if (!current) return;
@@ -439,7 +314,7 @@ export async function namespaceCli(
 ): Promise<string | undefined> {
   const [command, action, ...rest] = args;
   if (command !== "nixcache")
-    throw new Error("Usage: factory-namespace nixcache proxy|publish|cleanup");
+    throw new Error("Usage: factory-namespace nixcache proxy|cleanup");
   const { values, positionals } = parseArgs({
     args: rest,
     allowPositionals: true,
@@ -462,8 +337,7 @@ export async function namespaceCli(
     return;
   }
   if (action === "proxy") await ciStart(port, context);
-  else if (action === "publish") await ciFinish(context);
-  else throw new Error("Expected proxy, publish or cleanup");
+  else throw new Error("Expected proxy or cleanup");
 }
 
 // The runner's own Namespace identity issues a short-lived Turbo token, so no
@@ -675,12 +549,9 @@ export async function withNixCache<T>(
     await namespaceCli(["nixcache", "proxy"], env, signal);
     const cache = await turboCache({ env, signal });
     turbo = cache.proxy;
-    const result = await task({ ...childEnvironment(env), ...cache.env });
-    // Only a job with an OIDC token publishes itself: Build, until it gets a
-    // Sign job.
-    if (unsigned === "")
-      await namespaceCli(["nixcache", "publish"], env, signal);
-    return await collected(result);
+    return await collected(
+      await task({ ...childEnvironment(env), ...cache.env }),
+    );
   } finally {
     await turbo?.close();
     await ciCleanup({ env });

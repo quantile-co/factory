@@ -76,14 +76,15 @@ function namespaceWorkflows(
   );
 }
 
-// Every runner job reads and writes the Namespace Nix cache; the only signing
-// capability is the job's own OIDC token, which forks never get.
+// Every code job reads the Namespace Nix cache and leaves its writes to Sign,
+// so it gets neither the tenant nor the signing key's Vault object.
 function expectCacheTask(step: { env?: Record<string, string> }) {
+  expect(
+    Object.keys(step.env ?? {}).filter((key) => key.startsWith("NIX_CACHE_")),
+  ).toEqual(["NIX_CACHE_PROVIDER", "NIX_CACHE_PUBLIC_KEY"]);
   expect(step.env).toMatchObject({
     NIX_CACHE_PROVIDER: "namespace",
     NIX_CACHE_PUBLIC_KEY: "fixture-cache:public",
-    NIX_CACHE_TENANT: "tenant_fixture",
-    NIX_CACHE_SIGNING_SECRET: "sec_fixture",
   });
 }
 

@@ -12,7 +12,6 @@
     "prepare": "husky",
     "brand": "node apps/brand/cli.ts",
     "namespace:nixcache:proxy": "tsx apps/namespace/cli.ts nixcache proxy",
-    "namespace:nixcache:publish": "tsx apps/namespace/cli.ts nixcache publish",
     "github:build": "tsx packages/factory/src/bin/factory-github.ts build --npm packages/factory",
     "github:check": "tsx packages/factory/src/bin/factory-github.ts check",
     "github:test": "tsx packages/factory/src/bin/factory-github.ts test",
