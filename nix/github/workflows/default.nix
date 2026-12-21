@@ -91,7 +91,7 @@ let
   # The workflow names their store paths, which Sign substitutes with
   # signature checks; it never evaluates or builds them.
   signTools = builtins.mapAttrs (_: builtins.unsafeDiscardStringContext) {
-    node = "${x86.nodejs-slim_24}";
+    node = "${x86.nodejs-slim_26}";
     nsc = "${x86.namespace-cli}";
     nixcache = "${(lib.evalModules {
       specialArgs.pkgs = x86;

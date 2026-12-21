@@ -16,7 +16,7 @@
         runHook preInstall
         mkdir -p "$out/libexec/langfuse-cli" "$out/bin"
         cp -r bin dist package.json LICENSE "$out/libexec/langfuse-cli/"
-        makeWrapper ${lib.getExe pkgs.nodejs_24} "$out/bin/langfuse" \
+        makeWrapper ${lib.getExe pkgs.nodejs_26} "$out/bin/langfuse" \
           --add-flags "$out/libexec/langfuse-cli/bin/langfuse.mjs"
         runHook postInstall
       '';
@@ -25,7 +25,7 @@
         homepage = "https://github.com/langfuse/langfuse-cli";
         license = lib.licenses.mit;
         mainProgram = "langfuse";
-        inherit (pkgs.nodejs_24.meta) platforms;
+        inherit (pkgs.nodejs_26.meta) platforms;
       };
     });
     description = "Langfuse CLI; native LANGFUSE_* configuration and operations are consumer-owned.";

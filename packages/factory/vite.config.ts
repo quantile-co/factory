@@ -11,7 +11,7 @@ export default defineConfig(({ command }) => ({
       ? [dts({ generator: "tsgo", tsconfig: "tsconfig.build.json" })]
       : [],
   build: {
-    target: "node24",
+    target: "node26",
     minify: false,
     lib: {
       entry: {

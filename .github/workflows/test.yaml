@@ -79,7 +79,7 @@ jobs:
     steps:
       - name: Install pinned tools
         env:
-          TOOLS: /nix/store/p6qz7sbyrk15sq92zqad72xvq3lg2r5r-nodejs-slim-24.22.2 /nix/store/whn036b911g1mdbmjvwy1i2jis1kyq3x-namespace-cli-0.0.595
+          TOOLS: /nix/store/gqfqbn5pp0id15zz4954m6bwypk2zcgq-nodejs-slim-26.13.1 /nix/store/whn036b911g1mdbmjvwy1i2jis1kyq3x-namespace-cli-0.0.595
         run: |
           nix="$RUNNER_TEMP/nix-static"
           curl -fsSL --retry 3 https://cache.nixos.org/nar/1pk5cis2zf32vj15w07lb7sjcr2rlyb0sfm3yzyf464j0fbyn1n8.nar.zst -o "$nix.nar.zst"
@@ -733,4 +733,4 @@ jobs:
             rmSync(work, { recursive: true, force: true });
           }
           SIGN
-          /nix/store/p6qz7sbyrk15sq92zqad72xvq3lg2r5r-nodejs-slim-24.22.2/bin/node "$RUNNER_TEMP/sign/sign.ts"
+          /nix/store/gqfqbn5pp0id15zz4954m6bwypk2zcgq-nodejs-slim-26.13.1/bin/node "$RUNNER_TEMP/sign/sign.ts"

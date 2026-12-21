@@ -13,7 +13,7 @@ let
     pkgs.runCommand "semgrep-packs"
       {
         nativeBuildInputs = [
-          pkgs.nodejs_24
+          pkgs.nodejs_26
           pkgs.yq-go
         ];
       }

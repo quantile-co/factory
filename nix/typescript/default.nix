@@ -29,7 +29,7 @@
       default = pkgs.writeShellApplication {
         name = "check-typescript";
         runtimeInputs = [
-          pkgs.nodejs_24
+          pkgs.nodejs_26
           pkgs.git
           pkgs.coreutils
           pkgs.gnugrep

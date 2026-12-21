@@ -8,7 +8,7 @@ export default defineConfig(({ command }) => ({
       ? [dts({ generator: "tsgo", tsconfig: "tsconfig.json" })]
       : [],
   build: {
-    target: "node24",
+    target: "node26",
     minify: false,
     lib: {
       entry: { files: "src/files.ts", semgrep: "src/semgrep.ts" },

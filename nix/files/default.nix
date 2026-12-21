@@ -55,7 +55,7 @@ in
         name = "factory-files";
         runtimeInputs = [
           pkgs.git
-          pkgs.nodejs_24
+          pkgs.nodejs_26
         ];
         text = ''
           exec node --input-type=module - "$@" ${manifest} <<'JS'
