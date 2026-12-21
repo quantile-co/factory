@@ -364,7 +364,7 @@
               ".github/actionlint.yaml" = copy factory.actionlint.configFile;
               ".github/check-squared.json" = copy factory.check-squared.configFile;
               ".github/workflows/check.yaml" = copy factory.github.workflows.check.configFile;
-              ".github/workflows/github-code-quality.yaml" = copy factory.github.workflows.codeQuality.configFile;
+              ".github/workflows/github.yaml" = copy factory.github.workflows.github.configFile;
               ".github/workflows/test.yaml" = copy factory.github.workflows.test.configFile;
               ".github/workflows/build.yaml" = copy buildFile;
               ".github/renovate.json" = copy factory.renovate.configFile;

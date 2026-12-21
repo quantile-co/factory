@@ -1,4 +1,4 @@
-name: GitHub Code Quality
+name: GitHub
 
 on:
   schedule:
@@ -10,16 +10,16 @@ permissions:
   code-quality: read
   issues: write
 
-concurrency:
-  group: github-code-quality
-  cancel-in-progress: false
-
 env:
   pnpm_config_store_dir: /home/runner/.cache/pnpm-store
 
 jobs:
-  sync:
+  code-quality:
+    name: Code Quality
     if: github.ref == 'refs/heads/main'
+    concurrency:
+      group: github-code-quality
+      cancel-in-progress: false
     runs-on: namespace-profile-factory-4x8
     timeout-minutes: 10
     steps:
@@ -139,7 +139,7 @@ jobs:
           "$direnv" exec . pnpm install --frozen-lockfile
           dirname "$direnv" >> "$GITHUB_PATH"
 
-      - name: Sync the tracking issue
+      - name: Update the tracking issue
         env:
           GH_TOKEN: ${{ github.token }}
         run: direnv exec . pnpm run github:code-quality

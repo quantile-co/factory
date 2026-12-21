@@ -67,7 +67,7 @@ function namespaceWorkflows(
         ];
       }).config.quantile-co.factory.github.workflows;
     in builtins.mapAttrs (name: _: builtins.readFile workflows.\${name}.configFile) {
-      check = null; test = null; build = null; codeQuality = null;
+      check = null; test = null; build = null; github = null;
     }`,
       ],
       { encoding: "utf8" },
@@ -191,7 +191,7 @@ it("gives internal checks and tests read-only Turbo and every task the Nix cache
         const paths = job.steps.flatMap(
           (step) => step.with?.path?.split("\n") ?? [],
         );
-        if (name !== "codeQuality")
+        if (name !== "github")
           expect(paths).toContain("/home/runner/.cache/pnpm-store");
         for (const path of [
           "/home/runner/go/pkg/mod",
@@ -200,7 +200,7 @@ it("gives internal checks and tests read-only Turbo and every task the Nix cache
           expect(paths.includes(path)).toBe(ordinary);
         const permissions = job.permissions ?? data.permissions;
         expect(permissions).toEqual(
-          name === "codeQuality"
+          name === "github"
             ? { contents: "read", "code-quality": "read", issues: "write" }
             : name === "build"
               ? { contents: "read", "id-token": "write" }
@@ -217,7 +217,7 @@ it("gives internal checks and tests read-only Turbo and every task the Nix cache
         expect(job.environment).toBeUndefined();
         expect(source).not.toContain("NIX_CACHE_PRIVATE_KEY");
         expect(source).not.toMatch(/^\s+TURBO_(?!TEAM: main$)/m);
-        if (name === "codeQuality") {
+        if (name === "github") {
           expect(tasks).toHaveLength(0);
           continue;
         }

@@ -14,7 +14,7 @@ const program = new Command()
   );
 program
   .command("code-quality")
-  .description("Sync open GitHub Code Quality findings to one tracking issue")
+  .description("Track open GitHub Code Quality findings in one issue")
   .action(async () => {
     const result = await syncCodeQuality({
       repository: process.env.GITHUB_REPOSITORY ?? "",

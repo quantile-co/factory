@@ -364,12 +364,12 @@ in
       default = "public";
       description = "Ordinary CI trust context. Internal repositories opt into ordinary cache reads without a GitHub environment; platform admission and runner isolation are separate requirements.";
     };
-    codeQuality.configFile = lib.mkOption {
+    github.configFile = lib.mkOption {
       type = lib.types.path;
-      default = builtins.toFile "github-code-quality.yaml" (
-        checkVolume (builtins.readFile ../../../etc/github/workflows/github-code-quality.yaml)
+      default = builtins.toFile "github.yaml" (
+        checkVolume (builtins.readFile ../../../etc/github/workflows/github.yaml)
       );
-      description = "Scheduled workflow for synchronizing open Standard findings to one issue.";
+      description = "Scheduled GitHub workflow, one job per GitHub housekeeping task; Code Quality keeps one issue tracking open Standard findings.";
     };
     renovate.configFile = lib.mkOption {
       type = lib.types.path;
