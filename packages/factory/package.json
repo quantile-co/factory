@@ -5,7 +5,7 @@
   "description": "Factory's commands and libraries: repository checks, the Amp plugin, GitHub workflow tasks and the Namespace Nix cache.",
   "type": "module",
   "engines": {
-    "node": ">=24"
+    "node": "26.x"
   },
   "repository": {
     "type": "git",

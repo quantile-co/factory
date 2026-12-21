@@ -33,7 +33,7 @@
             flake.packages = {
               direnv = pkgs.direnv;
               jq = pkgs.jq;
-              nodejs_24 = pkgs.nodejs_24;
+              nodejs_26 = pkgs.nodejs_26;
               pnpm = tools.pnpm.package;
             };
             flake.devShell = {
@@ -47,7 +47,7 @@
                 pkgs.nix
                 pkgs.direnv
                 pkgs.jq
-                pkgs.nodejs_24
+                pkgs.nodejs_26
                 tools.pnpm.package
               ];
             };

@@ -211,7 +211,7 @@
               gopls = pkgs.gopls;
               gotools = pkgs.gotools;
               go-mockery = pkgs.go-mockery;
-              nodejs_24 = pkgs.nodejs_24;
+              nodejs_26 = pkgs.nodejs_26;
               pnpm = pkgs.pnpm;
               python3 = pkgs.python3;
               uv = pkgs.uv;
@@ -258,7 +258,7 @@
                 pkgs.namespace-cli
                 factory.nixcache.package
                 factory.amp.nixcache.package
-                pkgs.nodejs_24
+                pkgs.nodejs_26
                 pkgs.pnpm
                 pkgs.gh
                 pkgs.gitleaks

@@ -6,7 +6,7 @@
   "description": "Shared Factory code: Check squared's file rule, which the factory GitHub App enforces and the Amp plugin in @quantile-co/factory uses to warn.",
   "type": "module",
   "engines": {
-    "node": ">=24"
+    "node": "26.x"
   },
   "exports": {
     "./check": "./src/check.ts"
