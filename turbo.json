@@ -32,10 +32,12 @@
     },
     "build": {
       "dependsOn": ["^build"],
+      "passThroughEnv": ["OTEL_*"],
       "outputs": ["dist/**"]
     },
     "@quantile-co/factory-web#build": {
       "dependsOn": ["^build"],
+      "passThroughEnv": ["OTEL_*", "QUANTILE_FACTORY_GITHUB_*"],
       "outputs": [".next/**", "!.next/cache/**"]
     }
   }
