@@ -67,22 +67,12 @@ let
         ]
         source;
   # Each Nix output goes to one cache: public repositories push to Cachix,
-  # private ones to Namespace and read Cachix. Check and Test hold no OIDC
-  # token: on main their All job leaves what it built unsigned, and the Sign
-  # job signs and pushes it. Build still pushes from its own job until it gets
-  # a Sign job (#187).
+  # private ones to Namespace and read Cachix. Jobs that run repository code
+  # hold no OIDC token: on main they leave what they built in one archive,
+  # and their Sign job checks, signs and pushes it.
   nixcache = config.quantile-co.factory.nixcache;
   namespaceNix = cfg.nixCache == "namespace";
   unsignedDir = "\${{ github.ref == 'refs/heads/main' && format('{0}/unsigned', runner.temp) || '' }}";
-  # The authToken line through the step that writes the real token, verbatim
-  # from the Build template; private repositories drop both.
-  cachixWriter =
-    let
-      source = builtins.readFile ../../../etc/github/workflows/build.yaml;
-      start = "          # The action pushes only when authToken is set.";
-      end = "| cachix authtoken --stdin\n";
-    in
-    start + lib.head (lib.splitString end (lib.elemAt (lib.splitString start source) 1)) + end;
   # Runners are x86_64-linux, whatever system evaluates the flake.
   x86 = import pkgs.path {
     system = "x86_64-linux";
@@ -92,7 +82,10 @@ let
   # signature checks; it never evaluates or builds them.
   signTools = builtins.mapAttrs (_: builtins.unsafeDiscardStringContext) {
     node = "${x86.nodejs-slim_26}";
+    # npm ships with the full Node; Push > npm stages with it.
+    npm = "${x86.nodejs_26}";
     nsc = "${x86.namespace-cli}";
+    skopeo = "${x86.skopeo}";
     nixcache = "${(lib.evalModules {
       specialArgs.pkgs = x86;
       modules = [ ../../nixcache ];
@@ -236,41 +229,12 @@ let
         source
     else
       source;
-  signJob = indent 2 ''
-    # The only job that can mint an OIDC token. It runs no repository code: it
-    # fetches pinned tools by hash, then fetches All's archive from Namespace,
-    # checks it against the SHA-256 All reported, and signs and pushes it.
-    sign:
-      name: Sign
-      needs: all
-      if: github.ref == 'refs/heads/main'
-      # Only main may use this environment, and only its tokens unlock the
-      # signing key, so a branch that drops the if still can't sign.
-      environment:
-        name: main
-        deployment: false
-      # Every Sign in the repository runs one at a time, and none is cancelled.
-      concurrency:
-        group: main
-        cancel-in-progress: false
-      # A raw runner, so it mounts no shared cache volume.
-      runs-on: nscloud-ubuntu-24.04-amd64-2x4
-      permissions:
-        contents: read
-        id-token: write
-      timeout-minutes: 20
-      steps:
+  # Jobs in the main environment run no actions: they fetch the static nix,
+  # then substitute exactly these store paths with signature checks.
+  installTools = tools: ''
         - name: Install pinned tools
           env:
-            TOOLS: ${
-              lib.concatStringsSep " " (
-                [
-                  signTools.node
-                  signTools.nsc
-                ]
-                ++ lib.optional namespaceNix signTools.nixcache
-              )
-            }
+            TOOLS: ${lib.concatStringsSep " " tools}
           run: |
     ${indent 8 fetchStaticNix}        sudo install -d -o "$(id -u)" -g "$(id -g)" /nix /nix/var /nix/var/nix
             # shellcheck disable=SC2086 # TOOLS is a list of store paths.
@@ -278,27 +242,141 @@ let
               --option substituters 'https://cache.nixos.org https://quantile-co.cachix.org' \
               --option trusted-public-keys 'cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY= quantile-co.cachix.org-1:OM+kQzUqP3Ija8QQMUxvQNs97u6PB5/s83ZJe7c9WIQ=' \
               --option require-sigs true $TOOLS
-
-        - name: Sign and push
-          env:
-            ARCHIVE_SHA256: ''${{ needs.all.outputs.archive }}
-            SIGN_NSC: ${signTools.nsc}/bin/nsc
-            SIGN_NIXCACHE: ${if namespaceNix then "${signTools.nixcache}/bin/nixcache" else "\"\""}
-            NIX_CACHE_PROVIDER: ${cfg.nixCache}
-            NIX_CACHE_PUBLIC_KEY: ${value nixcache.publicKey}
-            NIX_CACHE_SIGNING_SECRET: ${value nixcache.signingSecret}
-            NAMESPACE_TENANT: ${value nixcache.tenant}
-            TURBO_TEAM: main
-            CACHIX_CACHE: ''${{ github.repository_owner }}
-            CACHIX_VAULT_OBJECT: sec_b5pvt4t10o
-          run: |
-            mkdir "$RUNNER_TEMP/sign"
-            cat > "$RUNNER_TEMP/sign/unsigned.ts" <<'UNSIGNED'
-    ${indent 8 (builtins.readFile ../../../packages/namespace/src/unsigned.ts)}        UNSIGNED
-            cat > "$RUNNER_TEMP/sign/sign.ts" <<'SIGN'
-    ${indent 8 (builtins.readFile ../../../packages/namespace/src/sign.ts)}        SIGN
-            ${signTools.node}/bin/node "$RUNNER_TEMP/sign/sign.ts"
   '';
+  signJob =
+    job:
+    indent 2 ''
+      # It runs no repository code: it fetches pinned tools by hash, then
+      # fetches the code job's archive from Namespace, checks it against the
+      # SHA-256 the code job reported, and signs and pushes it.
+      sign:
+        name: Sign
+        needs: ${job}
+        if: github.ref == 'refs/heads/main'
+        # Only main may use this environment, and only its tokens unlock the
+        # signing key, so a branch that drops the if still can't sign.
+        environment:
+          name: main
+          deployment: false
+        # Every Sign in the repository runs one at a time, and none is cancelled.
+        concurrency:
+          group: main
+          cancel-in-progress: false
+        # A raw runner, so it mounts no shared cache volume.
+        runs-on: nscloud-ubuntu-24.04-amd64-2x4
+        permissions:
+          contents: read
+          id-token: write
+        timeout-minutes: 20
+        outputs:
+          push: ''${{ steps.sign.outputs.push }}
+        steps:
+      ${installTools (
+        [
+          signTools.node
+          signTools.nsc
+        ]
+        ++ lib.optional namespaceNix signTools.nixcache
+      )}
+          - name: Sign and push
+            id: sign
+            env:
+              ARCHIVE_SHA256: ''${{ needs.${job}.outputs.archive }}
+              SIGN_NSC: ${signTools.nsc}/bin/nsc
+              SIGN_NIXCACHE: ${if namespaceNix then "${signTools.nixcache}/bin/nixcache" else "\"\""}
+              NIX_CACHE_PROVIDER: ${cfg.nixCache}
+              NIX_CACHE_PUBLIC_KEY: ${value nixcache.publicKey}
+              NIX_CACHE_SIGNING_SECRET: ${value nixcache.signingSecret}
+              NAMESPACE_TENANT: ${value nixcache.tenant}
+              TURBO_TEAM: main
+              CACHIX_CACHE: ''${{ github.repository_owner }}
+              CACHIX_VAULT_OBJECT: sec_b5pvt4t10o
+            run: |
+              mkdir "$RUNNER_TEMP/sign"
+              cat > "$RUNNER_TEMP/sign/unsigned.ts" <<'UNSIGNED'
+      ${indent 8 (builtins.readFile ../../../packages/namespace/src/unsigned.ts)}        UNSIGNED
+              cat > "$RUNNER_TEMP/sign/sign.ts" <<'SIGN'
+      ${indent 8 (builtins.readFile ../../../packages/namespace/src/sign.ts)}        SIGN
+              ${signTools.node}/bin/node "$RUNNER_TEMP/sign/sign.ts"
+    '';
+  # Build's Push jobs push what Sign handed over, in the main environment,
+  # with pinned tools and push.ts alone.
+  pushStep = target: env: ''
+        - name: Push
+          env:
+            PUSH_HASHES: ''${{ needs.sign.outputs.push }}
+    ${indent 8 env}      run: |
+            cat > "$RUNNER_TEMP/push.ts" <<'PUSH'
+    ${indent 8 (builtins.readFile ../../../packages/namespace/src/push.ts)}        PUSH
+            ${signTools.npm}/bin/node "$RUNNER_TEMP/push.ts" ${target}
+  '';
+  pushJobs =
+    lib.optionalString (cfg.build.npm.package != null) (
+      "\n"
+      + indent 2 ''
+        # npm trusted publishing accepts only GitHub-hosted runners. Namespace
+        # and npm accept this job's OIDC token only from the main environment,
+        # and its Namespace token may only read Sign's npm output.
+        push-npm:
+          name: Push > npm
+          needs: sign
+          if: github.ref == 'refs/heads/main'
+          environment:
+            name: main
+            deployment: false
+          runs-on: ubuntu-24.04
+          permissions:
+            contents: read
+            checks: read
+            id-token: write # npm trusted publishing allows this workflow to stage only.
+          timeout-minutes: 15
+          steps:
+        ${installTools [
+          signTools.npm
+          signTools.nsc
+        ]}
+        ${pushStep "npm" ''
+          GH_TOKEN: ''${{ github.token }}
+          PUSH_NSC: ${signTools.nsc}/bin/nsc
+          PUSH_NPM: ${signTools.npm}/bin/npm
+          NPM_PACKAGE: ${value cfg.build.npm.package}
+          NAMESPACE_TENANT: ${value nixcache.tenant}
+        ''}''
+    )
+    + lib.optionalString (cfg.build.vcr != null) (
+      "\n"
+      + indent 2 ''
+        # Mounts no volume and holds only the registry token: the runner's
+        # Namespace identity reads Sign's output, and its OIDC token becomes a
+        # registry-only Vercel token. An owner releases by pushing the
+        # revision to production.
+        push-vcr:
+          name: Push > VCR
+          needs: sign
+          if: github.ref == 'refs/heads/main'
+          environment:
+            name: main
+            deployment: false
+          runs-on: namespace-profile-factory-4x8
+          permissions:
+            contents: read
+            id-token: write # Exchanged for a registry-only Vercel token.
+          timeout-minutes: 20
+          steps:
+        ${installTools [
+          signTools.npm
+          signTools.nsc
+          signTools.skopeo
+        ]}
+        ${pushStep "vcr" ''
+          PUSH_NSC: ${signTools.nsc}/bin/nsc
+          PUSH_SKOPEO: ${signTools.skopeo}/bin/skopeo
+          # Public identifiers, not credentials.
+          VERCEL_TEAM_ID: ${cfg.build.vcr.teamId}
+          VERCEL_TEAM_SLUG: ${cfg.build.vcr.teamSlug}
+          VERCEL_PROJECT: ${cfg.build.vcr.project}
+        ''}''
+    );
   value = builtins.toJSON;
   cacheJob =
     source:
@@ -323,31 +401,25 @@ let
     assert lib.assertMsg (
       lib.length (lib.splitString timeout source) == 2
     ) "Workflow job timeout changed";
-    assert lib.assertMsg (build -> lib.hasInfix cachixWriter source) "Cachix step changed";
     # With the Namespace Turbo cache, the wrapper issues a short-lived Turbo
     # token from the runner's identity, so no job references a stored
     # TURBO_TOKEN.
     builtins.replaceStrings
       [
-        cachixWriter
         marker
         "direnv exec . pnpm run check\n"
         "          TURBO_CACHE: local:rw\n"
         timeout
       ]
       [
-        (if namespaceNix then "          useDaemon: false\n" else cachixWriter)
         (
-          lib.optionalString (!build) (
-            lib.replaceStrings [ "        env:\n" ] [ "        id: task\n        env:\n" ] marker
-          )
-          + lib.optionalString build marker
+          lib.replaceStrings [ "        env:\n" ] [ "        id: task\n        env:\n" ] marker
           + "          NIX_CACHE_PROVIDER: ${cfg.nixCache}\n"
           # Tasks read remote Turbo only with the key that verifies it.
           + lib.optionalString (
             cfg.turboCache == "namespace"
           ) "          NIX_CACHE_PUBLIC_KEY: ${value nixcache.publicKey}\n"
-          + lib.optionalString (!build) "          QUANTILE_CACHE_UNSIGNED_DIR: ${unsignedDir}\n"
+          + "          QUANTILE_CACHE_UNSIGNED_DIR: ${unsignedDir}\n"
           + lib.optionalString namespaceNix (
             "          NIX_CACHE_TENANT: ${value nixcache.tenant}\n"
             + "          NIX_CACHE_SIGNING_SECRET: ${value nixcache.signingSecret}\n"
@@ -356,13 +428,12 @@ let
         "direnv exec . pnpm run github:check\n"
         ""
         # On main, the code job passes Sign its archive's SHA-256.
-        (
-          timeout
-          + lib.optionalString (!build) "    outputs:\n      archive: \${{ steps.task.outputs.archive }}\n"
-        )
+        (timeout + "    outputs:\n      archive: \${{ steps.task.outputs.archive }}\n")
       ]
       source
-    + lib.optionalString (!build) ("\n" + signJob);
+    + "\n"
+    + signJob (if build then "build" else "all")
+    + lib.optionalString build pushJobs;
 in
 {
   options.quantile-co.factory.github.workflows = {
@@ -419,12 +490,42 @@ in
       default = builtins.toFile "test.yaml" (cacheJob (checkVolume (ordinaryWorkflow "test")));
       description = "Test workflow.";
     };
-    build.configFile = lib.mkOption {
-      type = lib.types.path;
-      default = builtins.toFile "build.yaml" (
-        cacheJob (checkVolume (builtins.readFile ../../../etc/github/workflows/build.yaml))
-      );
-      description = "Build workflow.";
+    build = {
+      npm.package = lib.mkOption {
+        type = lib.types.nullOr lib.types.str;
+        default = null;
+        example = "@quantile-co/factory";
+        description = "npm package Build's Push > npm stages with `npm stage publish` through trusted publishing, for a package maintainer to approve with 2FA. The repository's github:build script packs it with `factory-github build --npm <directory>`.";
+      };
+      vcr = lib.mkOption {
+        type = lib.types.nullOr (
+          lib.types.submodule {
+            options = {
+              teamId = lib.mkOption {
+                type = lib.types.strMatching "team_[A-Za-z0-9]+";
+                description = "Vercel team ID, a public identifier.";
+              };
+              teamSlug = lib.mkOption {
+                type = lib.types.strMatching "[a-z0-9]([a-z0-9-]{0,46}[a-z0-9])?";
+                description = "Vercel team slug.";
+              };
+              project = lib.mkOption {
+                type = lib.types.strMatching "[a-z0-9]([a-z0-9-]{0,46}[a-z0-9])?";
+                description = "Vercel project whose registry receives the daemon images.";
+              };
+            };
+          }
+        );
+        default = null;
+        description = "Vercel project Build's Push > VCR pushes daemon images to, tagged with the main revision, through registry-only OIDC. The repository's github:build script builds them with `factory-github build --daemon <name>=<installable>`. An owner releases by pushing the revision to `production`.";
+      };
+      configFile = lib.mkOption {
+        type = lib.types.path;
+        default = builtins.toFile "build.yaml" (
+          cacheJob (checkVolume (builtins.readFile ../../../etc/github/workflows/build.yaml))
+        );
+        description = "Build workflow: a build job without an OIDC token, then Sign, then one Push job per enabled registry.";
+      };
     };
   };
 }

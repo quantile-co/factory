@@ -26,7 +26,7 @@ function workflow(path: string) {
 function expectProtected(job: { if: string; environment?: string }) {
   expect(job.if).toContain("github.event_name == 'workflow_dispatch'");
   expect(job.if).toContain("github.ref == 'refs/heads/main'");
-  // npm approval, not a GitHub environment, gates what Build stages.
+  // Build runs repository code, so it stays out of the main environment.
   expect(job.environment).toBeUndefined();
 }
 
@@ -63,6 +63,7 @@ function namespaceWorkflows(
               nixCache = "${nixCache}";
               turboCache = "namespace";
               goCaches = true;
+              build.vcr = { teamId = "team_fixture"; teamSlug = "acme"; project = "site"; };
           }; }
         ];
       }).config.quantile-co.factory.github.workflows;
@@ -86,32 +87,40 @@ function expectCacheTask(step: { env?: Record<string, string> }) {
   });
 }
 
-// Only Sign can mint an OIDC token. It runs after All on main, on a raw
-// runner without the cache volume, and runs only pinned tools: no checkout,
-// no install and no repository scripts.
-function expectSign(data: {
-  jobs: Record<
-    string,
-    {
-      needs?: string;
-      if?: string;
-      environment?: unknown;
-      concurrency?: unknown;
-      outputs?: Record<string, string>;
-      "runs-on": string;
-      permissions?: Record<string, string>;
-      steps: Array<{
-        uses?: string;
-        run?: string;
-        env?: Record<string, string>;
-      }>;
-    }
-  >;
-}) {
-  const { all, sign } = data.jobs;
-  expect(Object.keys(data.jobs)).toEqual(["all", "sign"]);
+// Sign mints the only OIDC token besides Build's Push jobs. It runs after the
+// code job on main, on a raw runner without the cache volume, and runs only
+// pinned tools: no checkout, no install and no repository scripts.
+function expectSign(
+  data: {
+    jobs: Record<
+      string,
+      {
+        needs?: string;
+        if?: string;
+        environment?: unknown;
+        concurrency?: unknown;
+        outputs?: Record<string, string>;
+        "runs-on": string;
+        permissions?: Record<string, string>;
+        steps: Array<{
+          uses?: string;
+          run?: string;
+          env?: Record<string, string>;
+        }>;
+      }
+    >;
+  },
+  code = "all",
+) {
+  const { [code]: all, sign } = data.jobs;
+  // Only Build adds jobs after Sign: its Push jobs.
+  const [first, second, ...rest] = Object.keys(data.jobs);
+  expect([first, second]).toEqual([code, "sign"]);
+  expect(
+    rest.every((name) => code === "build" && name.startsWith("push-")),
+  ).toBe(true);
   expect(all.permissions).toBeUndefined();
-  expect(sign.needs).toBe("all");
+  expect(sign.needs).toBe(code);
   expect(sign.if).toBe("github.ref == 'refs/heads/main'");
   expect(sign.environment).toEqual({ name: "main", deployment: false });
   expect(sign["runs-on"]).toBe("nscloud-ubuntu-24.04-amd64-2x4");
@@ -131,7 +140,7 @@ function expectSign(data: {
   // Sign trusts only the archive whose SHA-256 All passed it, and every Sign
   // in the repository runs one at a time.
   expect(sign.steps[1].env?.ARCHIVE_SHA256).toBe(
-    `\${{ needs.all.outputs.archive }}`,
+    `\${{ needs.${code}.outputs.archive }}`,
   );
   expect(all.outputs).toEqual({
     archive: `\${{ steps.task.outputs.archive }}`,
@@ -140,6 +149,36 @@ function expectSign(data: {
     group: "main",
     "cancel-in-progress": false,
   });
+}
+
+// Push > VCR mounts no volume, runs only pinned tools and push.ts in the main
+// environment, and pushes only what Sign handed over.
+function expectPushVcr(job: {
+  name?: string;
+  needs?: string;
+  if?: string;
+  environment?: unknown;
+  "runs-on"?: string;
+  permissions?: Record<string, string>;
+  steps: Array<{ uses?: string; run?: string; env?: Record<string, string> }>;
+}) {
+  expect(job.name).toBe("Push > VCR");
+  expect(job.needs).toBe("sign");
+  expect(job.if).toBe("github.ref == 'refs/heads/main'");
+  expect(job.environment).toEqual({ name: "main", deployment: false });
+  expect(job["runs-on"]).toBe("namespace-profile-factory-4x8");
+  expect(job.permissions).toEqual({ contents: "read", "id-token": "write" });
+  expect(job.steps.some((step) => step.uses !== undefined)).toBe(false);
+  expect(job.steps[0].run).toContain("sha256sum --check --strict");
+  expect(job.steps[1].env).toMatchObject({
+    PUSH_HASHES: `\${{ needs.sign.outputs.push }}`,
+    VERCEL_TEAM_ID: "team_fixture",
+    VERCEL_TEAM_SLUG: "acme",
+    VERCEL_PROJECT: "site",
+  });
+  expect(job.steps[1].run).toMatch(
+    /\/bin\/node "\$RUNNER_TEMP\/push\.ts" vcr\n$/,
+  );
 }
 
 it("keeps public Check and Test free of secrets, with an environment only on Sign, while they use the Nix cache", () => {
@@ -187,7 +226,7 @@ it("gives internal checks and tests read-only Turbo and every task the Nix cache
       writeFileSync(path, source);
       const data = workflow(path);
       const ordinary = name === "check" || name === "test";
-      for (const job of Object.values<{
+      for (const [id, job] of Object.entries<{
         environment: string;
         permissions?: Record<string, string>;
         if: string;
@@ -199,8 +238,12 @@ it("gives internal checks and tests read-only Turbo and every task the Nix cache
           run?: string;
         }>;
       }>(data.jobs)) {
-        if (job === data.jobs.sign) {
-          expectSign(data);
+        if (id === "sign") {
+          expectSign(data, name === "build" ? "build" : "all");
+          continue;
+        }
+        if (id === "push-vcr") {
+          expectPushVcr(job);
           continue;
         }
         const paths = job.steps.flatMap(
@@ -217,9 +260,7 @@ it("gives internal checks and tests read-only Turbo and every task the Nix cache
         expect(permissions).toEqual(
           name === "github"
             ? { contents: "read", "code-quality": "read", issues: "write" }
-            : name === "build"
-              ? { contents: "read", "id-token": "write" }
-              : { contents: "read" },
+            : { contents: "read" },
         );
         const tasks = job.steps.filter(
           (step) => step.env?.NIX_CACHE_PROVIDER === "namespace",
@@ -246,7 +287,7 @@ it("gives internal checks and tests read-only Turbo and every task the Nix cache
           );
           continue;
         }
-        expect(job.if).toContain("github.ref == 'refs/heads/main'");
+        expectProtected(job);
         expect(source).toContain("cachix/cachix-action@");
       }
     }
@@ -266,19 +307,17 @@ it("publishes Nix outputs to Cachix or Namespace, never both", () => {
         const path = join(temporary, `${nixCache}-${name}.yaml`);
         writeFileSync(path, files[name]);
         const data = workflow(path);
-        expect(data.permissions["id-token"]).toBe(
-          name === "build" ? "write" : undefined,
-        );
+        expect(data.permissions["id-token"]).toBeUndefined();
         expect(files[name]).not.toMatch(/^\s+TURBO_(?!TEAM: main$)/m);
-        if (name !== "build") {
-          expectSign(data);
-          expect(data.jobs.sign.steps[1].env).toMatchObject({
-            NIX_CACHE_PROVIDER: nixCache,
-          });
-          // Only Sign reveals the Cachix writer token.
-          expect(files[name]).not.toContain("cachix authtoken");
-          delete data.jobs.sign;
-        }
+        expectSign(data, name === "build" ? "build" : "all");
+        expect(data.jobs.sign.steps[1].env).toMatchObject({
+          NIX_CACHE_PROVIDER: nixCache,
+        });
+        // Only Sign reveals the Cachix writer token.
+        expect(files[name]).not.toContain("cachix authtoken");
+        delete data.jobs.sign;
+        if (name === "build") expectPushVcr(data.jobs["push-vcr"]);
+        delete data.jobs["push-vcr"];
         for (const job of Object.values<{
           steps: Array<{
             uses?: string;
@@ -290,11 +329,7 @@ it("publishes Nix outputs to Cachix or Namespace, never both", () => {
             (step) => step.uses?.startsWith("cachix/cachix-action@") === true,
           );
           expect(cachix?.with?.name).toBe(`\${{ github.repository_owner }}`);
-          expect(cachix?.with?.authToken).toBe(
-            nixCache === "cachix" && name === "build"
-              ? `\${{ github.ref == 'refs/heads/main' && 'replaced-from-vault' || '' }}`
-              : undefined,
-          );
+          expect(cachix?.with?.authToken).toBeUndefined();
           const tasks = job.steps.filter(
             (step) => step.env?.NIX_CACHE_PROVIDER !== undefined,
           );
@@ -306,10 +341,8 @@ it("publishes Nix outputs to Cachix or Namespace, never both", () => {
                 key.startsWith("NIX_CACHE_"),
               ),
             ).toEqual(["NIX_CACHE_PROVIDER", "NIX_CACHE_PUBLIC_KEY"]);
-          // Build reads remote Turbo but leaves nothing unsigned until it
-          // has Sign.
-          expect(tasks[0].env?.QUANTILE_CACHE_UNSIGNED_DIR === undefined).toBe(
-            name === "build",
+          expect(tasks[0].env?.QUANTILE_CACHE_UNSIGNED_DIR).toBe(
+            `\${{ github.ref == 'refs/heads/main' && format('{0}/unsigned', runner.temp) || '' }}`,
           );
         }
       }
@@ -334,7 +367,7 @@ it("runs the Build task at the repository root and forwards failures", () => {
       "node",
       `#!${process.execPath}
 const args = process.argv.slice(2);
-const entry = args.indexOf("packages/factory/pack.ts");
+const entry = args.indexOf("packages/factory/src/bin/factory-github.ts");
 if (entry !== -1) {
   require("node:fs").writeFileSync(process.env.TEST_WORKFLOW_RESULT, JSON.stringify({
     cwd: process.cwd(), args: args.slice(entry + 1), cache: process.env.TURBO_CACHE
@@ -396,7 +429,7 @@ process.exit(result.status ?? 1);
       expect(JSON.parse(readFileSync(resultFile, "utf8"))).toEqual({
         cwd: root,
         cache: "local:rw",
-        args: [],
+        args: ["build", "--npm", "packages/factory"],
       });
       rmSync(resultFile);
     }
@@ -517,10 +550,9 @@ it("keeps protected deployment gates and signed Nix substitutions", () => {
     for (const name of ["check", "test", "build"]) {
       const path = join(root, directory, `${name}.yaml`);
       const data = workflow(path);
+      // No job that runs repository code can reveal a writer token.
+      expect(data.permissions).toEqual({ contents: "read" });
       if (name === "build") {
-        expect(readFileSync(path, "utf8")).not.toMatch(
-          /secrets\.|environment:/,
-        );
         expect(data.concurrency["cancel-in-progress"]).toBe(false);
         expectProtected(data.jobs.build);
       }
@@ -535,54 +567,57 @@ it("keeps protected deployment gates and signed Nix substitutions", () => {
           .map((line: string) => line.trim())
           .filter((line: string) => /^require-sigs\s*=/.test(line)),
       ).toEqual(["require-sigs = true"]);
-      // Only Build's main job configures the Cachix writer token; Check and
-      // Test leave it to Sign.
-      const steps = job.steps.map((step: { name: string }) => step.name);
-      const cachix = steps.indexOf("Set up Cachix");
-      if (name === "build") {
-        expect(job.steps[cachix + 1].name).toBe(
-          "Configure the Cachix writer token",
-        );
-        expect(job.steps[cachix + 1].if).toBe(
-          "github.ref == 'refs/heads/main'",
-        );
-        expect(job.steps[cachix].with.authToken).toBe(
-          `\${{ github.ref == 'refs/heads/main' && 'replaced-from-vault' || '' }}`,
-        );
-      } else {
-        expect(steps).not.toContain("Configure the Cachix writer token");
-        expect(job.steps[cachix].with.authToken).toBeUndefined();
-        expect(data.permissions).toEqual({ contents: "read" });
-      }
+      const cachix = job.steps.find(
+        (step: { name: string }) => step.name === "Set up Cachix",
+      );
+      expect(cachix.with.authToken).toBeUndefined();
+      expect(readFileSync(path, "utf8")).not.toMatch(
+        /secrets\.|cachix authtoken|Configure the Cachix writer token/,
+      );
     }
   }
-  // The template builds only; Factory adds the npm release and stage jobs.
+  // The template builds only; the generator adds Sign and the Push jobs.
   expect(
     Object.keys(workflow(join(root, "etc/github/workflows/build.yaml")).jobs),
   ).toEqual(["build"]);
 });
 
-it("stages Factory's npm package from released bytes with OIDC on a GitHub-hosted runner", () => {
+// Push jobs run only pinned tools and push.ts in the main environment, and
+// take what they push only from Sign, checked against the hashes Sign passed.
+it("pushes Factory's npm package from Sign's output with OIDC on a GitHub-hosted runner", () => {
   const data = workflow(join(root, ".github/workflows/build.yaml"));
-  // Build's OIDC token reveals the Cachix writer token; npm rejects it
-  // because Build runs on Namespace, not a GitHub-hosted runner.
-  expect(data.permissions).toEqual({ contents: "read", "id-token": "write" });
   expect(data.on).toEqual({ workflow_dispatch: null });
-  const { build, release, stage } = data.jobs;
-  expect(Object.keys(data.jobs)).toEqual(["build", "release", "stage"]);
-  // Build packs without registry credentials and passes on what it packed.
-  expect(build.permissions).toBeUndefined();
-  expect(build.steps.at(-1).with.path).toBe("dist/npm/");
-  expect(release.needs).toBe("build");
-  expect(release.permissions).toEqual({ checks: "read", contents: "write" });
-  // npm trusts only GitHub-hosted runners, so only this job can stage.
-  expect(stage.needs).toEqual(["build", "release"]);
-  expect(stage.permissions).toEqual({ contents: "read", "id-token": "write" });
-  for (const job of [release, stage]) {
-    expect(job["runs-on"]).toBe("ubuntu-24.04");
-    expect(job.if).toBeUndefined();
-  }
-  expect(stage.steps.at(-1).run).toBe(
-    'node packages/factory/stage.ts "$SHA256"',
+  expect(data.concurrency).toEqual({
+    group: "build",
+    "cancel-in-progress": false,
+  });
+  expectSign(data, "build");
+  const { build, sign } = data.jobs;
+  const push = data.jobs["push-npm"];
+  // Factory has no daemon images, so it gets no Push > VCR.
+  expect(Object.keys(data.jobs)).toEqual(["build", "sign", "push-npm"]);
+  expect(build.steps.at(-1).run).toContain("pnpm run github:build\n");
+  expect(sign.outputs).toEqual({ push: `\${{ steps.sign.outputs.push }}` });
+  expect(push.name).toBe("Push > npm");
+  expect(push.needs).toBe("sign");
+  expect(push.if).toBe("github.ref == 'refs/heads/main'");
+  expect(push.environment).toEqual({ name: "main", deployment: false });
+  // npm trusted publishing accepts only GitHub-hosted runners.
+  expect(push["runs-on"]).toBe("ubuntu-24.04");
+  expect(push.permissions).toEqual({
+    contents: "read",
+    checks: "read",
+    "id-token": "write",
+  });
+  expect(push.steps.some((step: { uses?: string }) => step.uses)).toBe(false);
+  expect(push.steps[0].run).toContain("sha256sum --check --strict");
+  const step = push.steps[1];
+  expect(step.env).toMatchObject({
+    PUSH_HASHES: `\${{ needs.sign.outputs.push }}`,
+    NPM_PACKAGE: "@quantile-co/factory",
+  });
+  expect(step.run).toContain(
+    `<<'PUSH'\n${readFileSync(join(root, "packages/namespace/src/push.ts"), "utf8")}PUSH\n`,
   );
+  expect(step.run).toMatch(/\/bin\/node "\$RUNNER_TEMP\/push\.ts" npm\n$/);
 });

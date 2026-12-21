@@ -5,7 +5,9 @@
 // passed as a job output. It then reveals the cache signing key with the
 // job's GitHub OIDC token, signs the Turbo artifacts and Nix narinfos, and
 // pushes them to the Namespace Turbo cache and to Cachix or the Namespace Nix
-// cache. It imports only Node built-ins and unsigned.ts.
+// cache. In Build it also copies what the Push jobs push into Namespace's
+// signed namespace and passes them each file's SHA-256 as a job output. It
+// imports only Node built-ins and unsigned.ts.
 import { execFileSync, spawn } from "node:child_process";
 import {
   createHash,
@@ -15,6 +17,7 @@ import {
   type KeyObject,
 } from "node:crypto";
 import {
+  appendFileSync,
   existsSync,
   mkdtempSync,
   readdirSync,
@@ -401,6 +404,42 @@ async function pushCachix(
   }
 }
 
+// Build's code job leaves what the Push jobs push under push/: npm/<file>.tgz
+// and vcr/<daemon>.image. Copy each into the signed namespace, which only
+// Sign writes, under <repository>/push/<commit>/, and pass the Push jobs each
+// file's SHA-256 as a job output; they check every download against it.
+function handOff(): void {
+  const directory = join(unsigned, "push");
+  const hashes: Record<string, string> = {};
+  for (const kind of ["npm", "vcr"])
+    for (const name of files(join(directory, kind))) {
+      const file = join(directory, kind, name);
+      hashes[`${kind}/${name}`] = createHash("sha256")
+        .update(readFileSync(file))
+        .digest("hex");
+      nscRun([
+        "artifact",
+        "upload",
+        file,
+        `${pushPrefix()}/${kind}/${name}`,
+        "--namespace",
+        "signed",
+        "--expires_in",
+        "168h",
+      ]);
+    }
+  if (Object.keys(hashes).length === 0) return;
+  appendFileSync(required("GITHUB_OUTPUT"), `push=${JSON.stringify(hashes)}\n`);
+  console.log(`Handed ${Object.keys(hashes).join(", ")} to the Push jobs.`);
+}
+function pushPrefix(): string {
+  const name = required("GITHUB_REPOSITORY").split("/")[1] ?? "";
+  const sha = required("GITHUB_SHA");
+  if (!/^[\w.-]+$/.test(name) || !/^[0-9a-f]{40}$/.test(sha))
+    throw new Error("Invalid GITHUB_REPOSITORY or GITHUB_SHA");
+  return `${name}/push/${sha}`;
+}
+
 try {
   const path = archivePath(env);
   const archive = join(work, "unsigned.archive");
@@ -429,6 +468,7 @@ try {
   console.log(
     `Pushed ${artifacts} Turbo artifacts and ${infos.length} Nix paths to ${provider}.`,
   );
+  handOff();
 } finally {
   rmSync(work, { recursive: true, force: true });
 }

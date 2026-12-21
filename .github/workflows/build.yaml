@@ -1,14 +1,18 @@
 name: Build
 
+# Run by hand on main for a revision you intend to release. Build runs the
+# repository's code without an OIDC token. Sign checks and signs what it made,
+# and each Push job pushes Sign's output to one registry for a person to
+# release.
 on:
   workflow_dispatch:
 
 permissions:
   contents: read
-  id-token: write
 
+# Queue rather than cancel, so a run never stops partway through a push.
 concurrency:
-  group: factory-production
+  group: build
   cancel-in-progress: false
 
 env:
@@ -21,9 +25,7 @@ jobs:
     runs-on: namespace-profile-factory-4x8
     timeout-minutes: 30
     outputs:
-      tag: ${{ steps.build.outputs.tag }}
-      file: ${{ steps.build.outputs.file }}
-      sha256: ${{ steps.build.outputs.sha256 }}
+      archive: ${{ steps.task.outputs.archive }}
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -142,116 +144,1121 @@ jobs:
         uses: cachix/cachix-action@38b082610b782e7e93e209c35fd730d399dee866 # v17
         with:
           name: ${{ github.repository_owner }}
-          # The action pushes only when authToken is set. Main jobs set this
-          # placeholder; the next step replaces it with the real token.
-          authToken: ${{ github.ref == 'refs/heads/main' && 'replaced-from-vault' || '' }}
           useDaemon: false
 
-      # Only a main job's OIDC token can reveal the Cachix writer token: the
-      # Namespace trust relationship matches refs/heads/main alone. The token
-      # goes straight into Cachix's config for the post-job push and is never
-      # printed or passed as a step output. Other jobs only read Cachix.
-      - name: Configure the Cachix writer token
-        if: github.ref == 'refs/heads/main'
-        env:
-          NAMESPACE_TENANT: tenant_0e7ev46jjuep2
-          CACHIX_VAULT_OBJECT: sec_b5pvt4t10o
-        shell: nix shell --inputs-from . nixpkgs#namespace-cli nixpkgs#jq --command bash -euo pipefail {0}
-        run: |
-          work=$(mktemp -d)
-          trap 'rm -rf "$work"' EXIT
-          jwt=$(curl -fsS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
-            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=namespace-cachix" | jq -r .value)
-          vault() { XDG_CONFIG_HOME="$work" TMPDIR="$work" nsc --keychain cachix "$@"; }
-          vault auth exchange-oidc-token --tenant_id "$NAMESPACE_TENANT" --token "$jwt" --duration 15m
-          printf 'TOKEN=%s\n' "$CACHIX_VAULT_OBJECT" > "$work/envdef"
-          exported=$(vault vault export --envdef "$work/envdef" | tail -n 1)
-          grep -q '^TOKEN=.' "$exported"
-          sed -n 's/^TOKEN=//p' "$exported" | cachix authtoken --stdin
-
       - name: Build
-        id: build
+        id: task
         env:
           NIX_CACHE_PROVIDER: cachix
           NIX_CACHE_PUBLIC_KEY: "quantile-co-cache-1:BTf3y3kWIqF9UNZxQa4DeLAnYLHqnHDKhTPPeKbo8bg="
+          QUANTILE_CACHE_UNSIGNED_DIR: ${{ github.ref == 'refs/heads/main' && format('{0}/unsigned', runner.temp) || '' }}
         run: |
           direnv="$(nix build --no-link --print-out-paths '.#direnv')/bin/direnv"
           "$direnv" allow .
           "$direnv" exec . pnpm install --frozen-lockfile
           "$direnv" exec . pnpm run github:build
 
-      - name: Upload the tarball and its digest
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: npm
-          path: dist/npm/
-          if-no-files-found: error
-          retention-days: 7
-
-  release:
-    name: Release candidate
+  # It runs no repository code: it fetches pinned tools by hash, then
+  # fetches the code job's archive from Namespace, checks it against the
+  # SHA-256 the code job reported, and signs and pushes it.
+  sign:
+    name: Sign
     needs: build
-    runs-on: ubuntu-24.04
+    if: github.ref == 'refs/heads/main'
+    # Only main may use this environment, and only its tokens unlock the
+    # signing key, so a branch that drops the if still can't sign.
+    environment:
+      name: main
+      deployment: false
+    # Every Sign in the repository runs one at a time, and none is cancelled.
+    concurrency:
+      group: main
+      cancel-in-progress: false
+    # A raw runner, so it mounts no shared cache volume.
+    runs-on: nscloud-ubuntu-24.04-amd64-2x4
     permissions:
-      checks: read
-      contents: write # Creates the tag and release; nothing else.
-    timeout-minutes: 10
+      contents: read
+      id-token: write
+    timeout-minutes: 20
+    outputs:
+      push: ${{ steps.sign.outputs.push }}
     steps:
-      - name: Require a signed commit that passed All
+      - name: Install pinned tools
         env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
+          TOOLS: /nix/store/gqfqbn5pp0id15zz4954m6bwypk2zcgq-nodejs-slim-26.13.1 /nix/store/whn036b911g1mdbmjvwy1i2jis1kyq3x-namespace-cli-0.0.595
         run: |
-          commit="repos/$GH_REPO/commits/$GITHUB_SHA"
-          [ "$(gh api "$commit" --jq .commit.verification.verified)" = true ]
-          [ "$(gh api "$commit/check-runs?check_name=All&status=completed" \
-            --jq '[.check_runs[] | select(.conclusion == "success")] | length')" -gt 0 ]
+          nix="$RUNNER_TEMP/nix-static"
+          curl -fsSL --retry 3 https://cache.nixos.org/nar/1pk5cis2zf32vj15w07lb7sjcr2rlyb0sfm3yzyf464j0fbyn1n8.nar.zst -o "$nix.nar.zst"
+          echo "81d37bc383753956b78fd8b415bd8bd650f3f99d85c3c9305bf2bc975044820a  $nix.nar.zst" | sha256sum --check --strict
+          zstd -dc "$nix.nar.zst" | tail -c +401 | head -c 38282248 > "$nix"
+          echo "56279d3f133cd7175da9913fbbffffdc6895a9d2a24b91544f8f690f25cb764f  $nix" | sha256sum --check --strict
+          chmod +x "$nix"
+          sudo install -d -o "$(id -u)" -g "$(id -g)" /nix /nix/var /nix/var/nix
+          # shellcheck disable=SC2086 # TOOLS is a list of store paths.
+          NIX_CONFIG="experimental-features = nix-command" "$nix" build --no-link \
+            --option substituters 'https://cache.nixos.org https://quantile-co.cachix.org' \
+            --option trusted-public-keys 'cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY= quantile-co.cachix.org-1:OM+kQzUqP3Ija8QQMUxvQNs97u6PB5/s83ZJe7c9WIQ=' \
+            --option require-sigs true $TOOLS
 
-      - name: Download the tarball and its digest
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: npm
-          path: npm
-
-      - name: Attach them to a release tagged at this commit
-        working-directory: npm
+      - name: Sign and push
+        id: sign
         env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          TAG: ${{ needs.build.outputs.tag }}
-          FILE: ${{ needs.build.outputs.file }}
-          SHA256: ${{ needs.build.outputs.sha256 }}
+          ARCHIVE_SHA256: ${{ needs.build.outputs.archive }}
+          SIGN_NSC: /nix/store/whn036b911g1mdbmjvwy1i2jis1kyq3x-namespace-cli-0.0.595/bin/nsc
+          SIGN_NIXCACHE: ""
+          NIX_CACHE_PROVIDER: cachix
+          NIX_CACHE_PUBLIC_KEY: "quantile-co-cache-1:BTf3y3kWIqF9UNZxQa4DeLAnYLHqnHDKhTPPeKbo8bg="
+          NIX_CACHE_SIGNING_SECRET: "sec_nbsm8f42nk"
+          NAMESPACE_TENANT: "tenant_0e7ev46jjuep2"
+          TURBO_TEAM: main
+          CACHIX_CACHE: ${{ github.repository_owner }}
+          CACHIX_VAULT_OBJECT: sec_b5pvt4t10o
         run: |
-          [ "$(ls)" = "$FILE"$'\n'"$FILE.sha256" ]
-          printf '%s  %s\n' "$SHA256" "$FILE" | cmp - "$FILE.sha256"
-          sha256sum --strict --check "$FILE.sha256"
-          # Fails if the tag exists: stage a new version instead.
-          gh release create "$TAG" "$FILE" "$FILE.sha256" \
-            --target "$GITHUB_SHA" --title "$TAG" --latest=false \
-            --notes "Staged on npm for a package maintainer to approve with 2FA."
+          mkdir "$RUNNER_TEMP/sign"
+          cat > "$RUNNER_TEMP/sign/unsigned.ts" <<'UNSIGNED'
+          // The unsigned archive: what main's code job built, handed to its Sign job
+          // through Namespace's `unsigned` artifact namespace. Any branch can write that
+          // namespace, so Sign trusts an archive only if its SHA-256 matches the one the
+          // code job passed as a job output, and each item only if it matches the list
+          // inside. Sign runs this file with a pinned Node, so it imports only Node
+          // built-ins.
+          import { createHash } from "node:crypto";
+          import {
+            closeSync,
+            mkdirSync,
+            openSync,
+            readdirSync,
+            readFileSync,
+            readSync,
+            writeFileSync,
+            writeSync,
+          } from "node:fs";
+          import { dirname, join, relative, sep } from "node:path";
 
-  stage:
-    name: Stage on npm
-    needs: [build, release]
+          // A header line, then for each item its name's length, its size, its name and
+          // its bytes. The first item is the list: each other item's name and SHA-256.
+          const magic = Buffer.from("factory-unsigned-1\n");
+          const listName = "list.json";
+          const itemName = /^(?!.*(?:^|\/)\.\.?(?:\/|$))[\w@+.=-]+(?:\/[\w@+.=-]+)*$/;
+
+          export function sha256(data: string | Buffer): string {
+            return createHash("sha256").update(data).digest("hex");
+          }
+          function fileSha256(path: string): string {
+            const hash = createHash("sha256");
+            const fd = openSync(path, "r");
+            try {
+              const buffer = Buffer.alloc(1 << 20);
+              for (;;) {
+                const count = readSync(fd, buffer, 0, buffer.length, null);
+                if (count === 0) break;
+                hash.update(buffer.subarray(0, count));
+              }
+            } finally {
+              closeSync(fd);
+            }
+            return hash.digest("hex");
+          }
+
+          /** `<repository name>/<run id>.archive`, from the job's GitHub variables. */
+          export function archivePath(env: NodeJS.ProcessEnv): string {
+            const name = (env.GITHUB_REPOSITORY ?? "").split("/")[1] ?? "";
+            const run = env.GITHUB_RUN_ID ?? "";
+            if (!/^[\w.-]+$/.test(name) || !/^[0-9]+$/.test(run))
+              throw new Error("Missing GITHUB_REPOSITORY or GITHUB_RUN_ID");
+            return `${name}/${run}.archive`;
+          }
+
+          function files(directory: string, base = directory): string[] {
+            return readdirSync(directory, { withFileTypes: true })
+              .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+              .flatMap((entry) => {
+                const path = join(directory, entry.name);
+                return entry.isDirectory()
+                  ? files(path, base)
+                  : [relative(base, path).split(sep).join("/")];
+              });
+          }
+          function writeItem(fd: number, name: string, data: Buffer): void {
+            if (!itemName.test(name)) throw new Error(`Invalid archive item ${name}`);
+            const encoded = Buffer.from(name);
+            const header = Buffer.alloc(12);
+            header.writeUInt32BE(encoded.length, 0);
+            header.writeUInt32BE(Math.floor(data.length / 2 ** 32), 4);
+            header.writeUInt32BE(data.length % 2 ** 32, 8);
+            writeSync(fd, header);
+            writeSync(fd, encoded);
+            writeSync(fd, data);
+          }
+
+          /** Pack every file under `directory` into `path`; returns its SHA-256. */
+          export function writeArchive(directory: string, path: string): string {
+            const names = files(directory);
+            const list: Record<string, string> = {};
+            for (const name of names) list[name] = fileSha256(join(directory, name));
+            const fd = openSync(path, "w", 0o600);
+            try {
+              writeSync(fd, magic);
+              writeItem(fd, listName, Buffer.from(JSON.stringify(list)));
+              for (const name of names)
+                writeItem(fd, name, readFileSync(join(directory, name)));
+            } finally {
+              closeSync(fd);
+            }
+            return fileSha256(path);
+          }
+
+          /**
+           * Unpack `path` into `directory` if its SHA-256 is `expected` and every item
+           * matches the list inside it; returns the items' names.
+           */
+          export function readArchive(
+            path: string,
+            directory: string,
+            expected: string,
+          ): string[] {
+            if (!/^[0-9a-f]{64}$/.test(expected))
+              throw new Error("Expected the archive's SHA-256");
+            if (fileSha256(path) !== expected)
+              throw new Error("The archive does not match the SHA-256 All reported");
+            const fd = openSync(path, "r");
+            // Fill `buffer`; returns false only at the end of the archive.
+            const fill = (buffer: Buffer, atEnd: boolean): boolean => {
+              let offset = 0;
+              while (offset < buffer.length) {
+                const count = readSync(fd, buffer, offset, buffer.length - offset, null);
+                if (count === 0) {
+                  if (atEnd && offset === 0) return false;
+                  throw new Error("Truncated archive");
+                }
+                offset += count;
+              }
+              return true;
+            };
+            const read = (length: number): Buffer => {
+              const buffer = Buffer.alloc(length);
+              fill(buffer, false);
+              return buffer;
+            };
+            const item = (): { name: string; data: Buffer } | undefined => {
+              const header = Buffer.alloc(12);
+              if (!fill(header, true)) return undefined;
+              const name = read(header.readUInt32BE(0)).toString();
+              const size = header.readUInt32BE(4) * 2 ** 32 + header.readUInt32BE(8);
+              return { name, data: read(size) };
+            };
+            try {
+              if (!read(magic.length).equals(magic))
+                throw new Error("Not an unsigned archive");
+              const first = item();
+              if (first?.name !== listName) throw new Error("The archive has no list");
+              // The list maps names to hashes; each is checked below.
+              const list = JSON.parse(first.data.toString()) as Record<string, unknown>;
+              const names: string[] = [];
+              for (let next = item(); next !== undefined; next = item()) {
+                const { name, data } = next;
+                if (
+                  !itemName.test(name) ||
+                  names.includes(name) ||
+                  list[name] !== sha256(data)
+                )
+                  throw new Error(`Archive item ${name} does not match its list`);
+                const target = join(directory, name);
+                mkdirSync(dirname(target), { recursive: true });
+                writeFileSync(target, data, { flag: "wx" });
+                names.push(name);
+              }
+              if (names.length !== Object.keys(list).length)
+                throw new Error("The archive is missing items its list names");
+              return names;
+            } finally {
+              closeSync(fd);
+            }
+          }
+
+          /**
+           * Store path hashes that any of `caches` already serves, so nobody uploads or
+           * signs them again.
+           */
+          export async function published(
+            hashes: readonly string[],
+            caches: readonly string[],
+          ): Promise<Set<string>> {
+            const result = new Set<string>();
+            let next = 0;
+            const worker = async () => {
+              while (next < hashes.length) {
+                const hash = hashes[next++];
+                for (const cache of caches) {
+                  const response = await fetch(`${cache}/${hash}.narinfo`, {
+                    method: "HEAD",
+                  });
+                  if (response.ok) {
+                    result.add(hash);
+                    break;
+                  }
+                }
+              }
+            };
+            await Promise.all(Array.from({ length: 32 }, worker));
+            return result;
+          }
+          UNSIGNED
+          cat > "$RUNNER_TEMP/sign/sign.ts" <<'SIGN'
+          // Main's Sign job: sign and push what the All job built. It runs only this
+          // file and unsigned.ts, inlined into the workflow, with Node and nsc from Nix,
+          // and it never checks out or runs repository code. It fetches All's archive
+          // from Namespace's unsigned namespace and checks it against the SHA-256 All
+          // passed as a job output. It then reveals the cache signing key with the
+          // job's GitHub OIDC token, signs the Turbo artifacts and Nix narinfos, and
+          // pushes them to the Namespace Turbo cache and to Cachix or the Namespace Nix
+          // cache. In Build it also copies what the Push jobs push into Namespace's
+          // signed namespace and passes them each file's SHA-256 as a job output. It
+          // imports only Node built-ins and unsigned.ts.
+          import { execFileSync, spawn } from "node:child_process";
+          import {
+            createHash,
+            createPrivateKey,
+            createPublicKey,
+            sign,
+            type KeyObject,
+          } from "node:crypto";
+          import {
+            appendFileSync,
+            existsSync,
+            mkdtempSync,
+            readdirSync,
+            readFileSync,
+            rmSync,
+            statSync,
+            writeFileSync,
+          } from "node:fs";
+          import { join } from "node:path";
+          import { setTimeout as delay } from "node:timers/promises";
+          import { archivePath, published, readArchive } from "./unsigned.ts";
+
+          const env = process.env;
+          function required(name: string): string {
+            const value = env[name] ?? "";
+            if (value === "") throw new Error(`Missing ${name}`);
+            return value;
+          }
+          const nsc = required("SIGN_NSC");
+          const provider = required("NIX_CACHE_PROVIDER");
+          const publicKey = (env.NIX_CACHE_PUBLIC_KEY ?? "").trim();
+          const work = mkdtempSync(join(required("RUNNER_TEMP"), "sign-"));
+          const unsigned = join(work, "unsigned");
+
+          function nscRun(args: readonly string[], keychain?: string): string {
+            return execFileSync(
+              nsc,
+              keychain === undefined ? args : ["--keychain", keychain, ...args],
+              {
+                encoding: "utf8",
+                env: { ...env, XDG_CONFIG_HOME: work, TMPDIR: work },
+                stdio: ["ignore", "pipe", "inherit"],
+              },
+            ).trim();
+          }
+
+          // Exchange the job's OIDC token for a Namespace token that may reveal only
+          // this Vault object, in a keychain removed when the job ends.
+          async function reveal(audience: string, object: string): Promise<string> {
+            const request = new URL(required("ACTIONS_ID_TOKEN_REQUEST_URL"));
+            request.searchParams.set("audience", audience);
+            const response = await fetch(request, {
+              headers: {
+                Authorization: `bearer ${required("ACTIONS_ID_TOKEN_REQUEST_TOKEN")}`,
+              },
+            });
+            if (!response.ok)
+              throw new Error(`GitHub OIDC token request failed (${response.status})`);
+            // GitHub's OIDC token endpoint documents this shape; the value is checked.
+            const { value: jwt } = (await response.json()) as { value?: string };
+            if (jwt === undefined || jwt === "")
+              throw new Error("GitHub returned no OIDC token");
+            nscRun(
+              [
+                "auth",
+                "exchange-oidc-token",
+                "--tenant_id",
+                required("NAMESPACE_TENANT"),
+                "--token",
+                jwt,
+                "--duration",
+                "15m",
+              ],
+              audience,
+            );
+            const envdef = join(work, `${audience}.envdef`);
+            writeFileSync(envdef, `VALUE=${object}\n`, { mode: 0o600 });
+            const exported = nscRun(["vault", "export", "--envdef", envdef], audience)
+              .split("\n")
+              .at(-1);
+            if (exported === undefined || !exported.startsWith(work))
+              throw new Error("Unexpected Vault export path");
+            const value = /^VALUE=(.+)$/m.exec(readFileSync(exported, "utf8"))?.[1];
+            rmSync(exported, { force: true });
+            if (value === undefined || value.trim() === "")
+              throw new Error(`Vault object for ${audience} is empty`);
+            return value.trim();
+          }
+
+          // Nix keys are name:base64(64-byte Ed25519 secret) and name:base64(32-byte
+          // public key); signatures are name:base64(signature).
+          function signer(secret: string): (message: string) => string {
+            const separator = secret.indexOf(":");
+            const name = secret.slice(0, separator);
+            const raw = Buffer.from(secret.slice(separator + 1), "base64");
+            if (separator < 1 || raw.length !== 64)
+              throw new Error("Invalid cache signing key");
+            const key: KeyObject = createPrivateKey({
+              key: {
+                kty: "OKP",
+                crv: "Ed25519",
+                d: raw.subarray(0, 32).toString("base64url"),
+                x: raw.subarray(32).toString("base64url"),
+              },
+              format: "jwk",
+            });
+            // createPublicKey exports the key the seed derives, not the stored half.
+            const derived = createPublicKey(key).export({ format: "jwk" }).x ?? "";
+            if (
+              `${name}:${Buffer.from(derived, "base64url").toString("base64")}` !==
+              publicKey
+            )
+              throw new Error(
+                "The cache signing key does not match NIX_CACHE_PUBLIC_KEY",
+              );
+            return (message) =>
+              `${name}:${sign(null, Buffer.from(message), key).toString("base64")}`;
+          }
+
+          function files(directory: string): string[] {
+            return existsSync(directory) ? readdirSync(directory).sort() : [];
+          }
+
+          // The proxy in Check and Test accepts only artifacts with this signature.
+          async function pushTurbo(sign: (message: string) => string): Promise<number> {
+            const directory = join(unsigned, "turbo");
+            const hashes = files(directory).filter((name) =>
+              /^[0-9A-Za-z_-]+$/.test(name),
+            );
+            if (hashes.length === 0) return 0;
+            // nsc's JSON output has these fields; the check below rejects missing ones.
+            const setup = JSON.parse(
+              nscRun([
+                "cache",
+                "turborepo",
+                "setup",
+                "--team",
+                required("TURBO_TEAM"),
+                "--token_duration",
+                "1h",
+                "-o",
+                "json",
+              ]),
+            ) as { api?: string; team?: string; token?: string };
+            if (
+              setup.api === undefined ||
+              setup.api === "" ||
+              setup.team === undefined ||
+              setup.team === "" ||
+              setup.token === undefined ||
+              setup.token === ""
+            )
+              throw new Error("Namespace returned no Turbo cache token");
+            for (const hash of hashes) {
+              const body = readFileSync(join(directory, hash));
+              const digest = createHash("sha256").update(body).digest("hex");
+              const headers: Record<string, string> = {
+                Authorization: `Bearer ${setup.token}`,
+                "Content-Type": "application/octet-stream",
+                "x-artifact-tag": sign(
+                  `turbo-artifact-1;${setup.team};${hash};sha256:${digest}`,
+                ),
+              };
+              const duration = join(directory, `${hash}.duration`);
+              if (existsSync(duration))
+                headers["x-artifact-duration"] = readFileSync(duration, "utf8").trim();
+              const url = new URL(
+                `${setup.api.replace(/\/+$/, "")}/v8/artifacts/${hash}`,
+              );
+              url.searchParams.set("slug", setup.team);
+              const response = await fetch(url, {
+                method: "PUT",
+                headers,
+                body: new Uint8Array(body),
+              });
+              if (!response.ok)
+                throw new Error(`Turbo upload of ${hash} failed (${response.status})`);
+            }
+            return hashes.length;
+          }
+
+          interface NarInfo {
+            readonly file: string;
+            readonly fields: Map<string, string>;
+            readonly text: string;
+          }
+          function narinfos(directory: string): NarInfo[] {
+            const result = files(directory)
+              .filter((name) => name.endsWith(".narinfo"))
+              .map((name) => {
+                const text = readFileSync(join(directory, name), "utf8");
+                const fields = new Map<string, string>();
+                for (const line of text.split("\n")) {
+                  const separator = line.indexOf(": ");
+                  if (separator > 0)
+                    fields.set(line.slice(0, separator), line.slice(separator + 2));
+                }
+                return { file: name, fields, text };
+              });
+            // Push references before the paths that need them.
+            const byPath = new Map(
+              result.map((info) => [info.fields.get("StorePath"), info]),
+            );
+            const ordered: NarInfo[] = [];
+            const seen = new Set<NarInfo>();
+            const visit = (info: NarInfo) => {
+              if (seen.has(info)) return;
+              seen.add(info);
+              for (const reference of references(info)) {
+                const dependency = byPath.get(`/nix/store/${reference}`);
+                if (dependency !== undefined) visit(dependency);
+              }
+              ordered.push(info);
+            };
+            for (const info of result) visit(info);
+            return ordered;
+          }
+          // All leaves out paths that cache.nixos.org or Cachix already serve, but any
+          // branch can write its archive's namespace, so check again. Push only the
+          // rest.
+          async function unpublished(infos: readonly NarInfo[]): Promise<NarInfo[]> {
+            const hash = (info: NarInfo) =>
+              field(info, "StorePath").slice("/nix/store/".length, 43);
+            const served = await published(infos.map(hash), [
+              "https://cache.nixos.org",
+              `https://${required("CACHIX_CACHE")}.cachix.org`,
+            ]);
+            return infos.filter((info) => !served.has(hash(info)));
+          }
+          function field(info: NarInfo, name: string): string {
+            const value = info.fields.get(name);
+            if (value === undefined) throw new Error(`${info.file} has no ${name}`);
+            return value;
+          }
+          function references(info: NarInfo): string[] {
+            return (info.fields.get("References") ?? "").split(" ").filter(Boolean);
+          }
+          // Nix verifies this fingerprint against the narinfo's signature.
+          function fingerprint(info: NarInfo): string {
+            return [
+              "1",
+              field(info, "StorePath"),
+              field(info, "NarHash"),
+              field(info, "NarSize"),
+              references(info)
+                .map((reference) => `/nix/store/${reference}`)
+                .join(","),
+            ].join(";");
+          }
+
+          // Namespace's pinned nixcache proxy stores what it receives in the workspace's
+          // Nix cache, with the runner's own Namespace identity.
+          async function pushNamespace(
+            directory: string,
+            infos: readonly NarInfo[],
+            sign: (message: string) => string,
+          ): Promise<void> {
+            const port = 18765;
+            // The proxy listens only on the runner's loopback.
+            const url = new URL(`http://127.0.0.1:${port}/`);
+            const proxy = spawn(
+              required("SIGN_NIXCACHE"),
+              [
+                "-foreground",
+                "-listen",
+                `127.0.0.1:${port}`,
+                "-cache_dir",
+                join(work, "nixcache"),
+                "-cache-upstream=persist",
+              ],
+              { stdio: "inherit" },
+            );
+            try {
+              for (let attempt = 0; ; attempt++) {
+                try {
+                  if ((await fetch(new URL("nix-cache-info", url))).ok) break;
+                } catch {
+                  /* Not listening yet. */
+                }
+                if (attempt > 150) throw new Error("nixcache did not become ready");
+                await delay(100);
+              }
+              const put = async (
+                path: string,
+                body: string | Readonly<Buffer>,
+                type: string,
+              ) => {
+                const response = await fetch(new URL(path, url), {
+                  method: "PUT",
+                  headers: { "Content-Type": type },
+                  body: typeof body === "string" ? body : Uint8Array.from(body),
+                });
+                if (!response.ok)
+                  throw new Error(
+                    `Nix cache upload of ${path} failed (${response.status})`,
+                  );
+              };
+              for (const info of infos) {
+                const nar = field(info, "URL");
+                await put(
+                  nar,
+                  readFileSync(join(directory, nar)),
+                  "application/x-nix-nar",
+                );
+                await put(
+                  info.file,
+                  `${info.text.trimEnd()}\nSig: ${sign(fingerprint(info))}\n`,
+                  "text/x-nix-narinfo",
+                );
+              }
+            } finally {
+              proxy.kill("SIGTERM");
+            }
+          }
+
+          // Cachix signs uploads with its own key, so the narinfo carries no signature.
+          // This follows the multipart upload that `cachix push` uses.
+          async function pushCachix(
+            directory: string,
+            infos: readonly NarInfo[],
+          ): Promise<void> {
+            const token = await reveal(
+              "namespace-cachix",
+              required("CACHIX_VAULT_OBJECT"),
+            );
+            const api = `https://app.cachix.org/api/v1/cache/${required("CACHIX_CACHE")}`;
+            const call = async (path: string, body?: unknown): Promise<unknown> => {
+              const response = await fetch(`${api}/${path}`, {
+                method: "POST",
+                headers: {
+                  Authorization: `Bearer ${token}`,
+                  "Content-Type": "application/json",
+                },
+                body: body === undefined ? undefined : JSON.stringify(body),
+              });
+              if (!response.ok)
+                throw new Error(
+                  `Cachix ${path.split("?")[0]} failed (${response.status})`,
+                );
+              const text = await response.text();
+              return text === "" ? undefined : JSON.parse(text);
+            };
+            const chunk = 32 * 1024 * 1024;
+            for (const info of infos) {
+              const nar = field(info, "URL");
+              const compression = field(info, "Compression");
+              if (compression !== "xz") throw new Error(`${nar} is not xz`);
+              const body = readFileSync(join(directory, nar));
+              // Cachix's multipart API documents these response fields.
+              const { narId, uploadId } = (await call(
+                "multipart-nar?compression=xz",
+              )) as { narId: string; uploadId: string };
+              const query = `uploadId=${encodeURIComponent(uploadId)}`;
+              const parts: { partNumber: number; eTag: string }[] = [];
+              for (let offset = 0, partNumber = 1; offset < body.length; partNumber++) {
+                const part = body.subarray(offset, offset + chunk);
+                offset += part.length;
+                const contentMD5 = createHash("md5").update(part).digest("base64");
+                // Cachix's multipart API documents this response field.
+                const { uploadUrl } = (await call(
+                  `multipart-nar/${narId}?${query}&partNumber=${partNumber}`,
+                  { contentMD5 },
+                )) as { uploadUrl: string };
+                const response = await fetch(uploadUrl, {
+                  method: "PUT",
+                  headers: {
+                    "Content-Type": "application/octet-stream",
+                    "Content-MD5": contentMD5,
+                  },
+                  body: new Uint8Array(part),
+                });
+                const eTag = response.headers.get("etag");
+                if (!response.ok || eTag === null)
+                  throw new Error(`Cachix part upload failed (${response.status})`);
+                parts.push({ partNumber, eTag });
+              }
+              const storePath = field(info, "StorePath").slice("/nix/store/".length);
+              const deriver = info.fields.get("Deriver");
+              await call(`multipart-nar/${narId}/complete?${query}`, {
+                parts,
+                narInfoCreate: {
+                  cStoreHash: storePath.slice(0, 32),
+                  cStoreSuffix: storePath.slice(33),
+                  cNarHash: field(info, "NarHash"),
+                  cNarSize: Number(field(info, "NarSize")),
+                  cFileHash: createHash("sha256").update(body).digest("hex"),
+                  cFileSize: statSync(join(directory, nar)).size,
+                  cReferences: references(info),
+                  cDeriver: deriver ?? "unknown-deriver",
+                  cSig: null,
+                  cCa: info.fields.get("CA") ?? null,
+                },
+              });
+            }
+          }
+
+          // Build's code job leaves what the Push jobs push under push/: npm/<file>.tgz
+          // and vcr/<daemon>.image. Copy each into the signed namespace, which only
+          // Sign writes, under <repository>/push/<commit>/, and pass the Push jobs each
+          // file's SHA-256 as a job output; they check every download against it.
+          function handOff(): void {
+            const directory = join(unsigned, "push");
+            const hashes: Record<string, string> = {};
+            for (const kind of ["npm", "vcr"])
+              for (const name of files(join(directory, kind))) {
+                const file = join(directory, kind, name);
+                hashes[`${kind}/${name}`] = createHash("sha256")
+                  .update(readFileSync(file))
+                  .digest("hex");
+                nscRun([
+                  "artifact",
+                  "upload",
+                  file,
+                  `${pushPrefix()}/${kind}/${name}`,
+                  "--namespace",
+                  "signed",
+                  "--expires_in",
+                  "168h",
+                ]);
+              }
+            if (Object.keys(hashes).length === 0) return;
+            appendFileSync(required("GITHUB_OUTPUT"), `push=${JSON.stringify(hashes)}\n`);
+            console.log(`Handed ${Object.keys(hashes).join(", ")} to the Push jobs.`);
+          }
+          function pushPrefix(): string {
+            const name = required("GITHUB_REPOSITORY").split("/")[1] ?? "";
+            const sha = required("GITHUB_SHA");
+            if (!/^[\w.-]+$/.test(name) || !/^[0-9a-f]{40}$/.test(sha))
+              throw new Error("Invalid GITHUB_REPOSITORY or GITHUB_SHA");
+            return `${name}/push/${sha}`;
+          }
+
+          try {
+            const path = archivePath(env);
+            const archive = join(work, "unsigned.archive");
+            nscRun(["artifact", "download", path, archive, "--namespace", "unsigned"]);
+            readArchive(archive, unsigned, required("ARCHIVE_SHA256"));
+            const nix = join(unsigned, "nix");
+            const infos = await unpublished(narinfos(nix));
+            const turbo = files(join(unsigned, "turbo")).length > 0;
+            let sign: ((message: string) => string) | undefined;
+            if (turbo || (provider === "namespace" && infos.length > 0)) {
+              if (publicKey === "") throw new Error("Missing NIX_CACHE_PUBLIC_KEY");
+              sign = signer(
+                await reveal(
+                  "namespace-nix-signing",
+                  required("NIX_CACHE_SIGNING_SECRET"),
+                ),
+              );
+            }
+            const artifacts = sign === undefined ? 0 : await pushTurbo(sign);
+            if (infos.length > 0) {
+              if (provider === "namespace" && sign !== undefined)
+                await pushNamespace(nix, infos, sign);
+              else if (provider === "cachix") await pushCachix(nix, infos);
+              else throw new Error(`Unknown NIX_CACHE_PROVIDER ${provider}`);
+            }
+            console.log(
+              `Pushed ${artifacts} Turbo artifacts and ${infos.length} Nix paths to ${provider}.`,
+            );
+            handOff();
+          } finally {
+            rmSync(work, { recursive: true, force: true });
+          }
+          SIGN
+          /nix/store/gqfqbn5pp0id15zz4954m6bwypk2zcgq-nodejs-slim-26.13.1/bin/node "$RUNNER_TEMP/sign/sign.ts"
+
+  # npm trusted publishing accepts only GitHub-hosted runners. Namespace
+  # and npm accept this job's OIDC token only from the main environment,
+  # and its Namespace token may only read Sign's npm output.
+  push-npm:
+    name: Push > npm
+    needs: sign
+    if: github.ref == 'refs/heads/main'
+    environment:
+      name: main
+      deployment: false
     runs-on: ubuntu-24.04
     permissions:
       contents: read
+      checks: read
       id-token: write # npm trusted publishing allows this workflow to stage only.
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
-      - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Set up Node
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          package-manager-cache: false
-
-      - name: Stage the released tarball
+      - name: Install pinned tools
         env:
+          TOOLS: /nix/store/d9i3p0ykvcz4f3jnpgjxmr7xa5yikibc-nodejs-26.13.1 /nix/store/whn036b911g1mdbmjvwy1i2jis1kyq3x-namespace-cli-0.0.595
+        run: |
+          nix="$RUNNER_TEMP/nix-static"
+          curl -fsSL --retry 3 https://cache.nixos.org/nar/1pk5cis2zf32vj15w07lb7sjcr2rlyb0sfm3yzyf464j0fbyn1n8.nar.zst -o "$nix.nar.zst"
+          echo "81d37bc383753956b78fd8b415bd8bd650f3f99d85c3c9305bf2bc975044820a  $nix.nar.zst" | sha256sum --check --strict
+          zstd -dc "$nix.nar.zst" | tail -c +401 | head -c 38282248 > "$nix"
+          echo "56279d3f133cd7175da9913fbbffffdc6895a9d2a24b91544f8f690f25cb764f  $nix" | sha256sum --check --strict
+          chmod +x "$nix"
+          sudo install -d -o "$(id -u)" -g "$(id -g)" /nix /nix/var /nix/var/nix
+          # shellcheck disable=SC2086 # TOOLS is a list of store paths.
+          NIX_CONFIG="experimental-features = nix-command" "$nix" build --no-link \
+            --option substituters 'https://cache.nixos.org https://quantile-co.cachix.org' \
+            --option trusted-public-keys 'cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY= quantile-co.cachix.org-1:OM+kQzUqP3Ija8QQMUxvQNs97u6PB5/s83ZJe7c9WIQ=' \
+            --option require-sigs true $TOOLS
+
+      - name: Push
+        env:
+          PUSH_HASHES: ${{ needs.sign.outputs.push }}
           GH_TOKEN: ${{ github.token }}
-          SHA256: ${{ needs.build.outputs.sha256 }}
-        run: node packages/factory/stage.ts "$SHA256"
+          PUSH_NSC: /nix/store/whn036b911g1mdbmjvwy1i2jis1kyq3x-namespace-cli-0.0.595/bin/nsc
+          PUSH_NPM: /nix/store/d9i3p0ykvcz4f3jnpgjxmr7xa5yikibc-nodejs-26.13.1/bin/npm
+          NPM_PACKAGE: "@quantile-co/factory"
+          NAMESPACE_TENANT: "tenant_0e7ev46jjuep2"
+        run: |
+          cat > "$RUNNER_TEMP/push.ts" <<'PUSH'
+          // Build's Push jobs: push what Sign handed over to an outside registry. Each
+          // runs only this file, inlined into the workflow, with tools from Nix, and
+          // never checks out or runs repository code. Sign copied each file into
+          // Namespace's signed namespace, which only Sign writes, and passed its
+          // SHA-256 as a job output; this checks every download against that hash.
+          //   node push.ts npm   stage the tarball on npm for a maintainer to approve
+          //   node push.ts vcr   push each daemon image to Vercel Container Registry
+          // It imports only Node built-ins.
+          import { execFileSync } from "node:child_process";
+          import { createHash } from "node:crypto";
+          import {
+            chmodSync,
+            mkdtempSync,
+            readFileSync,
+            rmSync,
+            writeFileSync,
+          } from "node:fs";
+          import { join } from "node:path";
+          import { gunzipSync } from "node:zlib";
+
+          const env = process.env;
+          function required(name: string): string {
+            const value = env[name] ?? "";
+            if (value === "") throw new Error(`Missing ${name}`);
+            return value;
+          }
+          const work = mkdtempSync(join(required("RUNNER_TEMP"), "push-"));
+          const sha = required("GITHUB_SHA");
+          const repository = required("GITHUB_REPOSITORY");
+
+          function run(
+            program: string,
+            args: readonly string[],
+            extra: NodeJS.ProcessEnv = {},
+            input?: string,
+          ): string {
+            return execFileSync(program, args, {
+              encoding: "utf8",
+              env: { ...env, XDG_CONFIG_HOME: work, TMPDIR: work, ...extra },
+              input,
+              stdio: [input === undefined ? "ignore" : "pipe", "pipe", "inherit"],
+            }).trim();
+          }
+
+          // The files Sign handed over for this job: `<kind>/<name>` to SHA-256.
+          function handed(kind: string): Array<{ name: string; sha256: string }> {
+            // Sign writes this job output as a JSON object; each entry is checked.
+            const hashes = JSON.parse(required("PUSH_HASHES")) as Record<string, unknown>;
+            const result = Object.entries(hashes)
+              .filter(([key]) => key.startsWith(`${kind}/`))
+              .map(([key, sha256]) => ({ name: key.slice(kind.length + 1), sha256 }));
+            for (const { name, sha256 } of result)
+              if (
+                !/^[\w@+.=-]+$/.test(name) ||
+                typeof sha256 !== "string" ||
+                !/^[0-9a-f]{64}$/.test(sha256)
+              )
+                throw new Error(`Invalid handoff entry ${kind}/${name}`);
+            // The checks above narrow each hash to a string.
+            return result as Array<{ name: string; sha256: string }>;
+          }
+
+          // Download one file Sign wrote and check it against the hash Sign passed.
+          function fetchSigned(
+            nsc: string,
+            kind: string,
+            name: string,
+            sha256: string,
+            keychain?: string,
+          ): string {
+            const short = repository.split("/")[1] ?? "";
+            if (!/^[\w.-]+$/.test(short) || !/^[0-9a-f]{40}$/.test(sha))
+              throw new Error("Invalid GITHUB_REPOSITORY or GITHUB_SHA");
+            const file = join(work, name);
+            run(nsc, [
+              ...(keychain === undefined ? [] : ["--keychain", keychain]),
+              "artifact",
+              "download",
+              `${short}/push/${sha}/${kind}/${name}`,
+              file,
+              "--namespace",
+              "signed",
+            ]);
+            const actual = createHash("sha256").update(readFileSync(file)).digest("hex");
+            if (actual !== sha256)
+              throw new Error(`${kind}/${name} does not match the SHA-256 Sign passed`);
+            return file;
+          }
+
+          async function oidc(audience?: string): Promise<string> {
+            const request = new URL(required("ACTIONS_ID_TOKEN_REQUEST_URL"));
+            if (audience !== undefined) request.searchParams.set("audience", audience);
+            const response = await fetch(request, {
+              headers: {
+                Authorization: `bearer ${required("ACTIONS_ID_TOKEN_REQUEST_TOKEN")}`,
+              },
+            });
+            if (!response.ok)
+              throw new Error(`GitHub OIDC token request failed (${response.status})`);
+            // GitHub's OIDC token endpoint documents this shape; the value is checked.
+            const { value } = (await response.json()) as { value?: string };
+            if (value === undefined || value === "")
+              throw new Error("GitHub returned no OIDC token");
+            return value;
+          }
+
+          // The commit must carry a verified signature and have passed All.
+          async function requireSignedCommit(): Promise<void> {
+            const api = `${env.GITHUB_API_URL ?? "https://api.github.com"}/repos/${repository}/commits/${sha}`;
+            const get = async (url: string) => {
+              const response = await fetch(url, {
+                headers: {
+                  accept: "application/vnd.github+json",
+                  authorization: `Bearer ${required("GH_TOKEN")}`,
+                },
+              });
+              if (!response.ok)
+                throw new Error(`GitHub returned ${response.status} for ${url}`);
+              // GitHub's REST API documents both shapes; the checks below read them.
+              return (await response.json()) as {
+                commit?: { verification?: { verified?: boolean } };
+                check_runs?: Array<{ conclusion?: string }>;
+              };
+            };
+            if ((await get(api)).commit?.verification?.verified !== true)
+              throw new Error(`${sha} is not a verified signed commit`);
+            const runs = await get(`${api}/check-runs?check_name=All&status=completed`);
+            if (!(runs.check_runs ?? []).some((run) => run.conclusion === "success"))
+              throw new Error(`${sha} has not passed All`);
+          }
+
+          // The first file in an npm tarball is package/package.json for pnpm pack,
+          // but search every entry: a tar header is 512 bytes with the name first and
+          // the octal size at byte 124.
+          function packedManifest(tarball: Buffer): { name: string; version: string } {
+            const tar = gunzipSync(tarball);
+            for (let offset = 0; offset + 512 <= tar.length;) {
+              const header = tar.subarray(offset, offset + 512);
+              const name = header.subarray(0, 100).toString().replace(/\0.*$/s, "");
+              if (name === "") break;
+              const size = Number.parseInt(
+                header.subarray(124, 136).toString().replace(/\0.*$/s, "").trim() || "0",
+                8,
+              );
+              const start = offset + 512;
+              if (name === "package/package.json")
+                // npm requires the packed manifest to have a name and a version.
+                return JSON.parse(tar.subarray(start, start + size).toString()) as {
+                  name: string;
+                  version: string;
+                };
+              offset = start + Math.ceil(size / 512) * 512;
+            }
+            throw new Error("The tarball has no package/package.json");
+          }
+
+          async function pushNpm(): Promise<void> {
+            const nsc = required("PUSH_NSC");
+            const npm = required("PUSH_NPM");
+            const name = required("NPM_PACKAGE");
+            const [entry, ...rest] = handed("npm");
+            if (entry === undefined || rest.length > 0)
+              throw new Error("Sign handed over no single npm tarball");
+            await requireSignedCommit();
+            // The trust relationship lets this token only read Sign's npm output.
+            run(nsc, [
+              "auth",
+              "exchange-oidc-token",
+              "--keychain",
+              "push-npm",
+              "--tenant_id",
+              required("NAMESPACE_TENANT"),
+              "--token",
+              await oidc("namespace-push-npm"),
+              "--duration",
+              "15m",
+            ]);
+            const file = fetchSigned(nsc, "npm", entry.name, entry.sha256, "push-npm");
+            const packed = packedManifest(readFileSync(file));
+            const short = name.split("/").at(-1) ?? "";
+            if (packed.name !== name || entry.name !== `${short}-${packed.version}.tgz`)
+              throw new Error(
+                `${entry.name} holds ${packed.name}@${packed.version}, not ${name}`,
+              );
+            // An empty user config leaves npm only the job's OIDC identity: no stored
+            // token and no fallback. npm refuses unless the package trusts this
+            // workflow, and a stage-only trust refuses anything but staging.
+            const config = join(work, "npmrc");
+            writeFileSync(config, "");
+            const environment: NodeJS.ProcessEnv = {
+              ...env,
+              NPM_CONFIG_USERCONFIG: config,
+            };
+            for (const variable of ["GH_TOKEN", "NPM_TOKEN", "NODE_AUTH_TOKEN"])
+              delete environment[variable];
+            console.log(
+              `Staging ${name}@${packed.version} (sha256 ${entry.sha256}) from ${sha}`,
+            );
+            execFileSync(npm, ["stage", "publish", "--ignore-scripts", file], {
+              cwd: work,
+              env: environment,
+              stdio: "inherit",
+            });
+          }
+
+          // Vercel's built-in Container Registry app; the team's OIDC policy limits it
+          // to the registry.
+          const vcrClient = "cl_inrfNy8noLlhRrGbPEm0z47woXNcJVZ0";
+          const registry = "vcr.vercel.com";
+          const slug = /^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$/;
+
+          async function pushVcr(): Promise<void> {
+            const nsc = required("PUSH_NSC");
+            const skopeo = required("PUSH_SKOPEO");
+            const team = {
+              id: required("VERCEL_TEAM_ID"),
+              slug: required("VERCEL_TEAM_SLUG"),
+            };
+            const project = required("VERCEL_PROJECT");
+            if (
+              !/^team_[A-Za-z0-9]+$/.test(team.id) ||
+              !slug.test(team.slug) ||
+              !slug.test(project)
+            )
+              throw new Error("Invalid Vercel identity");
+            const images = handed("vcr").map((entry) => {
+              const daemon = entry.name.replace(/\.image$/, "");
+              if (!entry.name.endsWith(".image") || !slug.test(daemon))
+                throw new Error(`Invalid image name ${entry.name}`);
+              // The runner's own Namespace identity reads the signed namespace.
+              return { daemon, file: fetchSigned(nsc, "vcr", entry.name, entry.sha256) };
+            });
+            if (images.length === 0) throw new Error("Sign handed over no images");
+            const exchange = await fetch("https://api.vercel.com/login/oauth/token", {
+              method: "POST",
+              redirect: "error",
+              body: new URLSearchParams({
+                grant_type: "urn:ietf:params:oauth:grant-type:token-exchange",
+                client_id: vcrClient,
+                subject_token_type: "urn:ietf:params:oauth:token-type:id_token",
+                requested_token_type: "urn:ietf:params:oauth:token-type:access_token",
+                team_id_or_slug: team.id,
+                subject_token: await oidc(),
+              }),
+            });
+            // Vercel's token endpoint documents this shape; the value is checked.
+            const { access_token: token } = (await exchange.json().catch(() => ({}))) as {
+              access_token?: unknown;
+            };
+            if (!exchange.ok || typeof token !== "string" || token === "")
+              throw new Error(
+                `Vercel registry token exchange failed (HTTP ${exchange.status}); check the team's VCR OIDC policy`,
+              );
+            try {
+              const authfile = join(work, "auth.json");
+              // The images are Sign's checked output, so no signature policy applies.
+              const policy = join(work, "policy.json");
+              writeFileSync(
+                policy,
+                JSON.stringify({ default: [{ type: "insecureAcceptAnything" }] }),
+              );
+              run(
+                skopeo,
+                [
+                  "login",
+                  "--authfile",
+                  authfile,
+                  "--username",
+                  team.id,
+                  "--password-stdin",
+                  registry,
+                ],
+                {},
+                token,
+              );
+              chmodSync(authfile, 0o600);
+              const pushed: string[] = [];
+              for (const { daemon, file } of images) {
+                const target = `${registry}/${team.slug}/${project}/${daemon}`;
+                const digestfile = join(work, `${daemon}.digest`);
+                run(skopeo, [
+                  "--policy",
+                  policy,
+                  "copy",
+                  "--authfile",
+                  authfile,
+                  "--digestfile",
+                  digestfile,
+                  "--format",
+                  "oci",
+                  "--dest-compress-format",
+                  "zstd",
+                  `docker-archive:${file}`,
+                  `docker://${target}:${sha}`,
+                ]);
+                const digest = readFileSync(digestfile, "utf8").trim();
+                if (!/^sha256:[0-9a-f]{64}$/.test(digest))
+                  throw new Error("Invalid pushed image digest");
+                run(skopeo, [
+                  "inspect",
+                  "--authfile",
+                  authfile,
+                  "--raw",
+                  `docker://${target}@${digest}`,
+                ]);
+                pushed.push(`${target}@${digest}`);
+              }
+              const tick = "`";
+              writeFileSync(
+                required("GITHUB_STEP_SUMMARY"),
+                `Pushed for ${tick}${sha}${tick}:${pushed.map((image) => `\n- ${tick}${image}${tick}`).join("")}\n\nAn owner releases by pushing ${tick}${sha}${tick} to ${tick}production${tick}.\n`,
+                { flag: "a" },
+              );
+            } finally {
+              await fetch("https://api.vercel.com/login/oauth/token/revoke", {
+                method: "POST",
+                redirect: "error",
+                body: new URLSearchParams({
+                  client_id: vcrClient,
+                  token,
+                  token_type_hint: "access_token",
+                }),
+              }).catch(() => console.error("Vercel registry token revocation failed."));
+            }
+          }
+
+          try {
+            const target = process.argv[2];
+            if (target === "npm") await pushNpm();
+            else if (target === "vcr") await pushVcr();
+            else throw new Error("Usage: push.ts npm|vcr");
+          } finally {
+            rmSync(work, { recursive: true, force: true });
+          }
+          PUSH
+          /nix/store/d9i3p0ykvcz4f3jnpgjxmr7xa5yikibc-nodejs-26.13.1/bin/node "$RUNNER_TEMP/push.ts" npm

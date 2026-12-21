@@ -13,8 +13,7 @@
     "brand": "node apps/brand/cli.ts",
     "namespace:nixcache:proxy": "tsx apps/namespace/cli.ts nixcache proxy",
     "namespace:nixcache:publish": "tsx apps/namespace/cli.ts nixcache publish",
-    "factory:pack": "pnpm test && pnpm --filter @quantile-co/factory pack --out 'dist/npm/factory-%v.tgz'",
-    "github:build": "tsx packages/factory/pack.ts",
+    "github:build": "tsx packages/factory/src/bin/factory-github.ts build --npm packages/factory",
     "github:check": "tsx packages/factory/src/bin/factory-github.ts check",
     "github:test": "tsx packages/factory/src/bin/factory-github.ts test",
     "github:code-quality": "tsx packages/factory/src/bin/factory-github.ts code-quality"
