@@ -96,9 +96,15 @@ function expectSign(data: {
       needs?: string;
       if?: string;
       environment?: unknown;
+      concurrency?: unknown;
+      outputs?: Record<string, string>;
       "runs-on": string;
       permissions?: Record<string, string>;
-      steps: Array<{ uses?: string; run?: string }>;
+      steps: Array<{
+        uses?: string;
+        run?: string;
+        env?: Record<string, string>;
+      }>;
     }
   >;
 }) {
@@ -113,20 +119,26 @@ function expectSign(data: {
   expect(JSON.stringify(sign.steps)).not.toMatch(
     /actions\/checkout|nscloud-cache-action|pnpm |direnv|install-nix-action/,
   );
-  expect(sign.steps[0].uses).toMatch(
-    /^actions\/download-artifact@[0-9a-f]{40}$/,
+  expect(sign.steps.some((step) => step.uses !== undefined)).toBe(false);
+  expect(sign.steps[0].run).toContain("sha256sum --check --strict");
+  // Sign runs the reviewed sign.ts and unsigned.ts, inlined verbatim.
+  const source = (name: string) =>
+    readFileSync(join(root, "packages/namespace/src", name), "utf8");
+  expect(sign.steps[1].run).toContain(
+    `<<'UNSIGNED'\n${source("unsigned.ts")}UNSIGNED\n`,
   );
-  expect(sign.steps[1].run).toContain("sha256sum --check --strict");
-  // Sign runs the reviewed sign.ts, inlined verbatim.
-  const script = readFileSync(
-    join(root, "packages/namespace/src/sign.ts"),
-    "utf8",
+  expect(sign.steps[1].run).toContain(`<<'SIGN'\n${source("sign.ts")}SIGN\n`);
+  // Sign trusts only the archive whose SHA-256 All passed it, and every Sign
+  // in the repository runs one at a time.
+  expect(sign.steps[1].env?.ARCHIVE_SHA256).toBe(
+    `\${{ needs.all.outputs.archive }}`,
   );
-  expect(sign.steps[2].run).toContain(`<<'SIGN'\n${script}SIGN\n`);
-  // All hands over what it built only on main.
-  expect(all.steps.at(-1)).toMatchObject({
-    if: "github.ref == 'refs/heads/main'",
-    with: { name: "unsigned" },
+  expect(all.outputs).toEqual({
+    archive: `\${{ steps.task.outputs.archive }}`,
+  });
+  expect(sign.concurrency).toEqual({
+    group: "main",
+    "cancel-in-progress": false,
   });
 }
 
@@ -146,7 +158,8 @@ it("keeps public Check and Test free of secrets, with an environment only on Sig
       expect(files[name]).not.toMatch(
         /secrets\.|nscloud-cache-action|NIX_CACHE_PRIVATE_KEY|^\s+TURBO_(?!TEAM: main$)|pull_request/,
       );
-      const task = steps.at(-2);
+      const task = steps.at(-1);
+      expect(task.id).toBe("task");
       expectCacheTask(task);
       expect(task.run).toContain(`pnpm run github:${name}\n`);
       if (name === "check") {
@@ -259,7 +272,7 @@ it("publishes Nix outputs to Cachix or Namespace, never both", () => {
         expect(files[name]).not.toMatch(/^\s+TURBO_(?!TEAM: main$)/m);
         if (name !== "build") {
           expectSign(data);
-          expect(data.jobs.sign.steps[2].env).toMatchObject({
+          expect(data.jobs.sign.steps[1].env).toMatchObject({
             NIX_CACHE_PROVIDER: nixCache,
           });
           // Only Sign reveals the Cachix writer token.

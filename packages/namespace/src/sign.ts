@@ -1,9 +1,11 @@
 // Main's Sign job: sign and push what the All job built. It runs only this
-// file, inlined into the workflow, with Node and nsc from Nix, and it never
-// checks out or runs repository code. It reveals the cache signing key with
-// the job's GitHub OIDC token, signs the unsigned Turbo artifacts and Nix
-// narinfos, and pushes them to the Namespace Turbo cache and to Cachix or the
-// Namespace Nix cache. It imports only Node built-ins.
+// file and unsigned.ts, inlined into the workflow, with Node and nsc from Nix,
+// and it never checks out or runs repository code. It fetches All's archive
+// from Namespace's unsigned namespace and checks it against the SHA-256 All
+// passed as a job output. It then reveals the cache signing key with the
+// job's GitHub OIDC token, signs the Turbo artifacts and Nix narinfos, and
+// pushes them to the Namespace Turbo cache and to Cachix or the Namespace Nix
+// cache. It imports only Node built-ins and unsigned.ts.
 import { execFileSync, spawn } from "node:child_process";
 import {
   createHash,
@@ -23,6 +25,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { archivePath, published, readArchive } from "./unsigned.ts";
 
 const env = process.env;
 function required(name: string): string {
@@ -30,11 +33,11 @@ function required(name: string): string {
   if (value === "") throw new Error(`Missing ${name}`);
   return value;
 }
-const unsigned = required("UNSIGNED_DIR");
 const nsc = required("SIGN_NSC");
 const provider = required("NIX_CACHE_PROVIDER");
 const publicKey = (env.NIX_CACHE_PUBLIC_KEY ?? "").trim();
 const work = mkdtempSync(join(required("RUNNER_TEMP"), "sign-"));
+const unsigned = join(work, "unsigned");
 
 function nscRun(args: readonly string[], keychain?: string): string {
   return execFileSync(
@@ -219,32 +222,17 @@ function narinfos(directory: string): NarInfo[] {
   for (const info of result) visit(info);
   return ordered;
 }
-// Most paths All built come from nixpkgs or an earlier main run, and readers
-// already substitute them from cache.nixos.org or Cachix. Push only the rest.
+// All leaves out paths that cache.nixos.org or Cachix already serve, but any
+// branch can write its archive's namespace, so check again. Push only the
+// rest.
 async function unpublished(infos: readonly NarInfo[]): Promise<NarInfo[]> {
-  const caches = [
+  const hash = (info: NarInfo) =>
+    field(info, "StorePath").slice("/nix/store/".length, 43);
+  const served = await published(infos.map(hash), [
     "https://cache.nixos.org",
     `https://${required("CACHIX_CACHE")}.cachix.org`,
-  ];
-  const published = new Set<NarInfo>();
-  let next = 0;
-  const worker = async () => {
-    while (next < infos.length) {
-      const info = infos[next++];
-      const hash = field(info, "StorePath").slice("/nix/store/".length, 43);
-      for (const cache of caches) {
-        const response = await fetch(`${cache}/${hash}.narinfo`, {
-          method: "HEAD",
-        });
-        if (response.ok) {
-          published.add(info);
-          break;
-        }
-      }
-    }
-  };
-  await Promise.all(Array.from({ length: 32 }, worker));
-  return infos.filter((info) => !published.has(info));
+  ]);
+  return infos.filter((info) => !served.has(hash(info)));
 }
 function field(info: NarInfo, name: string): string {
   const value = info.fields.get(name);
@@ -414,8 +402,10 @@ async function pushCachix(
 }
 
 try {
-  if (!existsSync(join(unsigned, "ready")))
-    throw new Error("The All job left nothing to sign");
+  const path = archivePath(env);
+  const archive = join(work, "unsigned.archive");
+  nscRun(["artifact", "download", path, archive, "--namespace", "unsigned"]);
+  readArchive(archive, unsigned, required("ARCHIVE_SHA256"));
   const nix = join(unsigned, "nix");
   const infos = await unpublished(narinfos(nix));
   const turbo = files(join(unsigned, "turbo")).length > 0;

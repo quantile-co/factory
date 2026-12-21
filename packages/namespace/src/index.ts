@@ -21,6 +21,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { startTurboProxy, type TurboProxy } from "./turbo.ts";
+import { archivePath, published, writeArchive } from "./unsigned.ts";
 
 type Environment = NodeJS.ProcessEnv;
 interface Context {
@@ -520,17 +521,17 @@ async function turboCache(
       TURBO_TOKEN: "local-proxy",
       // On main, a job reads only the remote cache, whose artifacts the proxy
       // verifies; the local cache on the shared volume is unverified.
-      TURBO_CACHE:
-        unsigned === "" ? "local:rw,remote:r" : "local:w,remote:rw",
+      TURBO_CACHE: unsigned === "" ? "local:rw,remote:r" : "local:w,remote:rw",
     },
   };
 }
 
 // Write what this job built for main's Sign job, which signs and pushes it:
 // unsigned NARs and narinfos of the unsigned paths registered here, which
-// include files that evaluation adds to the store. nix copy to a file
-// cache needs each reference to be there, so stub narinfos stand in for
-// references built elsewhere until the copy finishes.
+// include files that evaluation adds to the store. Paths that cache.nixos.org
+// or Cachix already serve are left out. nix copy to a file cache needs each
+// reference to be there, so stub narinfos stand in for references built
+// elsewhere until the copy finishes.
 export async function collectNix(
   directory: string,
   since: number,
@@ -556,7 +557,7 @@ export async function collectNix(
     >;
   };
   const until = Math.floor(Date.now() / 1000);
-  const built = Object.entries(info)
+  const registered = Object.entries(info)
     .filter(
       ([name, path]) =>
         path !== null &&
@@ -566,6 +567,14 @@ export async function collectNix(
         (path.registrationTime ?? 0) <= until,
     )
     .map(([name]) => name);
+  const served = await published(
+    registered.map((name) => name.slice(0, 32)),
+    [
+      "https://cache.nixos.org",
+      `https://${required(context.env, "GITHUB_REPOSITORY_OWNER")}.cachix.org`,
+    ],
+  );
+  const built = registered.filter((name) => !served.has(name.slice(0, 32)));
   if (built.length === 0) return 0;
   mkdirSync(directory, { recursive: true });
   writeFileSync(join(directory, "nix-cache-info"), "StoreDir: /nix/store\n");
@@ -614,18 +623,35 @@ export async function withNixCache<T>(
   // booted, including the dev shell. Paths on the shared volume were
   // registered by earlier jobs, possibly branch jobs, and are never collected.
   const since = Math.floor(Date.now() / 1000 - uptime());
-  // Check and Test hold no OIDC token: on main they leave what they built in
-  // the unsigned directory, and their Sign job signs and pushes it.
+  // Check and Test hold no OIDC token: on main they pack what they built
+  // into one archive in Namespace's unsigned namespace and pass its SHA-256
+  // to their Sign job, which checks it, then signs and pushes the contents.
   const collected = async (result: T): Promise<T> => {
     if (unsigned !== "") {
+      const context = { env, signal };
       mkdirSync(unsigned, { recursive: true });
-      const count = await collectNix(join(unsigned, "nix"), since, {
-        env,
-        signal,
-      });
-      // The Sign job expects the output even when nothing was built.
-      writeFileSync(join(unsigned, "ready"), `${count}\n`);
-      console.log(`Left ${count} unsigned Nix paths for the Sign job.`);
+      const count = await collectNix(join(unsigned, "nix"), since, context);
+      const archive = `${unsigned}.archive`;
+      const sha256 = writeArchive(unsigned, archive);
+      const path = archivePath(env);
+      await run(
+        "nsc",
+        [
+          "artifact",
+          "upload",
+          archive,
+          path,
+          "--namespace",
+          "unsigned",
+          "--expires_in",
+          "24h",
+        ],
+        context,
+      );
+      appendFileSync(required(env, "GITHUB_OUTPUT"), `archive=${sha256}\n`);
+      console.log(
+        `Uploaded ${count} unsigned Nix paths for the Sign job to ${path} (sha256 ${sha256}).`,
+      );
     }
     return result;
   };

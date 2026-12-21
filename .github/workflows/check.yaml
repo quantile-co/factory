@@ -15,6 +15,8 @@ jobs:
     name: All
     runs-on: namespace-profile-factory-8x16
     timeout-minutes: 30
+    outputs:
+      archive: ${{ steps.task.outputs.archive }}
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -48,6 +50,7 @@ jobs:
         run: direnv exec . pnpm install --frozen-lockfile
 
       - name: Run checks
+        id: task
         env:
           NIX_CACHE_PROVIDER: cachix
           NIX_CACHE_PUBLIC_KEY: "quantile-co-cache-1:BTf3y3kWIqF9UNZxQa4DeLAnYLHqnHDKhTPPeKbo8bg="
@@ -55,17 +58,9 @@ jobs:
         run: |
           direnv exec . pnpm run github:check
 
-      - name: Upload what this job built for Sign
-        if: github.ref == 'refs/heads/main'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: unsigned
-          path: ${{ runner.temp }}/unsigned
-          if-no-files-found: error
-          retention-days: 1
-
   # The only job that can mint an OIDC token. It runs no repository code: it
-  # fetches pinned tools by hash, then signs and pushes what All built.
+  # fetches pinned tools by hash, then fetches All's archive from Namespace,
+  # checks it against the SHA-256 All reported, and signs and pushes it.
   sign:
     name: Sign
     needs: all
@@ -75,6 +70,10 @@ jobs:
     environment:
       name: main
       deployment: false
+    # Every Sign in the repository runs one at a time, and none is cancelled.
+    concurrency:
+      group: main
+      cancel-in-progress: false
     # A raw runner, so it mounts no shared cache volume.
     runs-on: nscloud-ubuntu-24.04-amd64-2x4
     permissions:
@@ -82,12 +81,6 @@ jobs:
       id-token: write
     timeout-minutes: 20
     steps:
-      - name: Download what All built
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: unsigned
-          path: ${{ runner.temp }}/unsigned
-
       - name: Install pinned tools
         env:
           TOOLS: /nix/store/p6qz7sbyrk15sq92zqad72xvq3lg2r5r-nodejs-slim-24.22.2 /nix/store/whn036b911g1mdbmjvwy1i2jis1kyq3x-namespace-cli-0.0.595
@@ -107,7 +100,7 @@ jobs:
 
       - name: Sign and push
         env:
-          UNSIGNED_DIR: ${{ runner.temp }}/unsigned
+          ARCHIVE_SHA256: ${{ needs.all.outputs.archive }}
           SIGN_NSC: /nix/store/whn036b911g1mdbmjvwy1i2jis1kyq3x-namespace-cli-0.0.595/bin/nsc
           SIGN_NIXCACHE: ""
           NIX_CACHE_PROVIDER: cachix
@@ -118,13 +111,205 @@ jobs:
           CACHIX_CACHE: ${{ github.repository_owner }}
           CACHIX_VAULT_OBJECT: sec_b5pvt4t10o
         run: |
-          /nix/store/p6qz7sbyrk15sq92zqad72xvq3lg2r5r-nodejs-slim-24.22.2/bin/node --input-type=module-typescript - <<'SIGN'
+          mkdir "$RUNNER_TEMP/sign"
+          cat > "$RUNNER_TEMP/sign/unsigned.ts" <<'UNSIGNED'
+          // The unsigned archive: what main's code job built, handed to its Sign job
+          // through Namespace's `unsigned` artifact namespace. Any branch can write that
+          // namespace, so Sign trusts an archive only if its SHA-256 matches the one the
+          // code job passed as a job output, and each item only if it matches the list
+          // inside. Sign runs this file with a pinned Node, so it imports only Node
+          // built-ins.
+          import { createHash } from "node:crypto";
+          import {
+            closeSync,
+            mkdirSync,
+            openSync,
+            readdirSync,
+            readFileSync,
+            readSync,
+            writeFileSync,
+            writeSync,
+          } from "node:fs";
+          import { dirname, join, relative, sep } from "node:path";
+
+          // A header line, then for each item its name's length, its size, its name and
+          // its bytes. The first item is the list: each other item's name and SHA-256.
+          const magic = Buffer.from("factory-unsigned-1\n");
+          const listName = "list.json";
+          const itemName = /^(?!.*(?:^|\/)\.\.?(?:\/|$))[\w@+.=-]+(?:\/[\w@+.=-]+)*$/;
+
+          export function sha256(data: string | Buffer): string {
+            return createHash("sha256").update(data).digest("hex");
+          }
+          function fileSha256(path: string): string {
+            const hash = createHash("sha256");
+            const fd = openSync(path, "r");
+            try {
+              const buffer = Buffer.alloc(1 << 20);
+              for (;;) {
+                const count = readSync(fd, buffer, 0, buffer.length, null);
+                if (count === 0) break;
+                hash.update(buffer.subarray(0, count));
+              }
+            } finally {
+              closeSync(fd);
+            }
+            return hash.digest("hex");
+          }
+
+          /** `<repository name>/<run id>.archive`, from the job's GitHub variables. */
+          export function archivePath(env: NodeJS.ProcessEnv): string {
+            const name = (env.GITHUB_REPOSITORY ?? "").split("/")[1] ?? "";
+            const run = env.GITHUB_RUN_ID ?? "";
+            if (!/^[\w.-]+$/.test(name) || !/^[0-9]+$/.test(run))
+              throw new Error("Missing GITHUB_REPOSITORY or GITHUB_RUN_ID");
+            return `${name}/${run}.archive`;
+          }
+
+          function files(directory: string, base = directory): string[] {
+            return readdirSync(directory, { withFileTypes: true })
+              .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+              .flatMap((entry) => {
+                const path = join(directory, entry.name);
+                return entry.isDirectory()
+                  ? files(path, base)
+                  : [relative(base, path).split(sep).join("/")];
+              });
+          }
+          function writeItem(fd: number, name: string, data: Buffer): void {
+            if (!itemName.test(name)) throw new Error(`Invalid archive item ${name}`);
+            const encoded = Buffer.from(name);
+            const header = Buffer.alloc(12);
+            header.writeUInt32BE(encoded.length, 0);
+            header.writeUInt32BE(Math.floor(data.length / 2 ** 32), 4);
+            header.writeUInt32BE(data.length % 2 ** 32, 8);
+            writeSync(fd, header);
+            writeSync(fd, encoded);
+            writeSync(fd, data);
+          }
+
+          /** Pack every file under `directory` into `path`; returns its SHA-256. */
+          export function writeArchive(directory: string, path: string): string {
+            const names = files(directory);
+            const list: Record<string, string> = {};
+            for (const name of names) list[name] = fileSha256(join(directory, name));
+            const fd = openSync(path, "w", 0o600);
+            try {
+              writeSync(fd, magic);
+              writeItem(fd, listName, Buffer.from(JSON.stringify(list)));
+              for (const name of names)
+                writeItem(fd, name, readFileSync(join(directory, name)));
+            } finally {
+              closeSync(fd);
+            }
+            return fileSha256(path);
+          }
+
+          /**
+           * Unpack `path` into `directory` if its SHA-256 is `expected` and every item
+           * matches the list inside it; returns the items' names.
+           */
+          export function readArchive(
+            path: string,
+            directory: string,
+            expected: string,
+          ): string[] {
+            if (!/^[0-9a-f]{64}$/.test(expected))
+              throw new Error("Expected the archive's SHA-256");
+            if (fileSha256(path) !== expected)
+              throw new Error("The archive does not match the SHA-256 All reported");
+            const fd = openSync(path, "r");
+            // Fill `buffer`; returns false only at the end of the archive.
+            const fill = (buffer: Buffer, atEnd: boolean): boolean => {
+              let offset = 0;
+              while (offset < buffer.length) {
+                const count = readSync(fd, buffer, offset, buffer.length - offset, null);
+                if (count === 0) {
+                  if (atEnd && offset === 0) return false;
+                  throw new Error("Truncated archive");
+                }
+                offset += count;
+              }
+              return true;
+            };
+            const read = (length: number): Buffer => {
+              const buffer = Buffer.alloc(length);
+              fill(buffer, false);
+              return buffer;
+            };
+            const item = (): { name: string; data: Buffer } | undefined => {
+              const header = Buffer.alloc(12);
+              if (!fill(header, true)) return undefined;
+              const name = read(header.readUInt32BE(0)).toString();
+              const size = header.readUInt32BE(4) * 2 ** 32 + header.readUInt32BE(8);
+              return { name, data: read(size) };
+            };
+            try {
+              if (!read(magic.length).equals(magic))
+                throw new Error("Not an unsigned archive");
+              const first = item();
+              if (first?.name !== listName) throw new Error("The archive has no list");
+              // The list maps names to hashes; each is checked below.
+              const list = JSON.parse(first.data.toString()) as Record<string, unknown>;
+              const names: string[] = [];
+              for (let next = item(); next !== undefined; next = item()) {
+                const { name, data } = next;
+                if (
+                  !itemName.test(name) ||
+                  names.includes(name) ||
+                  list[name] !== sha256(data)
+                )
+                  throw new Error(`Archive item ${name} does not match its list`);
+                const target = join(directory, name);
+                mkdirSync(dirname(target), { recursive: true });
+                writeFileSync(target, data, { flag: "wx" });
+                names.push(name);
+              }
+              if (names.length !== Object.keys(list).length)
+                throw new Error("The archive is missing items its list names");
+              return names;
+            } finally {
+              closeSync(fd);
+            }
+          }
+
+          /**
+           * Store path hashes that any of `caches` already serves, so nobody uploads or
+           * signs them again.
+           */
+          export async function published(
+            hashes: readonly string[],
+            caches: readonly string[],
+          ): Promise<Set<string>> {
+            const result = new Set<string>();
+            let next = 0;
+            const worker = async () => {
+              while (next < hashes.length) {
+                const hash = hashes[next++];
+                for (const cache of caches) {
+                  const response = await fetch(`${cache}/${hash}.narinfo`, {
+                    method: "HEAD",
+                  });
+                  if (response.ok) {
+                    result.add(hash);
+                    break;
+                  }
+                }
+              }
+            };
+            await Promise.all(Array.from({ length: 32 }, worker));
+            return result;
+          }
+          UNSIGNED
+          cat > "$RUNNER_TEMP/sign/sign.ts" <<'SIGN'
           // Main's Sign job: sign and push what the All job built. It runs only this
-          // file, inlined into the workflow, with Node and nsc from Nix, and it never
-          // checks out or runs repository code. It reveals the cache signing key with
-          // the job's GitHub OIDC token, signs the unsigned Turbo artifacts and Nix
-          // narinfos, and pushes them to the Namespace Turbo cache and to Cachix or the
-          // Namespace Nix cache. It imports only Node built-ins.
+          // file and unsigned.ts, inlined into the workflow, with Node and nsc from Nix,
+          // and it never checks out or runs repository code. It fetches All's archive
+          // from Namespace's unsigned namespace and checks it against the SHA-256 All
+          // passed as a job output. It then reveals the cache signing key with the
+          // job's GitHub OIDC token, signs the Turbo artifacts and Nix narinfos, and
+          // pushes them to the Namespace Turbo cache and to Cachix or the Namespace Nix
+          // cache. It imports only Node built-ins and unsigned.ts.
           import { execFileSync, spawn } from "node:child_process";
           import {
             createHash,
@@ -144,6 +329,7 @@ jobs:
           } from "node:fs";
           import { join } from "node:path";
           import { setTimeout as delay } from "node:timers/promises";
+          import { archivePath, published, readArchive } from "./unsigned.ts";
 
           const env = process.env;
           function required(name: string): string {
@@ -151,11 +337,11 @@ jobs:
             if (value === "") throw new Error(`Missing ${name}`);
             return value;
           }
-          const unsigned = required("UNSIGNED_DIR");
           const nsc = required("SIGN_NSC");
           const provider = required("NIX_CACHE_PROVIDER");
           const publicKey = (env.NIX_CACHE_PUBLIC_KEY ?? "").trim();
           const work = mkdtempSync(join(required("RUNNER_TEMP"), "sign-"));
+          const unsigned = join(work, "unsigned");
 
           function nscRun(args: readonly string[], keychain?: string): string {
             return execFileSync(
@@ -340,32 +526,17 @@ jobs:
             for (const info of result) visit(info);
             return ordered;
           }
-          // Most paths All built come from nixpkgs or an earlier main run, and readers
-          // already substitute them from cache.nixos.org or Cachix. Push only the rest.
+          // All leaves out paths that cache.nixos.org or Cachix already serve, but any
+          // branch can write its archive's namespace, so check again. Push only the
+          // rest.
           async function unpublished(infos: readonly NarInfo[]): Promise<NarInfo[]> {
-            const caches = [
+            const hash = (info: NarInfo) =>
+              field(info, "StorePath").slice("/nix/store/".length, 43);
+            const served = await published(infos.map(hash), [
               "https://cache.nixos.org",
               `https://${required("CACHIX_CACHE")}.cachix.org`,
-            ];
-            const published = new Set<NarInfo>();
-            let next = 0;
-            const worker = async () => {
-              while (next < infos.length) {
-                const info = infos[next++];
-                const hash = field(info, "StorePath").slice("/nix/store/".length, 43);
-                for (const cache of caches) {
-                  const response = await fetch(`${cache}/${hash}.narinfo`, {
-                    method: "HEAD",
-                  });
-                  if (response.ok) {
-                    published.add(info);
-                    break;
-                  }
-                }
-              }
-            };
-            await Promise.all(Array.from({ length: 32 }, worker));
-            return infos.filter((info) => !published.has(info));
+            ]);
+            return infos.filter((info) => !served.has(hash(info)));
           }
           function field(info: NarInfo, name: string): string {
             const value = info.fields.get(name);
@@ -535,8 +706,10 @@ jobs:
           }
 
           try {
-            if (!existsSync(join(unsigned, "ready")))
-              throw new Error("The All job left nothing to sign");
+            const path = archivePath(env);
+            const archive = join(work, "unsigned.archive");
+            nscRun(["artifact", "download", path, archive, "--namespace", "unsigned"]);
+            readArchive(archive, unsigned, required("ARCHIVE_SHA256"));
             const nix = join(unsigned, "nix");
             const infos = await unpublished(narinfos(nix));
             const turbo = files(join(unsigned, "turbo")).length > 0;
@@ -564,3 +737,4 @@ jobs:
             rmSync(work, { recursive: true, force: true });
           }
           SIGN
+          /nix/store/p6qz7sbyrk15sq92zqad72xvq3lg2r5r-nodejs-slim-24.22.2/bin/node "$RUNNER_TEMP/sign/sign.ts"

@@ -238,7 +238,8 @@ let
       source;
   signJob = indent 2 ''
     # The only job that can mint an OIDC token. It runs no repository code: it
-    # fetches pinned tools by hash, then signs and pushes what All built.
+    # fetches pinned tools by hash, then fetches All's archive from Namespace,
+    # checks it against the SHA-256 All reported, and signs and pushes it.
     sign:
       name: Sign
       needs: all
@@ -248,6 +249,10 @@ let
       environment:
         name: main
         deployment: false
+      # Every Sign in the repository runs one at a time, and none is cancelled.
+      concurrency:
+        group: main
+        cancel-in-progress: false
       # A raw runner, so it mounts no shared cache volume.
       runs-on: nscloud-ubuntu-24.04-amd64-2x4
       permissions:
@@ -255,12 +260,6 @@ let
         id-token: write
       timeout-minutes: 20
       steps:
-        - name: Download what All built
-          uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-          with:
-            name: unsigned
-            path: ''${{ runner.temp }}/unsigned
-
         - name: Install pinned tools
           env:
             TOOLS: ${
@@ -282,7 +281,7 @@ let
 
         - name: Sign and push
           env:
-            UNSIGNED_DIR: ''${{ runner.temp }}/unsigned
+            ARCHIVE_SHA256: ''${{ needs.all.outputs.archive }}
             SIGN_NSC: ${signTools.nsc}/bin/nsc
             SIGN_NIXCACHE: ${if namespaceNix then "${signTools.nixcache}/bin/nixcache" else "\"\""}
             NIX_CACHE_PROVIDER: ${cfg.nixCache}
@@ -293,21 +292,14 @@ let
             CACHIX_CACHE: ''${{ github.repository_owner }}
             CACHIX_VAULT_OBJECT: sec_b5pvt4t10o
           run: |
-            ${signTools.node}/bin/node --input-type=module-typescript - <<'SIGN'
+            mkdir "$RUNNER_TEMP/sign"
+            cat > "$RUNNER_TEMP/sign/unsigned.ts" <<'UNSIGNED'
+    ${indent 8 (builtins.readFile ../../../packages/namespace/src/unsigned.ts)}        UNSIGNED
+            cat > "$RUNNER_TEMP/sign/sign.ts" <<'SIGN'
     ${indent 8 (builtins.readFile ../../../packages/namespace/src/sign.ts)}        SIGN
+            ${signTools.node}/bin/node "$RUNNER_TEMP/sign/sign.ts"
   '';
   value = builtins.toJSON;
-  uploadUnsigned = indent 6 ''
-
-    - name: Upload what this job built for Sign
-      if: github.ref == 'refs/heads/main'
-      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-      with:
-        name: unsigned
-        path: ''${{ runner.temp }}/unsigned
-        if-no-files-found: error
-        retention-days: 1
-  '';
   cacheJob =
     source:
     let
@@ -319,6 +311,7 @@ let
         ]
       );
       build = lib.hasInfix "      - name: Build\n" source;
+      timeout = "    timeout-minutes: 30\n";
     in
     assert lib.assertMsg (
       namespaceNix -> cfg.turboCache == "namespace"
@@ -327,6 +320,9 @@ let
       !namespaceNix || nixcache.publicKey != "" && nixcache.tenant != "" && nixcache.signingSecret != ""
     ) "Namespace Nix cache needs nixcache.publicKey, tenant and signingSecret";
     assert lib.assertMsg (marker != null) "Workflow task environment changed";
+    assert lib.assertMsg (
+      lib.length (lib.splitString timeout source) == 2
+    ) "Workflow job timeout changed";
     assert lib.assertMsg (build -> lib.hasInfix cachixWriter source) "Cachix step changed";
     # With the Namespace Turbo cache, the wrapper issues a short-lived Turbo
     # token from the runner's identity, so no job references a stored
@@ -337,11 +333,15 @@ let
         marker
         "direnv exec . pnpm run check\n"
         "          TURBO_CACHE: local:rw\n"
+        timeout
       ]
       [
         (if namespaceNix then "          useDaemon: false\n" else cachixWriter)
         (
-          marker
+          lib.optionalString (!build) (
+            lib.replaceStrings [ "        env:\n" ] [ "        id: task\n        env:\n" ] marker
+          )
+          + lib.optionalString build marker
           + "          NIX_CACHE_PROVIDER: ${cfg.nixCache}\n"
           # Tasks read remote Turbo only with the key that verifies it.
           + lib.optionalString (
@@ -355,9 +355,14 @@ let
         )
         "direnv exec . pnpm run github:check\n"
         ""
+        # On main, the code job passes Sign its archive's SHA-256.
+        (
+          timeout
+          + lib.optionalString (!build) "    outputs:\n      archive: \${{ steps.task.outputs.archive }}\n"
+        )
       ]
       source
-    + lib.optionalString (!build) (uploadUnsigned + "\n" + signJob);
+    + lib.optionalString (!build) ("\n" + signJob);
 in
 {
   options.quantile-co.factory.github.workflows = {
