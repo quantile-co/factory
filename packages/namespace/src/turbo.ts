@@ -1,9 +1,9 @@
 // A local proxy in front of the Namespace Turbo cache. Any branch can write
-// that cache, so readers accept only artifacts that main's stage job signed:
+// that cache, so readers accept only artifacts that main's Sign job signed:
 // the signature covers the team, the artifact's hash and the SHA-256 of its
 // body, so an altered artifact or one replayed under another hash is a miss.
 // Nothing written through the proxy reaches the cache. On main, it keeps
-// Turbo's uploads in a directory that the stage job signs and pushes.
+// Turbo's uploads in a directory that the Sign job signs and pushes.
 // It imports only Node built-ins so Amp orbs can run this file directly.
 import { createHash, createPublicKey, verify } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -16,7 +16,7 @@ export interface TurboProxy {
   readonly close: () => Promise<void>;
 }
 
-// The stage job signs exactly this text.
+// The Sign job signs exactly this text.
 export function turboMessage(team: string, hash: string, body: Buffer): string {
   const digest = createHash("sha256").update(body).digest("hex");
   return `turbo-artifact-1;${team};${hash};sha256:${digest}`;
@@ -57,9 +57,9 @@ async function readBody(request: IncomingMessage): Promise<Buffer> {
   return Buffer.concat(chunks);
 }
 
-function readOwn(stageDir: string, hash: string): Buffer | undefined {
+function readOwn(directory: string, hash: string): Buffer | undefined {
   try {
-    return readFileSync(join(stageDir, hash));
+    return readFileSync(join(directory, hash));
   } catch {
     return undefined;
   }
@@ -71,13 +71,13 @@ export async function startTurboProxy(options: {
   readonly team: string;
   readonly publicKey: string;
   readonly port?: number;
-  // Set only on main: keep uploads here for the stage job.
-  readonly stageDir?: string;
+  // Set only on main: keep uploads here for the Sign job.
+  readonly unsignedDir?: string;
 }): Promise<TurboProxy> {
   const trusted = turboVerifier(options.publicKey);
   const upstream = options.upstream.replace(/\/+$/, "");
-  const stageDir = options.stageDir ?? "";
-  if (stageDir !== "") mkdirSync(stageDir, { recursive: true });
+  const unsignedDir = options.unsignedDir ?? "";
+  if (unsignedDir !== "") mkdirSync(unsignedDir, { recursive: true });
   const server = createServer((request, response) => {
     void (async () => {
       try {
@@ -88,12 +88,12 @@ export async function startTurboProxy(options: {
           match?.[1] === undefined || ["status", "events"].includes(match[1])
             ? undefined
             : match[1];
-        if (hash !== undefined && method === "PUT" && stageDir !== "") {
+        if (hash !== undefined && method === "PUT" && unsignedDir !== "") {
           const body = await readBody(request);
-          writeFileSync(join(stageDir, hash), body);
+          writeFileSync(join(unsignedDir, hash), body);
           const duration = request.headers["x-artifact-duration"];
           if (typeof duration === "string" && /^[0-9]+$/.test(duration))
-            writeFileSync(join(stageDir, `${hash}.duration`), duration);
+            writeFileSync(join(unsignedDir, `${hash}.duration`), duration);
           response.statusCode = 202;
           response.end();
           return;
@@ -103,9 +103,9 @@ export async function startTurboProxy(options: {
           response.end();
           return;
         }
-        if (hash !== undefined && stageDir !== "") {
-          // This job's own uploads; stage hasn't pushed them yet.
-          const own = readOwn(stageDir, hash);
+        if (hash !== undefined && unsignedDir !== "") {
+          // This job's own uploads; Sign hasn't pushed them yet.
+          const own = readOwn(unsignedDir, hash);
           if (own !== undefined) {
             response.statusCode = 200;
             response.setHeader("content-type", "application/octet-stream");

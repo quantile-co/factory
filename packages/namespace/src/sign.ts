@@ -1,7 +1,7 @@
-// Main's Stage job: sign and push what the All job built. It runs only this
+// Main's Sign job: sign and push what the All job built. It runs only this
 // file, inlined into the workflow, with Node and nsc from Nix, and it never
 // checks out or runs repository code. It reveals the cache signing key with
-// the job's GitHub OIDC token, signs the staged Turbo artifacts and Nix
+// the job's GitHub OIDC token, signs the unsigned Turbo artifacts and Nix
 // narinfos, and pushes them to the Namespace Turbo cache and to Cachix or the
 // Namespace Nix cache. It imports only Node built-ins.
 import { execFileSync, spawn } from "node:child_process";
@@ -30,11 +30,11 @@ function required(name: string): string {
   if (value === "") throw new Error(`Missing ${name}`);
   return value;
 }
-const stage = required("STAGE_DIR");
-const nsc = required("STAGE_NSC");
+const unsigned = required("UNSIGNED_DIR");
+const nsc = required("SIGN_NSC");
 const provider = required("NIX_CACHE_PROVIDER");
 const publicKey = (env.NIX_CACHE_PUBLIC_KEY ?? "").trim();
-const work = mkdtempSync(join(required("RUNNER_TEMP"), "stage-"));
+const work = mkdtempSync(join(required("RUNNER_TEMP"), "sign-"));
 
 function nscRun(args: readonly string[], keychain?: string): string {
   return execFileSync(
@@ -127,7 +127,7 @@ function files(directory: string): string[] {
 
 // The proxy in Check and Test accepts only artifacts with this signature.
 async function pushTurbo(sign: (message: string) => string): Promise<number> {
-  const directory = join(stage, "turbo");
+  const directory = join(unsigned, "turbo");
   const hashes = files(directory).filter((name) =>
     /^[0-9A-Za-z_-]+$/.test(name),
   );
@@ -219,7 +219,7 @@ function narinfos(directory: string): NarInfo[] {
   for (const info of result) visit(info);
   return ordered;
 }
-// Most staged paths come from nixpkgs or an earlier main run, and readers
+// Most paths All built come from nixpkgs or an earlier main run, and readers
 // already substitute them from cache.nixos.org or Cachix. Push only the rest.
 async function unpublished(infos: readonly NarInfo[]): Promise<NarInfo[]> {
   const caches = [
@@ -278,7 +278,7 @@ async function pushNamespace(
   // The proxy listens only on the runner's loopback.
   const url = new URL(`http://127.0.0.1:${port}/`);
   const proxy = spawn(
-    required("STAGE_NIXCACHE"),
+    required("SIGN_NIXCACHE"),
     [
       "-foreground",
       "-listen",
@@ -414,11 +414,11 @@ async function pushCachix(
 }
 
 try {
-  if (!existsSync(join(stage, "ready")))
-    throw new Error("The All job staged nothing");
-  const nix = join(stage, "nix");
+  if (!existsSync(join(unsigned, "ready")))
+    throw new Error("The All job left nothing to sign");
+  const nix = join(unsigned, "nix");
   const infos = await unpublished(narinfos(nix));
-  const turbo = files(join(stage, "turbo")).length > 0;
+  const turbo = files(join(unsigned, "turbo")).length > 0;
   let sign: ((message: string) => string) | undefined;
   if (turbo || (provider === "namespace" && infos.length > 0)) {
     if (publicKey === "") throw new Error("Missing NIX_CACHE_PUBLIC_KEY");

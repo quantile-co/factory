@@ -155,7 +155,7 @@ it("wraps the task with a runner-issued Turbo token, publishes restored paths wi
           expect(taskEnv.ACTIONS_ID_TOKEN_REQUEST_TOKEN).toBeUndefined();
           expect(taskEnv.ACTIONS_ID_TOKEN_REQUEST_URL).toBeUndefined();
           // Tasks reach Turbo only through the verifying proxy, which
-          // holds the token; without a stage directory they only read.
+          // holds the token; without an unsigned directory they only read.
           expect(taskEnv).toMatchObject({
             TURBO_API: expect.stringMatching(/^http:\/\/127\.0\.0\.1:\d+$/),
             TURBO_TEAM: "main",

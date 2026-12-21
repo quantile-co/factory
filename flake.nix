@@ -147,7 +147,7 @@
           quantile-co.factory = {
             nixcache = {
               publicKey = "quantile-co-cache-1:BTf3y3kWIqF9UNZxQa4DeLAnYLHqnHDKhTPPeKbo8bg=";
-              # The Vault object holding the matching key, which only main's Stage job
+              # The Vault object holding the matching key, which only main's Sign job
               # may reveal; it signs Turbo artifacts.
               signingSecret = "sec_nbsm8f42nk";
             };

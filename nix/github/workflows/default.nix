@@ -68,12 +68,12 @@ let
         source;
   # Each Nix output goes to one cache: public repositories push to Cachix,
   # private ones to Namespace and read Cachix. Check and Test hold no OIDC
-  # token: on main their All job leaves what it built in the stage directory
-  # and the Stage job signs and pushes it. Build still pushes from its own job
-  # until it gets a Stage job (#187).
+  # token: on main their All job leaves what it built unsigned, and the Sign
+  # job signs and pushes it. Build still pushes from its own job until it gets
+  # a Sign job (#187).
   nixcache = config.quantile-co.factory.nixcache;
   namespaceNix = cfg.nixCache == "namespace";
-  stageDir = "\${{ github.ref == 'refs/heads/main' && format('{0}/stage', runner.temp) || '' }}";
+  unsignedDir = "\${{ github.ref == 'refs/heads/main' && format('{0}/unsigned', runner.temp) || '' }}";
   # The authToken line through the step that writes the real token, verbatim
   # from the Build template; private repositories drop both.
   cachixWriter =
@@ -88,9 +88,9 @@ let
     system = "x86_64-linux";
     config.allowUnfree = true;
   };
-  # The workflow names their store paths, which Stage substitutes with
+  # The workflow names their store paths, which Sign substitutes with
   # signature checks; it never evaluates or builds them.
-  stageTools = builtins.mapAttrs (_: builtins.unsafeDiscardStringContext) {
+  signTools = builtins.mapAttrs (_: builtins.unsafeDiscardStringContext) {
     node = "${x86.nodejs-slim_24}";
     nsc = "${x86.namespace-cli}";
     nixcache = "${(lib.evalModules {
@@ -99,7 +99,7 @@ let
     }).config.quantile-co.factory.nixcache.package
     }";
   };
-  # A statically linked Nix, so nothing on the runner decides what Stage runs.
+  # A statically linked Nix, so nothing on the runner decides what Sign runs.
   # cache.nixos.org serves it content-addressed: the NAR of
   # /nix/store/9yvags5yan7gyfxn3c8czilbbvmxagwr-nix-static-x86_64-unknown-linux-musl-2.35.7
   # (Hydra build 357404090), whose bin/nix starts at byte 400.
@@ -236,11 +236,11 @@ let
         source
     else
       source;
-  stageJob = indent 2 ''
+  signJob = indent 2 ''
     # The only job that can mint an OIDC token. It runs no repository code: it
-    # fetches pinned tools by hash, then signs and pushes what All staged.
-    stage:
-      name: Stage
+    # fetches pinned tools by hash, then signs and pushes what All built.
+    sign:
+      name: Sign
       needs: all
       if: github.ref == 'refs/heads/main'
       # Only main may use this environment, and only its tokens unlock the
@@ -258,18 +258,18 @@ let
         - name: Download what All built
           uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
           with:
-            name: stage
-            path: ''${{ runner.temp }}/stage
+            name: unsigned
+            path: ''${{ runner.temp }}/unsigned
 
         - name: Install pinned tools
           env:
             TOOLS: ${
               lib.concatStringsSep " " (
                 [
-                  stageTools.node
-                  stageTools.nsc
+                  signTools.node
+                  signTools.nsc
                 ]
-                ++ lib.optional namespaceNix stageTools.nixcache
+                ++ lib.optional namespaceNix signTools.nixcache
               )
             }
           run: |
@@ -282,9 +282,9 @@ let
 
         - name: Sign and push
           env:
-            STAGE_DIR: ''${{ runner.temp }}/stage
-            STAGE_NSC: ${stageTools.nsc}/bin/nsc
-            STAGE_NIXCACHE: ${if namespaceNix then "${stageTools.nixcache}/bin/nixcache" else "\"\""}
+            UNSIGNED_DIR: ''${{ runner.temp }}/unsigned
+            SIGN_NSC: ${signTools.nsc}/bin/nsc
+            SIGN_NIXCACHE: ${if namespaceNix then "${signTools.nixcache}/bin/nixcache" else "\"\""}
             NIX_CACHE_PROVIDER: ${cfg.nixCache}
             NIX_CACHE_PUBLIC_KEY: ${value nixcache.publicKey}
             NIX_CACHE_SIGNING_SECRET: ${value nixcache.signingSecret}
@@ -293,18 +293,18 @@ let
             CACHIX_CACHE: ''${{ github.repository_owner }}
             CACHIX_VAULT_OBJECT: sec_b5pvt4t10o
           run: |
-            ${stageTools.node}/bin/node --input-type=module-typescript - <<'STAGE'
-    ${indent 8 (builtins.readFile ../../../packages/namespace/src/stage.ts)}        STAGE
+            ${signTools.node}/bin/node --input-type=module-typescript - <<'SIGN'
+    ${indent 8 (builtins.readFile ../../../packages/namespace/src/sign.ts)}        SIGN
   '';
   value = builtins.toJSON;
-  uploadStage = indent 6 ''
+  uploadUnsigned = indent 6 ''
 
-    - name: Upload what this job built for Stage
+    - name: Upload what this job built for Sign
       if: github.ref == 'refs/heads/main'
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
-        name: stage
-        path: ''${{ runner.temp }}/stage
+        name: unsigned
+        path: ''${{ runner.temp }}/unsigned
         if-no-files-found: error
         retention-days: 1
   '';
@@ -347,7 +347,7 @@ let
           + lib.optionalString (
             cfg.turboCache == "namespace"
           ) "          NIX_CACHE_PUBLIC_KEY: ${value nixcache.publicKey}\n"
-          + lib.optionalString (!build) "          QUANTILE_CACHE_STAGE_DIR: ${stageDir}\n"
+          + lib.optionalString (!build) "          QUANTILE_CACHE_UNSIGNED_DIR: ${unsignedDir}\n"
           + lib.optionalString namespaceNix (
             "          NIX_CACHE_TENANT: ${value nixcache.tenant}\n"
             + "          NIX_CACHE_SIGNING_SECRET: ${value nixcache.signingSecret}\n"
@@ -357,7 +357,7 @@ let
         ""
       ]
       source
-    + lib.optionalString (!build) (uploadStage + "\n" + stageJob);
+    + lib.optionalString (!build) (uploadUnsigned + "\n" + signJob);
 in
 {
   options.quantile-co.factory.github.workflows = {

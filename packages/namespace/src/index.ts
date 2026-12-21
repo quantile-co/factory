@@ -467,9 +467,9 @@ export async function namespaceCli(
 
 // The runner's own Namespace identity issues a short-lived Turbo token, so no
 // standing TURBO_TOKEN exists. Tasks reach the cache only through a local
-// proxy that holds the token and accepts only artifacts main's Stage job
-// signed with the cache signing key. When the job stages, Turbo's uploads stay
-// in the stage directory for Stage; without the public key, Turbo stays local.
+// proxy that holds the token and accepts only artifacts main's Sign job
+// signed with the cache signing key. On main, Turbo's uploads stay in the
+// unsigned directory for Sign; without the public key, Turbo stays local.
 async function turboCache(
   context: Context,
 ): Promise<{ env: Environment; proxy?: TurboProxy }> {
@@ -504,13 +504,13 @@ async function turboCache(
     throw new Error("Namespace returned no Turbo cache token");
   if (context.env.GITHUB_ACTIONS === "true")
     console.log(`::add-mask::${setup.token}`);
-  const stage = context.env.QUANTILE_CACHE_STAGE_DIR ?? "";
+  const unsigned = context.env.QUANTILE_CACHE_UNSIGNED_DIR ?? "";
   const proxy = await startTurboProxy({
     upstream: setup.api,
     token: setup.token,
     team: setup.team,
     publicKey,
-    stageDir: stage === "" ? undefined : join(stage, "turbo"),
+    unsignedDir: unsigned === "" ? undefined : join(unsigned, "turbo"),
   });
   return {
     proxy,
@@ -518,19 +518,20 @@ async function turboCache(
       TURBO_API: proxy.url,
       TURBO_TEAM: setup.team,
       TURBO_TOKEN: "local-proxy",
-      // A staging job reads only the remote cache, whose artifacts the proxy
+      // On main, a job reads only the remote cache, whose artifacts the proxy
       // verifies; the local cache on the shared volume is unverified.
-      TURBO_CACHE: stage === "" ? "local:rw,remote:r" : "local:w,remote:rw",
+      TURBO_CACHE:
+        unsigned === "" ? "local:rw,remote:r" : "local:w,remote:rw",
     },
   };
 }
 
-// Write what this job built for main's Stage job, which signs and pushes it:
+// Write what this job built for main's Sign job, which signs and pushes it:
 // unsigned NARs and narinfos of the unsigned paths registered here, which
 // include files that evaluation adds to the store. nix copy to a file
 // cache needs each reference to be there, so stub narinfos stand in for
 // references built elsewhere until the copy finishes.
-export async function stageNix(
+export async function collectNix(
   directory: string,
   since: number,
   context: Context,
@@ -608,20 +609,23 @@ export async function withNixCache<T>(
   signal?: AbortSignal,
 ): Promise<T> {
   const env = { ...environment };
-  const stage = env.QUANTILE_CACHE_STAGE_DIR ?? "";
-  // Each job runs on a fresh VM, so stage what was registered since it booted,
-  // including the dev shell. Paths on the shared volume were registered by
-  // earlier jobs, possibly branch jobs, and are never staged.
+  const unsigned = env.QUANTILE_CACHE_UNSIGNED_DIR ?? "";
+  // Each job runs on a fresh VM, so collect what was registered since it
+  // booted, including the dev shell. Paths on the shared volume were
+  // registered by earlier jobs, possibly branch jobs, and are never collected.
   const since = Math.floor(Date.now() / 1000 - uptime());
   // Check and Test hold no OIDC token: on main they leave what they built in
-  // the stage directory, and their Stage job signs and pushes it.
-  const staged = async (result: T): Promise<T> => {
-    if (stage !== "") {
-      mkdirSync(stage, { recursive: true });
-      const count = await stageNix(join(stage, "nix"), since, { env, signal });
-      // The Stage job expects the artifact even when nothing was built.
-      writeFileSync(join(stage, "ready"), `${count}\n`);
-      console.log(`Staged ${count} Nix paths for the Stage job.`);
+  // the unsigned directory, and their Sign job signs and pushes it.
+  const collected = async (result: T): Promise<T> => {
+    if (unsigned !== "") {
+      mkdirSync(unsigned, { recursive: true });
+      const count = await collectNix(join(unsigned, "nix"), since, {
+        env,
+        signal,
+      });
+      // The Sign job expects the output even when nothing was built.
+      writeFileSync(join(unsigned, "ready"), `${count}\n`);
+      console.log(`Left ${count} unsigned Nix paths for the Sign job.`);
     }
     return result;
   };
@@ -631,7 +635,7 @@ export async function withNixCache<T>(
   if (env.NIX_CACHE_PROVIDER === "cachix") {
     const turbo = await turboCache({ env, signal });
     try {
-      return await staged(
+      return await collected(
         await task({ ...childEnvironment(env), ...turbo.env }),
       );
     } finally {
@@ -647,9 +651,10 @@ export async function withNixCache<T>(
     turbo = cache.proxy;
     const result = await task({ ...childEnvironment(env), ...cache.env });
     // Only a job with an OIDC token publishes itself: Build, until it gets a
-    // Stage job.
-    if (stage === "") await namespaceCli(["nixcache", "publish"], env, signal);
-    return await staged(result);
+    // Sign job.
+    if (unsigned === "")
+      await namespaceCli(["nixcache", "publish"], env, signal);
+    return await collected(result);
   } finally {
     await turbo?.close();
     await ciCleanup({ env });
