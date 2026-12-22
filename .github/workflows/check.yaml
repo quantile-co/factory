@@ -1211,6 +1211,8 @@ jobs:
           CACHIX_VAULT_OBJECT: sec_b5pvt4t10o
         run: |
           mkdir "$RUNNER_TEMP/sign"
+          # sign.ts imports its neighbours as #namespace/*.
+          echo '{"type":"module","imports":{"#namespace/*":"./*"}}' > "$RUNNER_TEMP/sign/package.json"
           cat > "$RUNNER_TEMP/sign/unsigned.ts" <<'UNSIGNED'
           // The unsigned archive: what main's code job built, handed to its Sign job
           // through Namespace's `unsigned` artifact namespace. Any branch can write that
@@ -2415,8 +2417,8 @@ jobs:
             listPath,
             parseReport,
             updateList,
-          } from "./cache-list.ts";
-          import { archivePath, published, readArchive } from "./unsigned.ts";
+          } from "#namespace/cache-list.ts";
+          import { archivePath, published, readArchive } from "#namespace/unsigned.ts";
 
           const env = process.env;
           function required(name: string): string {

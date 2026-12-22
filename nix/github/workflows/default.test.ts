@@ -20,7 +20,7 @@ import { parse as parseWorkflow } from "yaml";
 
 const root = resolve(fileURLToPath(new URL("../../../", import.meta.url)));
 const source = (name: string) =>
-  readFileSync(join(root, "packages/namespace/src", name), "utf8");
+  readFileSync(join(root, "packages/github/src/namespace", name), "utf8");
 function workflow(path: string) {
   return parseWorkflow(readFileSync(path, "utf8"));
 }
@@ -687,7 +687,7 @@ it("pushes Factory's npm package from Sign's output with OIDC on a GitHub-hosted
     NPM_PACKAGE: "@quantile-co/factory",
   });
   expect(step.run).toContain(
-    `<<'PUSH'\n${readFileSync(join(root, "packages/namespace/src/push.ts"), "utf8")}PUSH\n`,
+    `<<'PUSH'\n${readFileSync(join(root, "packages/github/src/namespace/push.ts"), "utf8")}PUSH\n`,
   );
   expect(step.run).toMatch(/\/bin\/node "\$RUNNER_TEMP\/push\.ts" npm\n$/);
 });

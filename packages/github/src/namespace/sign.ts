@@ -30,8 +30,8 @@ import {
   listPath,
   parseReport,
   updateList,
-} from "./cache-list.ts";
-import { archivePath, published, readArchive } from "./unsigned.ts";
+} from "#namespace/cache-list.ts";
+import { archivePath, published, readArchive } from "#namespace/unsigned.ts";
 
 const env = process.env;
 function required(name: string): string {

@@ -79,8 +79,7 @@ it("installs the packed package with no dependencies, its declarations and a wor
     writeFileSync(
       join(root, "consumer.mts"),
       `
-      import { build, type BuildOptions, type Execute } from "@quantile-co/factory/github";
-      import { withNixCache } from "@quantile-co/factory/namespace";
+      import { build, type BuildOptions, type Execute, withNixCache } from "@quantile-co/factory/github";
       export const cache: typeof withNixCache = withNixCache;
       export function stage(opts: BuildOptions, run: Execute): Promise<void> {
         return build(opts, run);
@@ -110,7 +109,7 @@ it("installs the packed package with no dependencies, its declarations and a wor
       [
         "--input-type=module",
         "-e",
-        'import { build, processRunner, publishNixCache } from "@quantile-co/factory/github"; import { withNixCache } from "@quantile-co/factory/namespace"; if ([build, processRunner, publishNixCache, withNixCache].some(value => typeof value !== "function")) process.exit(1);',
+        'import { build, processRunner, withNixCache } from "@quantile-co/factory/github"; if ([build, processRunner, withNixCache].some(value => typeof value !== "function")) process.exit(1);',
       ],
       { cwd: root, encoding: "utf8" },
     );

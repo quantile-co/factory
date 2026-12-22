@@ -18,9 +18,9 @@ import { uptime } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { parseArgs } from "node:util";
-import { locations, report } from "./cache-list.ts";
-import { startTurboProxy, type TurboProxy } from "./turbo.ts";
-import { archivePath, published, writeArchive } from "./unsigned.ts";
+import { locations, report } from "#namespace/cache-list.ts";
+import { startTurboProxy, type TurboProxy } from "#namespace/turbo.ts";
+import { archivePath, published, writeArchive } from "#namespace/unsigned.ts";
 
 type Environment = NodeJS.ProcessEnv;
 interface Context {

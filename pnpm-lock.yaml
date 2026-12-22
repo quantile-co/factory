@@ -292,9 +292,6 @@ importers:
       '@quantile-co/factory-github':
         specifier: workspace:*
         version: link:../github
-      '@quantile-co/factory-namespace':
-        specifier: workspace:*
-        version: link:../namespace
       '@quantile-co/factory-shared':
         specifier: workspace:*
         version: link:../shared
@@ -303,8 +300,6 @@ importers:
         version: 15.1.0
 
   packages/github: {}
-
-  packages/namespace: {}
 
   packages/nix: {}
 

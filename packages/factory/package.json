@@ -2,7 +2,7 @@
   "name": "@quantile-co/factory",
   "version": "0.4.0",
   "license": "MIT",
-  "description": "Factory's commands and libraries: repository checks, the Amp plugin, GitHub workflow tasks and the Namespace Nix cache.",
+  "description": "Factory's commands and libraries: repository checks, the Amp plugin and GitHub workflow tasks, including the Namespace caches.",
   "type": "module",
   "engines": {
     "node": "26.x"
@@ -24,10 +24,6 @@
         "types": "./dist/github.d.ts",
         "default": "./dist/github.js"
       },
-      "./namespace": {
-        "types": "./dist/namespace.d.ts",
-        "default": "./dist/namespace.js"
-      },
       "./repo": {
         "types": "./dist/repo.d.ts",
         "default": "./dist/repo.js"
@@ -37,7 +33,6 @@
   "exports": {
     "./amp": "./src/amp.ts",
     "./github": "./src/github.ts",
-    "./namespace": "./src/namespace.ts",
     "./repo": "./src/repo.ts"
   },
   "bin": {
@@ -55,7 +50,6 @@
   "devDependencies": {
     "@ampcode/plugin": "0.0.0-20261217001202-gded3075",
     "@quantile-co/factory-github": "workspace:*",
-    "@quantile-co/factory-namespace": "workspace:*",
     "@quantile-co/factory-shared": "workspace:*",
     "commander": "15.1.0"
   }

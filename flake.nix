@@ -51,7 +51,6 @@
               "packages/shared/**"
               "packages/factory/**"
               "packages/github/**"
-              "packages/namespace/**"
               "packages/nix/**"
             ];
 

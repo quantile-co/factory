@@ -12,7 +12,7 @@ import { connect, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
-import { withNixCache } from "./index.ts";
+import { withNixCache } from "#namespace/index.ts";
 
 // A well-formed Nix public key; the Turbo proxy parses it.
 const publicKey = `fixture:${Buffer.alloc(32, 1).toString("base64")}`;

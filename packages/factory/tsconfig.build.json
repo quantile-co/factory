@@ -10,7 +10,7 @@
   "include": [
     "src/**/*.ts",
     "../github/src/*.ts",
-    "../namespace/src/*.ts",
+    "../github/src/namespace/*.ts",
     "../shared/src/*.ts"
   ],
   "exclude": ["**/*.test.ts"]

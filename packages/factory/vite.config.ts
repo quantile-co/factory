@@ -17,7 +17,6 @@ export default defineConfig(({ command }) => ({
       entry: {
         amp: "src/amp.ts",
         github: "src/github.ts",
-        namespace: "src/namespace.ts",
         repo: "src/repo.ts",
         "bin/factory-github": "src/bin/factory-github.ts",
         "bin/factory-repo": "src/bin/factory-repo.ts",

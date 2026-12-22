@@ -217,7 +217,7 @@ let
                   signTools.nsc
                 ])
               }    cat > "$RUNNER_TEMP/cache-list.ts" <<'CACHE_LIST'
-              ${indent 4 (builtins.readFile ../../../packages/namespace/src/cache-list.ts)}    CACHE_LIST
+              ${indent 4 (builtins.readFile ../../../packages/github/src/namespace/cache-list.ts)}    CACHE_LIST
                   ${signTools.node}/bin/node "$RUNNER_TEMP/cache-list.ts" check''
             + "\n"
             + install
@@ -294,12 +294,14 @@ let
               CACHIX_VAULT_OBJECT: sec_b5pvt4t10o
             run: |
               mkdir "$RUNNER_TEMP/sign"
+              # sign.ts imports its neighbours as #namespace/*.
+              echo '{"type":"module","imports":{"#namespace/*":"./*"}}' > "$RUNNER_TEMP/sign/package.json"
               cat > "$RUNNER_TEMP/sign/unsigned.ts" <<'UNSIGNED'
-      ${indent 8 (builtins.readFile ../../../packages/namespace/src/unsigned.ts)}        UNSIGNED
+      ${indent 8 (builtins.readFile ../../../packages/github/src/namespace/unsigned.ts)}        UNSIGNED
               cat > "$RUNNER_TEMP/sign/cache-list.ts" <<'CACHE_LIST'
-      ${indent 8 (builtins.readFile ../../../packages/namespace/src/cache-list.ts)}        CACHE_LIST
+      ${indent 8 (builtins.readFile ../../../packages/github/src/namespace/cache-list.ts)}        CACHE_LIST
               cat > "$RUNNER_TEMP/sign/sign.ts" <<'SIGN'
-      ${indent 8 (builtins.readFile ../../../packages/namespace/src/sign.ts)}        SIGN
+      ${indent 8 (builtins.readFile ../../../packages/github/src/namespace/sign.ts)}        SIGN
               ${signTools.node}/bin/node "$RUNNER_TEMP/sign/sign.ts"
     '';
   # Build's Push jobs push what Sign handed over, in the main environment,
@@ -310,7 +312,7 @@ let
             PUSH_HASHES: ''${{ needs.sign.outputs.push }}
     ${indent 8 env}      run: |
             cat > "$RUNNER_TEMP/push.ts" <<'PUSH'
-    ${indent 8 (builtins.readFile ../../../packages/namespace/src/push.ts)}        PUSH
+    ${indent 8 (builtins.readFile ../../../packages/github/src/namespace/push.ts)}        PUSH
             ${signTools.npm}/bin/node "$RUNNER_TEMP/push.ts" ${target}
   '';
   pushJobs =

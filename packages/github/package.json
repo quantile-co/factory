@@ -2,7 +2,7 @@
   "name": "@quantile-co/factory-github",
   "version": "0.0.0",
   "private": true,
-  "description": "Vercel daemon image builds and signed Nix cache publication for repository workflows.",
+  "description": "Repository workflow tasks for GitHub Actions on Namespace runners: caches, Sign, Push, daemon image builds and Code Quality.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts"
@@ -10,5 +10,8 @@
   "scripts": {
     "check": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run --maxWorkers=4"
+  },
+  "imports": {
+    "#namespace/*": "./src/namespace/*"
   }
 }

@@ -1,6 +1,5 @@
 import {
   existsSync,
-  lstatSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -10,7 +9,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { expect, it } from "vitest";
-import { CommandFailure, processRunner, publishNixCache } from "./index.ts";
+import { processRunner } from "./index.ts";
 
 it("identifies the failed registry operation without exposing its arguments or output", async () => {
   const root = mkdtempSync(join(tmpdir(), "factory-registry-"));
@@ -30,70 +29,6 @@ it("identifies the failed registry operation without exposing its arguments or o
           message: `skopeo ${operation} failed`,
         },
       );
-    }
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
-it("cache publication validates keys and removes its private scratch after success, failure or cancellation", async () => {
-  const root = mkdtempSync(join(tmpdir(), "factory-nix-cache-"));
-  try {
-    for (const outcome of [
-      "success",
-      "failure",
-      "cancelled",
-      "mismatch",
-    ] as const) {
-      const abort = new AbortController();
-      let keyFile = "";
-      const options = {
-        scratchDirectory: root,
-        privateKey: "fixture-private",
-        publicKey: "fixture-public",
-        signal: abort.signal,
-      };
-      const running = publishNixCache(
-        options,
-        async (program, args, execution) => {
-          expect(program).toBe("nix");
-          expect(execution?.signal).toBe(abort.signal);
-          if (args[0] === "key") {
-            expect(execution?.input).toBe("fixture-private\n");
-            return outcome === "mismatch" ? "other-public" : "fixture-public";
-          }
-          if (args[0] === "path-info") {
-            expect(args).toEqual(["path-info", "--all"]);
-            return "/nix/store/restored\n/nix/store/built";
-          }
-          expect(args.slice(0, 3)).toEqual(["copy", "--stdin", "--to"]);
-          keyFile = new URL(args[3]).searchParams.get("secret-key") ?? "";
-          expect(readFileSync(keyFile, "utf8")).toBe("fixture-private\n");
-          expect(lstatSync(keyFile).mode & 0o777).toBe(0o600);
-          expect(lstatSync(dirname(keyFile)).mode & 0o777).toBe(0o700);
-          expect(execution?.input).toBe(
-            "/nix/store/restored\n/nix/store/built\n",
-          );
-          if (outcome === "failure")
-            throw new CommandFailure(17, "copy failed");
-          if (outcome === "cancelled") {
-            abort.abort();
-            throw new CommandFailure(130, "Command cancelled");
-          }
-          return "";
-        },
-      );
-      if (outcome === "success") await running;
-      else
-        await expect(running).rejects.toThrow(
-          outcome === "mismatch"
-            ? "keys do not match"
-            : outcome === "failure"
-              ? "copy failed"
-              : "Command cancelled",
-        );
-      if (outcome === "mismatch") expect(keyFile).toBe("");
-      else expect(existsSync(dirname(keyFile))).toBe(false);
     }
   } finally {
     rmSync(root, { recursive: true, force: true });

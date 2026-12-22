@@ -30,7 +30,7 @@ import {
   updateList,
   uvReport,
   verifyList,
-} from "./cache-list.ts";
+} from "#namespace/cache-list.ts";
 
 const roots: string[] = [];
 afterEach(() => {

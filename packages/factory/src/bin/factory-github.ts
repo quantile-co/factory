@@ -6,7 +6,7 @@ import {
   processRunner,
   syncCodeQuality,
 } from "@quantile-co/factory-github";
-import { withNixCache } from "@quantile-co/factory-namespace";
+import { withNixCache } from "@quantile-co/factory-github";
 import { Command, Option } from "commander";
 
 const abort = new AbortController();
