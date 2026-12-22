@@ -19,7 +19,7 @@ it("GitHub Test runs the ordinary test task without the signer's token request a
       [
         "--import",
         "tsx",
-        fileURLToPath(new URL("src/bin/factory-github.ts", import.meta.url)),
+        fileURLToPath(new URL("../github/src/index.ts", import.meta.url)),
         "test",
       ],
       {

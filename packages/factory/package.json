@@ -36,8 +36,8 @@
     "./repo": "./src/repo.ts"
   },
   "bin": {
-    "factory-github": "./dist/bin/factory-github.js",
-    "factory-repo": "./dist/bin/factory-repo.js"
+    "factory-github": "./dist/github/src/index.js",
+    "factory-repo": "./dist/repo.js"
   },
   "files": [
     "dist"
@@ -50,7 +50,6 @@
   "devDependencies": {
     "@ampcode/plugin": "0.0.0-20261217001202-gded3075",
     "@quantile-co/factory-github": "workspace:*",
-    "@quantile-co/factory-shared": "workspace:*",
-    "commander": "15.1.0"
+    "@quantile-co/factory-shared": "workspace:*"
   }
 }

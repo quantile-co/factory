@@ -13,7 +13,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, expect, it } from "vitest";
 
-const bin = fileURLToPath(new URL("bin/factory-repo.ts", import.meta.url));
+const bin = fileURLToPath(new URL("repo.ts", import.meta.url));
 // The test runs from a temporary repository, which cannot resolve tsx itself.
 const tsx = import.meta.resolve("tsx");
 let root: string;

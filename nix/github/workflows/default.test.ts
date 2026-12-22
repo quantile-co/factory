@@ -402,7 +402,7 @@ it("runs the Build task at the repository root and forwards failures", () => {
       "node",
       `#!${process.execPath}
 const args = process.argv.slice(2);
-const entry = args.indexOf("packages/factory/src/bin/factory-github.ts");
+const entry = args.indexOf("packages/github/src/index.ts");
 if (entry !== -1) {
   require("node:fs").writeFileSync(process.env.TEST_WORKFLOW_RESULT, JSON.stringify({
     cwd: process.cwd(), args: args.slice(entry + 1), cache: process.env.TURBO_CACHE

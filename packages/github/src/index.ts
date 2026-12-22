@@ -10,6 +10,8 @@ import {
 } from "node:fs";
 import { constants, tmpdir, uptime } from "node:os";
 import { join } from "node:path";
+import { parseArgs } from "node:util";
+import { build } from "#build.ts";
 import {
   collectNix,
   locations,
@@ -18,6 +20,7 @@ import {
   type TurboCache,
   type TurboProxy,
 } from "#cache.ts";
+import { syncCodeQuality } from "#github.ts";
 import { namespace } from "#namespace.ts";
 import { writeUnsigned } from "#sign.ts";
 
@@ -289,5 +292,124 @@ export async function withNixCache<T>(
     await turbo?.close();
     await nix?.stop();
     rmSync(work, { recursive: true, force: true });
+  }
+}
+
+// Runs `pnpm run <task>` with the task environment; fails with its exit code.
+async function runTask(
+  task: string,
+  environment: Readonly<NodeJS.ProcessEnv>,
+  signal: AbortSignal,
+): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    const child = spawn("pnpm", ["run", task], {
+      env: environment,
+      stdio: "inherit",
+      signal,
+    });
+    let failure: Error | undefined;
+    child.on("error", (error) => {
+      failure = error;
+    });
+    child.on("close", (code) => {
+      if (code === 0 && failure === undefined) resolve();
+      else reject(failure ?? new CommandFailure(code ?? 1, `${task} failed`));
+    });
+  });
+}
+
+const usage = `Usage: factory-github <command>
+
+Repository tasks for the approved workflows, with the workflow caches.
+
+  check                     pnpm run check
+  test                      pnpm run test; Test runs the checks first
+  build [--npm <directory>] [--daemon <name>=<installable>]...
+                            test, then pack the npm package and build daemon
+                            images for the Push jobs
+  code-quality              track open Code Quality findings in one issue`;
+
+/** The factory-github command: `check`, `test`, `build` and `code-quality`. */
+async function main(
+  args: readonly string[],
+  signal: AbortSignal,
+): Promise<void> {
+  const { positionals, values } = parseArgs({
+    args: [...args],
+    allowPositionals: true,
+    options: {
+      npm: { type: "string" },
+      daemon: { type: "string", multiple: true, default: [] },
+      help: { type: "boolean", short: "h" },
+    },
+  });
+  const [command = "", ...rest] = positionals;
+  if (values.help === true) {
+    console.log(usage);
+    return;
+  }
+  if (
+    rest.length > 0 ||
+    (command !== "build" &&
+      (values.npm !== undefined || values.daemon.length > 0))
+  )
+    throw new Error(usage);
+  if (command === "code-quality") {
+    const result = await syncCodeQuality({
+      repository: process.env.GITHUB_REPOSITORY ?? "",
+      token: process.env.GH_TOKEN ?? "",
+      apiUrl: process.env.GITHUB_API_URL,
+      serverUrl: process.env.GITHUB_SERVER_URL,
+    });
+    console.log(`Code Quality tracking issue: ${result}`);
+  } else if (command === "check" || command === "test")
+    await withNixCache(
+      async (environment) => runTask(command, environment, signal),
+      process.env,
+      signal,
+    );
+  // Build runs the tests, then writes what the Push jobs push. It holds no
+  // OIDC token: on main the output goes into the unsigned file Sign checks,
+  // signs and hands to the Push jobs; elsewhere it stays in dist/build.
+  else if (command === "build")
+    await withNixCache(
+      async (environment) => {
+        await runTask("test", environment, signal);
+        const execute = processRunner(environment);
+        const root = await execute("git", ["rev-parse", "--show-toplevel"]);
+        const unsigned = process.env.QUANTILE_FACTORY_UNSIGNED_DIR ?? "";
+        await build(
+          {
+            root,
+            output: unsigned === "" ? `${root}/dist/build` : `${unsigned}/push`,
+            npm: values.npm,
+            daemons: values.daemon.map((value) => {
+              const [name = "", installable = ""] = value.split(/=(.*)/s);
+              return { name, installable };
+            }),
+            signal,
+          },
+          execute,
+        );
+      },
+      process.env,
+      signal,
+    );
+  else throw new Error(usage);
+}
+
+if (import.meta.main) {
+  const abort = new AbortController();
+  for (const name of ["SIGINT", "SIGTERM"] as const)
+    process.once(name, () => abort.abort());
+  try {
+    await main(process.argv.slice(2), abort.signal);
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exitCode = abort.signal.aborted
+      ? 130
+      : error instanceof CommandFailure
+        ? error.exitCode
+        : 1;
   }
 }

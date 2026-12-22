@@ -1,3 +1,4 @@
+#!/usr/bin/env node
 import { execFileSync, spawnSync } from "node:child_process";
 import {
   closeSync,
@@ -9,6 +10,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join, resolve } from "node:path";
+import { parseArgs } from "node:util";
 import { CommandFailure } from "@quantile-co/factory-github";
 
 /** Which checks or fixes to run, and where. */
@@ -559,4 +561,42 @@ export function check(options: RepoOptions = {}): void {
 /** Rewrite tracked files with the fixes whose config files exist. */
 export function fix(options: RepoOptions = {}): void {
   runTasks(fixes, options);
+}
+
+const usage = `Usage: factory-repo check|fix [--only <task> [paths...]] [--skip <task>...]
+
+Repository checks and fixes; each runs only when its config file exists.
+
+  check   ${checkNames.join(", ")}
+  fix     ${fixNames.join(", ")}`;
+
+/** The factory-repo command: `check` and `fix`. */
+function main(args: readonly string[]): void {
+  const { positionals, values } = parseArgs({
+    args: [...args],
+    allowPositionals: true,
+    options: {
+      only: { type: "string" },
+      skip: { type: "string", multiple: true, default: [] },
+      help: { type: "boolean", short: "h" },
+    },
+  });
+  if (values.help === true) {
+    console.log(usage);
+    return;
+  }
+  const [command, ...paths] = positionals;
+  const options = { only: values.only, skip: values.skip, paths };
+  if (command === "check") check(options);
+  else if (command === "fix") fix(options);
+  else throw new Error(usage);
+}
+
+if (import.meta.main) {
+  try {
+    main(process.argv.slice(2));
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exitCode = error instanceof CommandFailure ? error.exitCode : 1;
+  }
 }

@@ -35,10 +35,7 @@ it("tests selected Semgrep fixtures and scans source without modifying it", () =
       { recursive: true },
     );
     const repo = fileURLToPath(
-      new URL(
-        "../../packages/factory/src/bin/factory-repo.ts",
-        import.meta.url,
-      ),
+      new URL("../../packages/factory/src/repo.ts", import.meta.url),
     );
     const tsx = import.meta.resolve("tsx");
     const run = (task: string, args: string[] = []) => {
