@@ -181,7 +181,10 @@ export function github({
       const commit = commits.find(({ sha }) => sha === commitPath[1]);
       return commit === undefined
         ? new Response("", { status: 422 })
-        : Response.json(commit);
+        : Response.json({
+            ...commit,
+            files: files.map((filename) => ({ filename })),
+          });
     }
     if (path === "/actions/runs")
       return Response.json({

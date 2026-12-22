@@ -146,6 +146,18 @@ export function isRenovateConfig(path: string): boolean {
   return matchesAny(path, renovateConfigFiles);
 }
 
+/** The only files the factory app lets a marked Renovate commit change. */
+export const dependencyFiles = [
+  "**/package.json",
+  "**/pnpm-lock.yaml",
+  "**/pnpm-workspace.yaml",
+  "**/flake.lock",
+];
+
+export function isDependencyFile(path: string): boolean {
+  return matchesAny(path, dependencyFiles);
+}
+
 /** Whether a change to path needs an owner, given the repository's additions. */
 export function isCheckSquaredFile(
   path: string,

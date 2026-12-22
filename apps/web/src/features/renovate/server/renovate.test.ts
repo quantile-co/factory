@@ -140,6 +140,7 @@ it("rejects a commit that is not a verified job-token commit, and still marks th
   const other = "b".repeat(40);
   const missing = "d".repeat(40);
   const { request, check } = api({
+    files: ["pnpm-lock.yaml"],
     commits: [jobTokenCommit, { ...person, sha: other }],
   });
   const response = await markRenovateCommits(
@@ -156,6 +157,53 @@ it("rejects a commit that is not a verified job-token commit, and still marks th
   expect(check().filter(({ name }) => name === renovateMark)).toMatchObject([
     { head_sha: head },
   ]);
+});
+
+it("marks only commits that change nothing but dependency files", async () => {
+  for (const [files, marked] of [
+    [["package.json", "apps/web/package.json", "pnpm-lock.yaml"], true],
+    [["pnpm-workspace.yaml", "flake.lock"], true],
+    [["pnpm-lock.yaml", "packages/namespace/src/sign.ts"], false],
+    [["nix/github/workflows/default.nix"], false],
+    [["package.json.bak"], false],
+    [[], false],
+  ] as const) {
+    const { request, check } = api({ files, commits: [jobTokenCommit] });
+    const response = await markRenovateCommits(
+      call(oidc(), { commits: [head] }),
+      env,
+      request,
+      now,
+    );
+    expect(response.status, files.join()).toBe(marked ? 200 : 422);
+    expect(
+      check().some(({ name }) => name === renovateMark),
+      files.join(),
+    ).toBe(marked);
+  }
+});
+
+it("rejects a commit that renames another file into a dependency file", async () => {
+  const fake = github({ commits: [jobTokenCommit] });
+  const request: typeof fetch = async (input, init) => {
+    const url = input instanceof Request ? input.url : input.toString();
+    if (url === "https://token.actions.githubusercontent.com/.well-known/jwks")
+      return Response.json(jwks);
+    if (new URL(url).pathname.endsWith(`/commits/${head}`))
+      return Response.json({
+        ...jobTokenCommit,
+        files: [{ filename: "package.json", previous_filename: "build.sh" }],
+      });
+    return fake.request(input, init);
+  };
+  const response = await markRenovateCommits(
+    call(oidc(), { commits: [head] }),
+    env,
+    request,
+    now,
+  );
+  expect(response.status).toBe(422);
+  expect(fake.check()).toEqual([]);
 });
 
 it("rejects a malformed body", async () => {

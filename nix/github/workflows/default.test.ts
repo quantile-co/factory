@@ -67,7 +67,7 @@ function namespaceWorkflows(
         ];
       }).config.quantile-co.factory.github.workflows;
     in builtins.mapAttrs (name: _: builtins.readFile workflows.\${name}.configFile) {
-      check = null; test = null; build = null; github = null;
+      check = null; test = null; build = null; github = null; renovate = null;
     }`,
       ],
       { encoding: "utf8" },
@@ -233,6 +233,12 @@ it("mounts the repository's volume in every code job on every branch, without st
       writeFileSync(path, source);
       const data = workflow(path);
       const ordinary = name === "check" || name === "test";
+      // Renovate runs dependency code with a token that can write main's
+      // branches, so it never gets the main environment's secrets.
+      if (name === "renovate") {
+        expect(source).not.toMatch(/^\s*environment:/m);
+        continue;
+      }
       for (const [id, job] of Object.entries<{
         environment: string;
         "runs-on": string;

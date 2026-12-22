@@ -126,6 +126,7 @@ const github: typeof fetch = async (input, init) => {
           author: { login: "github-actions[bot]", id: 41898282 },
           committer: { login: "web-flow" },
           commit: { verification: { verified: true } },
+          files: [{ filename: "flake.lock" }],
         });
       if (method === "GET")
         return Response.json({

@@ -1,6 +1,7 @@
 import { createPublicKey, verify } from "node:crypto";
 import {
   type Commit,
+  isDependencyFile,
   isJobTokenCommit,
 } from "@quantile-co/factory-shared/check";
 import {
@@ -23,6 +24,8 @@ const issuer = "https://token.actions.githubusercontent.com";
 export const audience = "quantile-factory";
 const quantileCoId = "215202076";
 const maxCommits = 100;
+// GitHub lists at most 300 of a commit's files per page.
+const maxFiles = 300;
 
 interface Claims {
   readonly iss?: unknown;
@@ -191,9 +194,10 @@ async function found<T>(read: Promise<unknown>): Promise<T | undefined> {
 
 /**
  * Renovate's workflow on main calls this with the commits Renovate just made.
- * Each one that GitHub signed for the job token gets the quantile-factory
- * app's Renovate mark, so Check squared lets it change dependency pins
- * without an owner.
+ * Each one that GitHub signed for the job token, and that changes only
+ * dependency files, gets the quantile-factory app's Renovate mark, so Check
+ * squared lets it change dependency pins without an owner. Anything else
+ * Renovate changes needs an owner's Allow.
  */
 export const markRenovateCommits = renovateRoute(
   async (body, connect, appId) => {
@@ -210,10 +214,24 @@ export const markRenovateCommits = renovateRoute(
     const rejected: string[] = [];
     for (const sha of new Set(commits)) {
       // GitHub documents this response shape for a commit.
-      const commit = await found<Commit>(
-        github(`/repos/${repo.full_name}/commits/${sha}`),
-      );
-      if (commit === undefined || !isJobTokenCommit(commit)) {
+      const commit = await found<
+        Commit & {
+          files?: { filename: string; previous_filename?: string }[];
+        }
+      >(github(`/repos/${repo.full_name}/commits/${sha}?per_page=${maxFiles}`));
+      const files = commit?.files ?? [];
+      if (
+        commit === undefined ||
+        !isJobTokenCommit(commit) ||
+        files.length === 0 ||
+        files.length >= maxFiles ||
+        !files.every(
+          (file) =>
+            isDependencyFile(file.filename) &&
+            (file.previous_filename === undefined ||
+              isDependencyFile(file.previous_filename)),
+        )
+      ) {
         rejected.push(sha);
         continue;
       }
