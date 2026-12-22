@@ -55,10 +55,14 @@ jobs:
             --option require-sigs true /nix/store/gqfqbn5pp0id15zz4954m6bwypk2zcgq-nodejs-slim-26.13.1
           test "$(NIX_CONFIG="experimental-features = nix-command flakes" "$RUNNER_TEMP/nix-static" --store "local?root=$tools" eval --raw --expr \
             '(builtins.fetchTree { type = "tarball"; url = "https://github.com/quantile-co/factory/archive/d71ae869bb6994382f6e4c6cdc1bdbae877c8424.tar.gz"; narHash = "sha256-Fk+bS2+WwUkj3aFYTiXaLg/gtYwpikdqQTHGQ4SagZE="; }).outPath')" = /nix/store/77jrjsv5hk3i40ia7v5k94lksjjlfi0b-source
+          # Node must load every library from this store, never through its
+          # RUNPATH from the volume, so a failed listing fails the step.
+          NIX_CONFIG="experimental-features = nix-command" "$nix" --store "local?root=$tools" \
+            path-info --recursive /nix/store/gqfqbn5pp0id15zz4954m6bwypk2zcgq-nodejs-slim-26.13.1 > "$tools.closure"
           libraries=
           while read -r path; do
             libraries="$libraries$tools$path/lib:$tools$path/lib64:"
-          done < <("$nix" --store "local?root=$tools" path-info --recursive /nix/store/gqfqbn5pp0id15zz4954m6bwypk2zcgq-nodejs-slim-26.13.1)
+          done < "$tools.closure"
           if [ -e /nix/store/r3hvhzl5fxhrgn0rfy5g7rda17702pj4-glibc-2.44-57/etc/ld.so.cache ] || [ -L /nix/store/r3hvhzl5fxhrgn0rfy5g7rda17702pj4-glibc-2.44-57/etc/ld.so.cache ]; then
             echo "A planted loader cache is on the volume; clearing /nix."
             chmod -R u+w /nix

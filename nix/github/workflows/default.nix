@@ -109,10 +109,14 @@ let
     tools="$RUNNER_TEMP/tools"
     ${
       substituteTools [ signTools.node ] "--store \"local?root=$tools\" "
-    }${fetchSource "--store \"local?root=$tools\" "}libraries=
+    }${fetchSource "--store \"local?root=$tools\" "}# Node must load every library from this store, never through its
+    # RUNPATH from the volume, so a failed listing fails the step.
+    NIX_CONFIG="experimental-features = nix-command" "$nix" --store "local?root=$tools" \
+      path-info --recursive ${signTools.node} > "$tools.closure"
+    libraries=
     while read -r path; do
       libraries="$libraries$tools$path/lib:$tools$path/lib64:"
-    done < <("$nix" --store "local?root=$tools" path-info --recursive ${signTools.node})
+    done < "$tools.closure"
     if [ -e ${glibc}/etc/ld.so.cache ] || [ -L ${glibc}/etc/ld.so.cache ]; then
       echo "A planted loader cache is on the volume; clearing /nix."
       chmod -R u+w /nix
