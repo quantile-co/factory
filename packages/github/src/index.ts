@@ -2,9 +2,9 @@ import { spawn } from "node:child_process";
 import { closeSync, openSync } from "node:fs";
 import { constants } from "node:os";
 
-export { type BuildOptions, build, type Daemon } from "./build.ts";
-export { syncCodeQuality } from "./code-quality.ts";
-export { withNixCache } from "#namespace/index.ts";
+export { type BuildOptions, build, type Daemon } from "#build.ts";
+export { syncCodeQuality } from "#github.ts";
+export { withNixCache } from "#namespace.ts";
 
 export interface Execution {
   readonly input?: string;

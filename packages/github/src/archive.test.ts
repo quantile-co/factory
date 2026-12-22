@@ -8,7 +8,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
-import { readArchive, sha256, writeArchive } from "#namespace/unsigned.ts";
+import { readArchive, sha256, writeArchive } from "#archive.ts";
 
 const roots: string[] = [];
 afterEach(() => {

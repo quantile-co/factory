@@ -187,7 +187,7 @@ let
   install = "      - name: Install Nix\n";
   # Every job that mounts the volume's /nix checks it before installing Nix.
   # Then it checks the pnpm, Turbo and Go caches against main's signed list,
-  # with cache-list.ts inlined here and pinned Node and nsc from the verified
+  # with caches.ts inlined here and pinned Node and nsc from the verified
   # store, before anything reads them.
   checkVolume =
     source:
@@ -206,7 +206,7 @@ let
               - name: Check the caches
                 env:
                   NIX_CACHE_PUBLIC_KEY: ${value nixcache.publicKey}
-                  CACHE_LIST_NSC: ${signTools.nsc}/bin/nsc
+                  CACHES_NSC: ${signTools.nsc}/bin/nsc
                 run: |
                   # The volume check may leave /nix empty; without /nix/var/nix the
                   # static nix would use a store under the home directory instead.
@@ -216,9 +216,9 @@ let
                   signTools.node
                   signTools.nsc
                 ])
-              }    cat > "$RUNNER_TEMP/cache-list.ts" <<'CACHE_LIST'
-              ${indent 4 (builtins.readFile ../../../packages/github/src/namespace/cache-list.ts)}    CACHE_LIST
-                  ${signTools.node}/bin/node "$RUNNER_TEMP/cache-list.ts" check''
+              }    cat > "$RUNNER_TEMP/caches.ts" <<'CACHES'
+              ${indent 4 (builtins.readFile ../../../packages/github/src/caches.ts)}    CACHES
+                  ${signTools.node}/bin/node "$RUNNER_TEMP/caches.ts" check''
             + "\n"
             + install
           )
@@ -294,14 +294,14 @@ let
               CACHIX_VAULT_OBJECT: sec_b5pvt4t10o
             run: |
               mkdir "$RUNNER_TEMP/sign"
-              # sign.ts imports its neighbours as #namespace/*.
-              echo '{"type":"module","imports":{"#namespace/*":"./*"}}' > "$RUNNER_TEMP/sign/package.json"
-              cat > "$RUNNER_TEMP/sign/unsigned.ts" <<'UNSIGNED'
-      ${indent 8 (builtins.readFile ../../../packages/github/src/namespace/unsigned.ts)}        UNSIGNED
-              cat > "$RUNNER_TEMP/sign/cache-list.ts" <<'CACHE_LIST'
-      ${indent 8 (builtins.readFile ../../../packages/github/src/namespace/cache-list.ts)}        CACHE_LIST
+              # sign.ts imports its neighbours as #*.
+              echo '{"type":"module","imports":{"#*":"./*"}}' > "$RUNNER_TEMP/sign/package.json"
+              cat > "$RUNNER_TEMP/sign/archive.ts" <<'ARCHIVE'
+      ${indent 8 (builtins.readFile ../../../packages/github/src/archive.ts)}        ARCHIVE
+              cat > "$RUNNER_TEMP/sign/caches.ts" <<'CACHES'
+      ${indent 8 (builtins.readFile ../../../packages/github/src/caches.ts)}        CACHES
               cat > "$RUNNER_TEMP/sign/sign.ts" <<'SIGN'
-      ${indent 8 (builtins.readFile ../../../packages/github/src/namespace/sign.ts)}        SIGN
+      ${indent 8 (builtins.readFile ../../../packages/github/src/sign.ts)}        SIGN
               ${signTools.node}/bin/node "$RUNNER_TEMP/sign/sign.ts"
     '';
   # Build's Push jobs push what Sign handed over, in the main environment,
@@ -312,7 +312,7 @@ let
             PUSH_HASHES: ''${{ needs.sign.outputs.push }}
     ${indent 8 env}      run: |
             cat > "$RUNNER_TEMP/push.ts" <<'PUSH'
-    ${indent 8 (builtins.readFile ../../../packages/github/src/namespace/push.ts)}        PUSH
+    ${indent 8 (builtins.readFile ../../../packages/github/src/push.ts)}        PUSH
             ${signTools.npm}/bin/node "$RUNNER_TEMP/push.ts" ${target}
   '';
   pushJobs =

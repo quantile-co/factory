@@ -12,6 +12,6 @@
     "test": "vitest run --maxWorkers=4"
   },
   "imports": {
-    "#namespace/*": "./src/namespace/*"
+    "#*": "./src/*"
   }
 }

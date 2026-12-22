@@ -942,7 +942,7 @@ export function downloadList(
 }
 
 // The volume check, run with the pinned Node and nsc before anything reads
-// the caches. CACHE_LIST_NSC is the pinned nsc, and the job's checkout
+// the caches. CACHES_NSC is the pinned nsc, and the job's checkout
 // supplies go.sum. If the list can't be fetched or verified, it empties the
 // caches rather than fail the job.
 if (
@@ -956,7 +956,7 @@ if (
   let list: CacheList | undefined;
   try {
     list = downloadList(
-      env.CACHE_LIST_NSC ?? "",
+      env.CACHES_NSC ?? "",
       repository,
       env.NIX_CACHE_PUBLIC_KEY ?? "",
     );

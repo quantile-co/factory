@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { syncCodeQuality } from "./code-quality.ts";
+import { syncCodeQuality } from "#github.ts";
 
 const repository = "owner/repo";
 const finding = {

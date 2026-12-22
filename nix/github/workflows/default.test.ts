@@ -20,7 +20,7 @@ import { parse as parseWorkflow } from "yaml";
 
 const root = resolve(fileURLToPath(new URL("../../../", import.meta.url)));
 const source = (name: string) =>
-  readFileSync(join(root, "packages/github/src/namespace", name), "utf8");
+  readFileSync(join(root, "packages/github/src", name), "utf8");
 function workflow(path: string) {
   return parseWorkflow(readFileSync(path, "utf8"));
 }
@@ -128,11 +128,11 @@ function expectSign(
   expect(sign.permissions).toEqual({ contents: "read", "id-token": "write" });
   expect(sign.steps.some((step) => step.uses !== undefined)).toBe(false);
   expect(sign.steps[0].run).toContain("sha256sum --check --strict");
-  // Sign runs the reviewed sign.ts, unsigned.ts and cache-list.ts, inlined
+  // Sign runs the reviewed sign.ts, archive.ts and caches.ts, inlined
   // verbatim, and its own commands never check out or run repository tools.
   const inlined = [
-    ["UNSIGNED", "unsigned.ts"],
-    ["CACHE_LIST", "cache-list.ts"],
+    ["ARCHIVE", "archive.ts"],
+    ["CACHES", "caches.ts"],
     ["SIGN", "sign.ts"],
   ].map(([tag, name]) => `<<'${tag}'\n${source(name)}${tag}\n`);
   for (const text of inlined) expect(sign.steps[1].run).toContain(text);
@@ -480,17 +480,13 @@ it("deletes unsigned and tampered Nix paths from the cache volume", () => {
   expect(names.indexOf("Check the cache volume")).toBe(
     names.indexOf("Install Nix") - 2,
   );
-  // Then the pnpm, Turbo and Go caches, with the reviewed cache-list.ts
+  // Then the pnpm, Turbo and Go caches, with the reviewed caches.ts
   // inlined verbatim, before Nix or anything else reads them.
   const caches = steps[names.indexOf("Install Nix") - 1];
   expect(caches.name).toBe("Check the caches");
   expect(caches.uses).toBeUndefined();
-  expect(caches.run).toContain(
-    `<<'CACHE_LIST'\n${source("cache-list.ts")}CACHE_LIST\n`,
-  );
-  expect(caches.run).toMatch(
-    /\/bin\/node "\$RUNNER_TEMP\/cache-list\.ts" check$/m,
-  );
+  expect(caches.run).toContain(`<<'CACHES'\n${source("caches.ts")}CACHES\n`);
+  expect(caches.run).toMatch(/\/bin\/node "\$RUNNER_TEMP\/caches\.ts" check$/m);
   const step = steps[names.indexOf("Check the cache volume")];
   // Skip the download; the dev shell's nix stands in for the pinned one.
   const [download, check] = step.run.split('chmod +x "$nix"\n');
@@ -687,7 +683,7 @@ it("pushes Factory's npm package from Sign's output with OIDC on a GitHub-hosted
     NPM_PACKAGE: "@quantile-co/factory",
   });
   expect(step.run).toContain(
-    `<<'PUSH'\n${readFileSync(join(root, "packages/github/src/namespace/push.ts"), "utf8")}PUSH\n`,
+    `<<'PUSH'\n${readFileSync(join(root, "packages/github/src/push.ts"), "utf8")}PUSH\n`,
   );
   expect(step.run).toMatch(/\/bin\/node "\$RUNNER_TEMP\/push\.ts" npm\n$/);
 });

@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { expect, it } from "vitest";
-import { processRunner } from "./index.ts";
+import { processRunner } from "#index.ts";
 
 it("identifies the failed registry operation without exposing its arguments or output", async () => {
   const root = mkdtempSync(join(tmpdir(), "factory-registry-"));

@@ -1,5 +1,5 @@
 // Main's Sign job: sign and push what the All job built. It runs only this
-// file, unsigned.ts and cache-list.ts, inlined into the workflow, with Node and nsc from Nix,
+// file, archive.ts and caches.ts, inlined into the workflow, with Node and nsc from Nix,
 // and it never checks out or runs repository code. It fetches All's archive
 // from Namespace's unsigned namespace and checks it against the SHA-256 All
 // passed as a job output. It then reveals the cache signing key with the
@@ -9,7 +9,7 @@
 // signed namespace and passes them each file's SHA-256 as a job output.
 // Finally it signs the code job's report of the pnpm, Turbo and Go entries it
 // used into the repository's cache list, which the volume check trusts. It
-// imports only Node built-ins, unsigned.ts and cache-list.ts.
+// imports only Node built-ins, archive.ts and caches.ts.
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
@@ -24,14 +24,14 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { archivePath, published, readArchive } from "#archive.ts";
 import {
   downloadList,
   keySigner,
   listPath,
   parseReport,
   updateList,
-} from "#namespace/cache-list.ts";
-import { archivePath, published, readArchive } from "#namespace/unsigned.ts";
+} from "#caches.ts";
 
 const env = process.env;
 function required(name: string): string {

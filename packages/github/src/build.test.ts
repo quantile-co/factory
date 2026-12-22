@@ -10,8 +10,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { type BuildOptions, build } from "./build.ts";
-import type { Execute } from "./index.ts";
+import { type BuildOptions, build } from "#build.ts";
+import type { Execute } from "#index.ts";
 
 let root: string;
 let calls: string[];

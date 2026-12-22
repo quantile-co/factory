@@ -138,7 +138,7 @@ jobs:
       - name: Check the caches
         env:
           NIX_CACHE_PUBLIC_KEY: "quantile-co-cache-1:BTf3y3kWIqF9UNZxQa4DeLAnYLHqnHDKhTPPeKbo8bg="
-          CACHE_LIST_NSC: /nix/store/whn036b911g1mdbmjvwy1i2jis1kyq3x-namespace-cli-0.0.595/bin/nsc
+          CACHES_NSC: /nix/store/whn036b911g1mdbmjvwy1i2jis1kyq3x-namespace-cli-0.0.595/bin/nsc
         run: |
           # The volume check may leave /nix empty; without /nix/var/nix the
           # static nix would use a store under the home directory instead.
@@ -148,7 +148,7 @@ jobs:
             --option substituters 'https://cache.nixos.org https://quantile-co.cachix.org' \
             --option trusted-public-keys 'cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY= quantile-co.cachix.org-1:OM+kQzUqP3Ija8QQMUxvQNs97u6PB5/s83ZJe7c9WIQ=' \
             --option require-sigs true /nix/store/gqfqbn5pp0id15zz4954m6bwypk2zcgq-nodejs-slim-26.13.1 /nix/store/whn036b911g1mdbmjvwy1i2jis1kyq3x-namespace-cli-0.0.595
-          cat > "$RUNNER_TEMP/cache-list.ts" <<'CACHE_LIST'
+          cat > "$RUNNER_TEMP/caches.ts" <<'CACHES'
           // The signed cache list: the pnpm index rows, Turbo entries, Go build
           // actions and uv cache entries that main vouches for. Any branch can write
           // the repository's cache volume, so every job that mounts it runs `check`
@@ -1093,7 +1093,7 @@ jobs:
           }
 
           // The volume check, run with the pinned Node and nsc before anything reads
-          // the caches. CACHE_LIST_NSC is the pinned nsc, and the job's checkout
+          // the caches. CACHES_NSC is the pinned nsc, and the job's checkout
           // supplies go.sum. If the list can't be fetched or verified, it empties the
           // caches rather than fail the job.
           if (
@@ -1107,7 +1107,7 @@ jobs:
             let list: CacheList | undefined;
             try {
               list = downloadList(
-                env.CACHE_LIST_NSC ?? "",
+                env.CACHES_NSC ?? "",
                 repository,
                 env.NIX_CACHE_PUBLIC_KEY ?? "",
               );
@@ -1129,8 +1129,8 @@ jobs:
               .map((file) => readFileSync(join(root, file), "utf8"));
             console.log(checkCaches(locations(env, root), list, sums));
           }
-          CACHE_LIST
-          /nix/store/gqfqbn5pp0id15zz4954m6bwypk2zcgq-nodejs-slim-26.13.1/bin/node "$RUNNER_TEMP/cache-list.ts" check
+          CACHES
+          /nix/store/gqfqbn5pp0id15zz4954m6bwypk2zcgq-nodejs-slim-26.13.1/bin/node "$RUNNER_TEMP/caches.ts" check
 
       - name: Install Nix
         uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31.11.5

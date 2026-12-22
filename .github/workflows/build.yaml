@@ -135,7 +135,7 @@ jobs:
       - name: Check the caches
         env:
           NIX_CACHE_PUBLIC_KEY: "quantile-co-cache-1:BTf3y3kWIqF9UNZxQa4DeLAnYLHqnHDKhTPPeKbo8bg="
-          CACHE_LIST_NSC: /nix/store/whn036b911g1mdbmjvwy1i2jis1kyq3x-namespace-cli-0.0.595/bin/nsc
+          CACHES_NSC: /nix/store/whn036b911g1mdbmjvwy1i2jis1kyq3x-namespace-cli-0.0.595/bin/nsc
         run: |
           # The volume check may leave /nix empty; without /nix/var/nix the
           # static nix would use a store under the home directory instead.
@@ -145,7 +145,7 @@ jobs:
             --option substituters 'https://cache.nixos.org https://quantile-co.cachix.org' \
             --option trusted-public-keys 'cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY= quantile-co.cachix.org-1:OM+kQzUqP3Ija8QQMUxvQNs97u6PB5/s83ZJe7c9WIQ=' \
             --option require-sigs true /nix/store/gqfqbn5pp0id15zz4954m6bwypk2zcgq-nodejs-slim-26.13.1 /nix/store/whn036b911g1mdbmjvwy1i2jis1kyq3x-namespace-cli-0.0.595
-          cat > "$RUNNER_TEMP/cache-list.ts" <<'CACHE_LIST'
+          cat > "$RUNNER_TEMP/caches.ts" <<'CACHES'
           // The signed cache list: the pnpm index rows, Turbo entries, Go build
           // actions and uv cache entries that main vouches for. Any branch can write
           // the repository's cache volume, so every job that mounts it runs `check`
@@ -1090,7 +1090,7 @@ jobs:
           }
 
           // The volume check, run with the pinned Node and nsc before anything reads
-          // the caches. CACHE_LIST_NSC is the pinned nsc, and the job's checkout
+          // the caches. CACHES_NSC is the pinned nsc, and the job's checkout
           // supplies go.sum. If the list can't be fetched or verified, it empties the
           // caches rather than fail the job.
           if (
@@ -1104,7 +1104,7 @@ jobs:
             let list: CacheList | undefined;
             try {
               list = downloadList(
-                env.CACHE_LIST_NSC ?? "",
+                env.CACHES_NSC ?? "",
                 repository,
                 env.NIX_CACHE_PUBLIC_KEY ?? "",
               );
@@ -1126,8 +1126,8 @@ jobs:
               .map((file) => readFileSync(join(root, file), "utf8"));
             console.log(checkCaches(locations(env, root), list, sums));
           }
-          CACHE_LIST
-          /nix/store/gqfqbn5pp0id15zz4954m6bwypk2zcgq-nodejs-slim-26.13.1/bin/node "$RUNNER_TEMP/cache-list.ts" check
+          CACHES
+          /nix/store/gqfqbn5pp0id15zz4954m6bwypk2zcgq-nodejs-slim-26.13.1/bin/node "$RUNNER_TEMP/caches.ts" check
 
       - name: Install Nix
         uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31.11.5
@@ -1212,9 +1212,9 @@ jobs:
           CACHIX_VAULT_OBJECT: sec_b5pvt4t10o
         run: |
           mkdir "$RUNNER_TEMP/sign"
-          # sign.ts imports its neighbours as #namespace/*.
-          echo '{"type":"module","imports":{"#namespace/*":"./*"}}' > "$RUNNER_TEMP/sign/package.json"
-          cat > "$RUNNER_TEMP/sign/unsigned.ts" <<'UNSIGNED'
+          # sign.ts imports its neighbours as #*.
+          echo '{"type":"module","imports":{"#*":"./*"}}' > "$RUNNER_TEMP/sign/package.json"
+          cat > "$RUNNER_TEMP/sign/archive.ts" <<'ARCHIVE'
           // The unsigned archive: what main's code job built, handed to its Sign job
           // through Namespace's `unsigned` artifact namespace. Any branch can write that
           // namespace, so Sign trusts an archive only if its SHA-256 matches the one the
@@ -1402,8 +1402,8 @@ jobs:
             await Promise.all(Array.from({ length: 32 }, worker));
             return result;
           }
-          UNSIGNED
-          cat > "$RUNNER_TEMP/sign/cache-list.ts" <<'CACHE_LIST'
+          ARCHIVE
+          cat > "$RUNNER_TEMP/sign/caches.ts" <<'CACHES'
           // The signed cache list: the pnpm index rows, Turbo entries, Go build
           // actions and uv cache entries that main vouches for. Any branch can write
           // the repository's cache volume, so every job that mounts it runs `check`
@@ -2348,7 +2348,7 @@ jobs:
           }
 
           // The volume check, run with the pinned Node and nsc before anything reads
-          // the caches. CACHE_LIST_NSC is the pinned nsc, and the job's checkout
+          // the caches. CACHES_NSC is the pinned nsc, and the job's checkout
           // supplies go.sum. If the list can't be fetched or verified, it empties the
           // caches rather than fail the job.
           if (
@@ -2362,7 +2362,7 @@ jobs:
             let list: CacheList | undefined;
             try {
               list = downloadList(
-                env.CACHE_LIST_NSC ?? "",
+                env.CACHES_NSC ?? "",
                 repository,
                 env.NIX_CACHE_PUBLIC_KEY ?? "",
               );
@@ -2384,10 +2384,10 @@ jobs:
               .map((file) => readFileSync(join(root, file), "utf8"));
             console.log(checkCaches(locations(env, root), list, sums));
           }
-          CACHE_LIST
+          CACHES
           cat > "$RUNNER_TEMP/sign/sign.ts" <<'SIGN'
           // Main's Sign job: sign and push what the All job built. It runs only this
-          // file, unsigned.ts and cache-list.ts, inlined into the workflow, with Node and nsc from Nix,
+          // file, archive.ts and caches.ts, inlined into the workflow, with Node and nsc from Nix,
           // and it never checks out or runs repository code. It fetches All's archive
           // from Namespace's unsigned namespace and checks it against the SHA-256 All
           // passed as a job output. It then reveals the cache signing key with the
@@ -2397,7 +2397,7 @@ jobs:
           // signed namespace and passes them each file's SHA-256 as a job output.
           // Finally it signs the code job's report of the pnpm, Turbo and Go entries it
           // used into the repository's cache list, which the volume check trusts. It
-          // imports only Node built-ins, unsigned.ts and cache-list.ts.
+          // imports only Node built-ins, archive.ts and caches.ts.
           import { execFileSync, spawn } from "node:child_process";
           import { createHash } from "node:crypto";
           import {
@@ -2412,14 +2412,14 @@ jobs:
           } from "node:fs";
           import { join } from "node:path";
           import { setTimeout as delay } from "node:timers/promises";
+          import { archivePath, published, readArchive } from "#archive.ts";
           import {
             downloadList,
             keySigner,
             listPath,
             parseReport,
             updateList,
-          } from "#namespace/cache-list.ts";
-          import { archivePath, published, readArchive } from "#namespace/unsigned.ts";
+          } from "#caches.ts";
 
           const env = process.env;
           function required(name: string): string {

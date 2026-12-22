@@ -1,6 +1,6 @@
 import { copyFileSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { basename, isAbsolute, join } from "node:path";
-import type { Execute } from "./index.ts";
+import type { Execute } from "#index.ts";
 
 const slug = /^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$/;
 
