@@ -31,7 +31,6 @@ function expectProtected(job: { if: string; environment?: string }) {
 }
 
 function namespaceWorkflows(
-  context: "public" | "internal",
   nixCache: "cachix" | "namespace" = "namespace",
 ): Record<string, string> {
   return JSON.parse(
@@ -59,9 +58,7 @@ function namespaceWorkflows(
               signingSecret = "sec_fixture";
           }; }
           { quantile-co.factory.github.workflows = {
-              context = "${context}";
               nixCache = "${nixCache}";
-              turboCache = "namespace";
               goCaches = true;
               build.vcr = { teamId = "team_fixture"; teamSlug = "acme"; project = "site"; };
           }; }
@@ -182,8 +179,8 @@ function expectPushVcr(job: {
   );
 }
 
-it("keeps public Check and Test free of secrets, with an environment only on Sign, while they use the Nix cache", () => {
-  const files = namespaceWorkflows("public");
+it("keeps Check and Test free of secrets, with an environment only on Sign, while they use the Nix cache", () => {
+  const files = namespaceWorkflows();
   const temporary = mkdtempSync(join(tmpdir(), "factory-public-workflow-"));
   try {
     for (const name of ["check", "test"]) {
@@ -196,7 +193,7 @@ it("keeps public Check and Test free of secrets, with an environment only on Sig
       const steps = data.jobs.all.steps;
       expect(steps[0].with["persist-credentials"]).toBe(false);
       expect(files[name]).not.toMatch(
-        /secrets\.|nscloud-cache-action|NIX_CACHE_PRIVATE_KEY|^\s+TURBO_(?!TEAM: main$)|pull_request/,
+        /secrets\.|NIX_CACHE_PRIVATE_KEY|^\s+TURBO_(?!TEAM: main$)|pull_request/,
       );
       const task = steps.at(-1);
       expect(task.id).toBe("task");
@@ -218,10 +215,10 @@ it("keeps public Check and Test free of secrets, with an environment only on Sig
   }
 });
 
-it("gives internal checks and tests read-only Turbo and every task the Nix cache without stored signing secrets", () => {
+it("mounts the repository's volume in every code job on every branch, without stored signing secrets", () => {
   const temporary = mkdtempSync(join(tmpdir(), "factory-namespace-workflow-"));
   try {
-    const files = namespaceWorkflows("internal");
+    const files = namespaceWorkflows();
     for (const [name, source] of Object.entries(files)) {
       const path = join(temporary, `${name}.yaml`);
       writeFileSync(path, source);
@@ -229,6 +226,7 @@ it("gives internal checks and tests read-only Turbo and every task the Nix cache
       const ordinary = name === "check" || name === "test";
       for (const [id, job] of Object.entries<{
         environment: string;
+        "runs-on": string;
         permissions?: Record<string, string>;
         if: string;
         steps: Array<{
@@ -247,6 +245,10 @@ it("gives internal checks and tests read-only Turbo and every task the Nix cache
           expectPushVcr(job);
           continue;
         }
+        // Both profiles share one volume per repository.
+        expect(job["runs-on"]).toMatch(
+          /^namespace-profile-factory-(4x8|8x16);overrides\.cache-tag=repo-\$\{\{ github\.repository_id \}\}$/,
+        );
         const paths = job.steps.flatMap(
           (step) => step.with?.path?.split("\n") ?? [],
         );
@@ -303,7 +305,7 @@ it("publishes Nix outputs to Cachix or Namespace, never both", () => {
   const temporary = mkdtempSync(join(tmpdir(), "factory-nix-publisher-"));
   try {
     for (const nixCache of ["cachix", "namespace"] as const) {
-      const files = namespaceWorkflows("public", nixCache);
+      const files = namespaceWorkflows(nixCache);
       for (const name of ["check", "test", "build"]) {
         const path = join(temporary, `${nixCache}-${name}.yaml`);
         writeFileSync(path, files[name]);

@@ -18,7 +18,7 @@ env:
 jobs:
   renovate:
     if: github.ref == 'refs/heads/main'
-    runs-on: namespace-profile-factory-4x8
+    runs-on: namespace-profile-factory-4x8;overrides.cache-tag=repo-${{ github.repository_id }}
     # Renovate passes, one Check per update branch, and one Check per batch.
     timeout-minutes: 180
     # Renovate acts as this job's token. The token cannot change

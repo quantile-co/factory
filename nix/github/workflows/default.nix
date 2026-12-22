@@ -22,50 +22,10 @@ let
         source
     else
       source;
-  # Native ordinary workflows are public-safe. Only the internal opt-in adds
-  # a workspace volume. Neither ordinary job publishes.
+  # Check and Test mount the repository's volume on every branch, so their
+  # templates are used as they are, plus Go's caches if asked.
   ordinaryWorkflow =
-    phase:
-    let
-      source = builtins.readFile (../../../etc/github/workflows + "/${phase}.yaml");
-      check = phase == "check";
-      # Check runs only on pushes and dispatches, so it needs no admission;
-      # internal Test also runs from branches.
-      admission = lib.optionalString (
-        !check
-      ) "    if: github.event_name == 'workflow_dispatch' && github.ref_type == 'branch'\n";
-      gate =
-        if check then
-          "    name: All\n"
-        else
-          "    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'\n";
-      install = "      - name: Install Nix\n";
-      volume = indent 6 ''
-        - name: Mount workflow caches
-          uses: namespacelabs/nscloud-cache-action@1124a6f3ce44e5cf84cc22111530961f4d2a15f9 # v1
-          with:
-            path: |
-              /nix
-              /home/runner/.cache/pnpm-store
-              .turbo/cache
-            spacectl-version: 0.12.3
-            spacectl-system-binary: ignore
-      '';
-    in
-    if cfg.context == "public" then
-      source
-    else
-      assert lib.all (marker: lib.length (lib.splitString marker source) == 2) [
-        gate
-        install
-      ];
-      builtins.replaceStrings
-        [ gate install ]
-        [
-          ((lib.optionalString check gate) + admission)
-          ((goCachePaths volume) + "\n" + install)
-        ]
-        source;
+    phase: goCachePaths (builtins.readFile (../../../etc/github/workflows + "/${phase}.yaml"));
   # Each Nix output goes to one cache: public repositories push to Cachix,
   # private ones to Namespace and read Cachix. Jobs that run repository code
   # hold no OIDC token: on main they leave what they built in one archive,
@@ -391,19 +351,18 @@ let
       build = lib.hasInfix "      - name: Build\n" source;
       timeout = "    timeout-minutes: 30\n";
     in
+    # Sign signs every repository's Turbo artifacts, and the Namespace Nix
+    # cache's paths too.
     assert lib.assertMsg (
-      namespaceNix -> cfg.turboCache == "namespace"
-    ) "The Namespace Nix cache needs the Namespace Turbo cache";
-    assert lib.assertMsg (
-      !namespaceNix || nixcache.publicKey != "" && nixcache.tenant != "" && nixcache.signingSecret != ""
-    ) "Namespace Nix cache needs nixcache.publicKey, tenant and signingSecret";
+      nixcache.publicKey != "" && nixcache.signingSecret != "" && (namespaceNix -> nixcache.tenant != "")
+    ) "Sign needs nixcache.publicKey and signingSecret, and the Namespace Nix cache its tenant";
     assert lib.assertMsg (marker != null) "Workflow task environment changed";
     assert lib.assertMsg (
       lib.length (lib.splitString timeout source) == 2
     ) "Workflow job timeout changed";
-    # With the Namespace Turbo cache, the wrapper issues a short-lived Turbo
-    # token from the runner's identity, so no job references a stored
-    # TURBO_TOKEN.
+    # Every repository uses the Namespace Turbo cache: the wrapper issues a
+    # short-lived Turbo token from the runner's identity, so no job references
+    # a stored TURBO_TOKEN.
     builtins.replaceStrings
       [
         marker
@@ -416,9 +375,7 @@ let
           lib.replaceStrings [ "        env:\n" ] [ "        id: task\n        env:\n" ] marker
           + "          NIX_CACHE_PROVIDER: ${cfg.nixCache}\n"
           # Tasks read remote Turbo only with the key that verifies it.
-          + lib.optionalString (
-            cfg.turboCache == "namespace"
-          ) "          NIX_CACHE_PUBLIC_KEY: ${value nixcache.publicKey}\n"
+          + "          NIX_CACHE_PUBLIC_KEY: ${value nixcache.publicKey}\n"
           + "          QUANTILE_CACHE_UNSIGNED_DIR: ${unsignedDir}\n"
         )
         "direnv exec . pnpm run github:check\n"
@@ -433,14 +390,6 @@ let
 in
 {
   options.quantile-co.factory.github.workflows = {
-    context = lib.mkOption {
-      type = lib.types.enum [
-        "public"
-        "internal"
-      ];
-      default = "public";
-      description = "Ordinary CI trust context. Internal repositories opt into ordinary cache reads without a GitHub environment; platform admission and runner isolation are separate requirements.";
-    };
     github.configFile = lib.mkOption {
       type = lib.types.path;
       default = builtins.toFile "github.yaml" (
@@ -463,18 +412,10 @@ in
       default = "cachix";
       description = "Where Sign publishes the Nix outputs of Check, Test and Build. Public repositories use cachix. Private repositories use namespace: Sign signs and publishes to the Namespace cache only, and every job reads it and Cachix; it needs nixcache.publicKey, tenant and signingSecret.";
     };
-    turboCache = lib.mkOption {
-      type = lib.types.enum [
-        "local"
-        "namespace"
-      ];
-      default = if cfg.nixCache == "namespace" then "namespace" else "local";
-      description = "Remote Turbo cache. namespace gives every Check/Test/Build task a short-lived Namespace Turbo token from the runner's identity through the github:check, github:test and github:build tasks; the namespace Nix cache requires it.";
-    };
     goCaches = lib.mkOption {
       type = lib.types.bool;
       default = false;
-      description = "Mount Go caches in internal Check and Test jobs that run Go outside Nix builds.";
+      description = "Mount Go caches in Check and Test jobs that run Go outside Nix builds.";
     };
     check.configFile = lib.mkOption {
       type = lib.types.path;

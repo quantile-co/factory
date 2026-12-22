@@ -41,11 +41,7 @@
               signingSecret = "sec_nbsm8f42nk";
             };
 
-            github.workflows = {
-              context = "public";
-              turboCache = "namespace";
-              build.npm.package = "@quantile-co/factory";
-            };
+            github.workflows.build.npm.package = "@quantile-co/factory";
 
             # Check squared also protects the factory app and this rule, the
             # configs downstream repositories copy, and the code their checks run.

@@ -20,7 +20,7 @@ jobs:
     concurrency:
       group: github-code-quality
       cancel-in-progress: false
-    runs-on: namespace-profile-factory-4x8
+    runs-on: namespace-profile-factory-4x8;overrides.cache-tag=repo-${{ github.repository_id }}
     timeout-minutes: 10
     steps:
       - name: Check out repository

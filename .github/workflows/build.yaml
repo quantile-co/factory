@@ -22,7 +22,7 @@ jobs:
   build:
     name: Build
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
-    runs-on: namespace-profile-factory-4x8
+    runs-on: namespace-profile-factory-4x8;overrides.cache-tag=repo-${{ github.repository_id }}
     timeout-minutes: 30
     outputs:
       archive: ${{ steps.task.outputs.archive }}

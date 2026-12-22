@@ -13,7 +13,7 @@ env:
 jobs:
   all:
     name: All
-    runs-on: namespace-profile-factory-8x16
+    runs-on: namespace-profile-factory-8x16;overrides.cache-tag=repo-${{ github.repository_id }}
     timeout-minutes: 30
     steps:
       - name: Check out repository
@@ -21,6 +21,16 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0 # Full-history Gitleaks rejects shallow checkouts.
+
+      - name: Mount workflow caches
+        uses: namespacelabs/nscloud-cache-action@1124a6f3ce44e5cf84cc22111530961f4d2a15f9 # v1
+        with:
+          path: |
+            /nix
+            /home/runner/.cache/pnpm-store
+            .turbo/cache
+          spacectl-version: 0.12.3
+          spacectl-system-binary: ignore
 
       - name: Install Nix
         uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31.11.5
