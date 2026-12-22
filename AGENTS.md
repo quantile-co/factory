@@ -24,4 +24,4 @@ repository guides rather than copying their contents.
 - [.github/workflows/](.github/workflows/): checked-in CI and protected Build workflows.
 - [etc/github/workflows/](etc/github/workflows/): native workflow templates.
 - [nix/github/workflows/](nix/github/workflows/): workflow template options and guard tests.
-- [package.json](package.json): TypeScript checks, colocated Vitest tests and Amp skill selections.
+- [package.json](package.json): TypeScript checks and colocated Vitest tests.

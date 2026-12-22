@@ -14,13 +14,12 @@ exec > >(tee -a "$amp_logs/setup.log") 2>&1
 amp_log_pid=$!
 trap 'exec 1>&- 2>&-; wait "$amp_log_pid"' EXIT
 unset amp_logs
-# Snapshots keep files from earlier setups; retire the removed orb lifecycle plugin.
+# Snapshots keep files from earlier setups; retire the removed orb lifecycle plugin
+# and the skills earlier setups synced, keeping any the repository commits.
 rm -f "${XDG_CONFIG_HOME:-$HOME/.config}/amp/plugins/quantile-co-factory-amp.js"
+git clean -ffdxq -- .agents/skills
 # direnv loads .envrc, which configures the Nix caches before the dev shell.
 command -v direnv >/dev/null ||
     nix --extra-experimental-features 'nix-command flakes' profile add --inputs-from . nixpkgs#direnv
 direnv allow .
-direnv exec . bash -euo pipefail -c '
-  pnpm install --frozen-lockfile
-  pnpm run --if-present skills:sync
-'
+direnv exec . pnpm install --frozen-lockfile

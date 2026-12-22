@@ -172,7 +172,6 @@
             # Public package outputs.
             flake.packages = {
               amp = agents.amp;
-              hunk = agents.hunk;
               bash = pkgs.bash;
               coreutils = pkgs.coreutils;
               diffutils = pkgs.diffutils;
@@ -272,7 +271,6 @@
                 pkgs.vale
                 pkgs.yamllint
                 agents.amp
-                agents.hunk
                 pkgs.clickhouse
                 factory.clickhousectl.package
                 factory.langfuse.package

@@ -57,9 +57,9 @@ it.each(["setup", "resume"] as const)(
   },
 );
 
-it("setup installs before syncing skills, stops on failure and retires the old plugin", () => {
-  for (const failure of ["install", "skills:sync", ""]) {
-    const { home, tool, run } = hook("setup");
+it("setup installs, stops on failure and retires the old plugin and synced skills", () => {
+  for (const failure of [true, false]) {
+    const { home, repo, tool, run } = hook("setup");
     try {
       tool(
         "direnv",
@@ -67,27 +67,32 @@ it("setup installs before syncing skills, stops on failure and retires the old p
       );
       tool(
         "pnpm",
-        `case "$*" in
-  'install --frozen-lockfile') test "$FAIL" != install || exit 17; echo install >> "$HOME/order" ;;
-  'run --if-present skills:sync') test "$FAIL" != skills:sync || exit 17; echo skills >> "$HOME/order" ;;
-  *) exit 92 ;;
-esac`,
+        `test "$*" = 'install --frozen-lockfile' || exit 92
+test -z "$FAIL" || exit 17
+echo install >> "$HOME/order"`,
       );
       const plugins = join(home, ".config/amp/plugins");
       mkdirSync(plugins, { recursive: true });
       writeFileSync(join(plugins, "quantile-co-factory-amp.js"), "old");
       writeFileSync(join(plugins, "unrelated.js"), "kept");
-      const result = run({ FAIL: failure });
+      const skills = join(repo, ".agents/skills");
+      for (const skill of ["owned", "synced"]) {
+        mkdirSync(join(skills, skill), { recursive: true });
+        writeFileSync(join(skills, skill, "SKILL.md"), skill);
+      }
+      execFileSync("git", ["init", "--quiet"], { cwd: repo });
+      execFileSync("git", ["add", ".agents/skills/owned"], { cwd: repo });
+      const result = run({ FAIL: failure ? "1" : "" });
       expect(result.status, result.stdout + result.stderr).toBe(
-        failure === "" ? 0 : 17,
+        failure ? 17 : 0,
       );
       const order = existsSync(join(home, "order"))
         ? readFileSync(join(home, "order"), "utf8")
         : "";
-      expect(order).toBe(
-        { install: "", "skills:sync": "install\n", "": "install\nskills\n" }[
-          failure
-        ],
+      expect(order).toBe(failure ? "" : "install\n");
+      expect(existsSync(join(skills, "synced"))).toBe(false);
+      expect(readFileSync(join(skills, "owned/SKILL.md"), "utf8")).toBe(
+        "owned",
       );
       expect(existsSync(join(plugins, "quantile-co-factory-amp.js"))).toBe(
         false,

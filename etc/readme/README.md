@@ -6,8 +6,7 @@
   <p><em>Project description</em></p>
   <p>
     <a href="#prerequisites">Prerequisites</a> ·
-    <a href="#development">Development</a> ·
-    <a href="#skills">Skills</a>
+    <a href="#development">Development</a>
   </p>
 </div>
 
