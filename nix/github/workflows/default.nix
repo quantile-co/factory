@@ -11,26 +11,39 @@ let
     lib.concatMapStrings (
       line: (if line == "" then "" else lib.concatStrings (lib.replicate spaces " ") + line) + "\n"
     ) (lib.splitString "\n" (lib.removeSuffix "\n" value));
-  goCachePaths =
-    source:
-    if cfg.goCaches then
-      builtins.replaceStrings
-        [
+  # Go's and uv's caches, by the variable that points each tool at it. The
+  # volume check finds them through the same variables.
+  languageCaches =
+    lib.optionalAttrs cfg.goCaches {
+      GOCACHE = "/home/runner/.cache/go-build";
+      GOMODCACHE = "/home/runner/go/pkg/mod";
+    }
+    // lib.optionalAttrs cfg.pythonCaches {
+      UV_CACHE_DIR = "/home/runner/.cache/uv";
+    };
+  cachePaths =
+    builtins.replaceStrings
+      [
+        "            .turbo/cache\n"
+        "  pnpm_config_store_dir: /home/runner/.cache/pnpm-store\n"
+      ]
+      [
+        (
           "            .turbo/cache\n"
+          + lib.concatMapStrings (path: "            ${path}\n") (builtins.attrValues languageCaches)
+        )
+        (
           "  pnpm_config_store_dir: /home/runner/.cache/pnpm-store\n"
-        ]
-        [
-          "            .turbo/cache\n            /home/runner/.cache/go-build\n            /home/runner/go/pkg/mod\n"
-          # The volume check finds Go's caches here.
-          "  pnpm_config_store_dir: /home/runner/.cache/pnpm-store\n  GOCACHE: /home/runner/.cache/go-build\n  GOMODCACHE: /home/runner/go/pkg/mod\n"
-        ]
-        source
-    else
-      source;
+          + lib.concatStrings (lib.mapAttrsToList (name: path: "  ${name}: ${path}\n") languageCaches)
+          # uv would hard-link the venv to its cache, so a job that edits the
+          # venv would edit what main's report lists.
+          + lib.optionalString cfg.pythonCaches "  UV_LINK_MODE: copy\n"
+        )
+      ];
   # Check and Test mount the repository's volume on every branch, so their
-  # templates are used as they are, plus Go's caches if asked.
+  # templates are used as they are, plus Go's and uv's caches if asked.
   ordinaryWorkflow =
-    phase: goCachePaths (builtins.readFile (../../../etc/github/workflows + "/${phase}.yaml"));
+    phase: cachePaths (builtins.readFile (../../../etc/github/workflows + "/${phase}.yaml"));
   # Each Nix output goes to one cache: public repositories push to Cachix,
   # private ones to Namespace and read Cachix. Jobs that run repository code
   # hold no OIDC token: on main they leave what they built in one archive,
@@ -446,6 +459,11 @@ in
       type = lib.types.bool;
       default = false;
       description = "Mount Go caches in Check and Test jobs that run Go outside Nix builds.";
+    };
+    pythonCaches = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = "Mount uv's package cache in Check and Test jobs that install Python packages with uv. The volume check keeps only entries main's signed list names; bytecode and tool caches stay out of the volume.";
     };
     check.configFile = lib.mkOption {
       type = lib.types.path;

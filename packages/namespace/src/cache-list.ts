@@ -1,10 +1,11 @@
-// The signed cache list: the pnpm index rows, Turbo entries and Go build
-// actions that main vouches for. Any branch can write the repository's cache
-// volume, so every job that mounts it runs `check` first, which keeps only
-// what the list names or what matches its own content hash, and Go modules
-// that match go.sum. On main, the code job reports what it used, and Sign
-// signs that report into the list. The volume check and Sign run this file
-// with a pinned Node, so it imports only Node built-ins.
+// The signed cache list: the pnpm index rows, Turbo entries, Go build
+// actions and uv cache entries that main vouches for. Any branch can write
+// the repository's cache volume, so every job that mounts it runs `check`
+// first, which keeps only what the list names or what matches its own
+// content hash, and Go modules that match go.sum. On main, the code job
+// reports what it used, and Sign signs that report into the list. The volume
+// check and Sign run this file with a pinned Node, so it imports only Node
+// built-ins.
 import { execFileSync } from "node:child_process";
 import {
   createHash,
@@ -19,6 +20,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  readlinkSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -34,6 +36,8 @@ export interface Section {
   readonly turbo: Readonly<Entries>;
   /** Go build action ID → output ID. */
   readonly go: Readonly<Entries>;
+  /** Path in uv's cache → SHA-256 of a file, link or unpacked wheel. */
+  readonly uv: Readonly<Entries>;
 }
 /** What main's code job reports to its Sign job. */
 export interface Report extends Section {
@@ -54,6 +58,8 @@ interface Envelope {
 const hex64 = /^[0-9a-f]{64}$/;
 const turboHash = /^[0-9a-f]{16}$|^[0-9a-f]{64}$/;
 const pnpmKey = /^sha\d+-[A-Za-z0-9+/]+=*\t[^\t\n]+$/;
+// A relative path without empty, `.` or `..` parts.
+const uvKey = /^(?:(?!\.\.?(?:\/|$))[^/\0\n]+\/)*(?!\.\.?$)[^/\0\n]+$/;
 
 function sha256(data: string | Readonly<Uint8Array>): string {
   return createHash("sha256").update(data).digest("hex");
@@ -167,10 +173,15 @@ function record(
 }
 function section(value: unknown): Section {
   // Each field is checked by record().
-  const { turbo, go } = (value ?? {}) as { turbo?: unknown; go?: unknown };
+  const { turbo, go, uv } = (value ?? {}) as {
+    turbo?: unknown;
+    go?: unknown;
+    uv?: unknown;
+  };
   return {
     turbo: record(turbo ?? {}, turboHash, hex64),
     go: record(go ?? {}, hex64, hex64),
+    uv: record(uv ?? {}, uvKey, hex64),
   };
 }
 export function parseReport(text: string): Report {
@@ -227,7 +238,7 @@ export function updateList(
     pnpm: report.pnpm,
     sections: {
       ...previous?.sections,
-      [workflow]: { turbo: report.turbo, go: report.go },
+      [workflow]: { turbo: report.turbo, go: report.go, uv: report.uv },
     },
   };
   const text = JSON.stringify(list);
@@ -721,6 +732,89 @@ export function checkGo(
   return { deleted };
 }
 
+// uv rebuilds these on demand, and a planted index page or interpreter
+// record could change what it resolves, so the check always deletes them,
+// with each source build's unpacked tree.
+const uvVolatile = /^(?:simple|interpreter|builds)-v\d+$/;
+// What an entry holds: a file's mode and contents, a link's target, or a
+// directory's entries in order.
+function uvHash(path: string): string | undefined {
+  const stat = lstatSync(path, { throwIfNoEntry: false });
+  if (stat?.isSymbolicLink() === true)
+    return sha256(`link\0${readlinkSync(path)}`);
+  if (stat?.isFile() === true)
+    return sha256(
+      `file\0${(stat.mode & 0o111) === 0 ? "-" : "x"}\0${fileSha256(path)}`,
+    );
+  if (stat?.isDirectory() !== true) return undefined;
+  const parts: string[] = [];
+  for (const name of entries(path)) {
+    const hash = uvHash(join(path, name));
+    if (hash === undefined) return undefined;
+    parts.push(`${name}\0${hash}\n`);
+  }
+  return sha256(`directory\0${parts.join("")}`);
+}
+// Each file and link by its path, except that an unpacked wheel in
+// archive-v*, which the venv copies whole, is one entry.
+function uvEntries(
+  cache: string,
+  visit: (key: string, path: string) => void,
+  drop: (path: string) => void,
+): void {
+  const walk = (directory: string, key: string) => {
+    for (const name of entries(directory)) {
+      const path = join(directory, name);
+      const child = key === "" ? name : `${key}/${name}`;
+      if (key === "" && uvVolatile.test(name)) drop(path);
+      else if (/^sdists-v\d+\/.+\/src$/.test(child) && isDirectory(path))
+        drop(path);
+      else if (/^archive-v\d+$/.test(key) || !isDirectory(path))
+        visit(child, path);
+      else walk(path, child);
+    }
+  };
+  walk(cache, "");
+}
+/** Every entry in uv's cache, for main's report. */
+export function uvReport(cache: string): Entries {
+  const report: Entries = {};
+  uvEntries(
+    cache,
+    (key, path) => {
+      const hash = uvHash(path);
+      if (hash !== undefined && uvKey.test(key)) report[key] = hash;
+    },
+    () => undefined,
+  );
+  return report;
+}
+/**
+ * Keep only entries main listed with the same hash. uv checks a wheel's hash
+ * against uv.lock only when it downloads it, and links the venv from the
+ * unpacked copy, so an unlisted entry could put any code in the venv.
+ */
+export function checkUv(
+  cache: string,
+  listed: Readonly<Entries>,
+): { kept: number; deleted: number } {
+  let kept = 0;
+  let deleted = 0;
+  const drop = (path: string) => {
+    remove(path);
+    deleted++;
+  };
+  uvEntries(
+    cache,
+    (key, path) => {
+      if (listed[key] !== undefined && listed[key] === uvHash(path)) kept++;
+      else drop(path);
+    },
+    drop,
+  );
+  return { kept, deleted };
+}
+
 interface Locations {
   readonly pnpmStore?: string;
   readonly lockfile: string;
@@ -728,10 +822,12 @@ interface Locations {
   readonly turboRuns: string;
   readonly gocache?: string;
   readonly modcache?: string;
+  readonly uvCache?: string;
 }
 /**
  * Where the code jobs keep each cache. The workflow sets the pnpm store, and
- * GOCACHE and GOMODCACHE only when the volume holds Go's caches.
+ * GOCACHE and GOMODCACHE only when the volume holds Go's caches, and
+ * UV_CACHE_DIR only when it holds uv's.
  */
 export function locations(env: NodeJS.ProcessEnv, root: string): Locations {
   const set = (value: string | undefined) =>
@@ -743,6 +839,7 @@ export function locations(env: NodeJS.ProcessEnv, root: string): Locations {
     turboRuns: join(root, ".turbo", "runs"),
     gocache: set(env.GOCACHE),
     modcache: set(env.GOMODCACHE),
+    uvCache: set(env.UV_CACHE_DIR),
   };
 }
 /** What main's code job used, for its Sign job. */
@@ -760,6 +857,7 @@ export function report(where: Locations): Report {
         : pnpmReport(where.pnpmStore, lockfile),
     turbo: turboReport(where.turboCache, where.turboRuns),
     go: where.gocache === undefined ? {} : goReport(where.gocache),
+    uv: where.uvCache === undefined ? {} : uvReport(where.uvCache),
   };
 }
 /** Check every cache on the volume against `list`, or empty them all. */
@@ -770,9 +868,11 @@ export function checkCaches(
 ): string {
   const turbo: Entries = {};
   const go: Entries = {};
+  const uv: Entries = {};
   for (const entry of Object.values(list?.sections ?? {})) {
     Object.assign(turbo, entry.turbo);
     Object.assign(go, entry.go);
+    Object.assign(uv, entry.uv);
   }
   const lines: string[] = [];
   if (where.pnpmStore !== undefined) {
@@ -788,6 +888,10 @@ export function checkCaches(
   if (where.gocache !== undefined && where.modcache !== undefined) {
     const result = checkGo(where.gocache, where.modcache, go, goSums(sumTexts));
     lines.push(`Go: deleted ${result.deleted} cache entries.`);
+  }
+  if (where.uvCache !== undefined) {
+    const result = checkUv(where.uvCache, uv);
+    lines.push(`uv: kept ${result.kept} entries, deleted ${result.deleted}.`);
   }
   return lines.join("\n");
 }

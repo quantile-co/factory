@@ -8,6 +8,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -18,6 +19,7 @@ import {
   checkGo,
   checkPnpm,
   checkTurbo,
+  checkUv,
   goReport,
   goSums,
   keySigner,
@@ -26,6 +28,7 @@ import {
   rowHash,
   turboReport,
   updateList,
+  uvReport,
   verifyList,
 } from "./cache-list.ts";
 
@@ -63,8 +66,8 @@ function keys(name: string) {
 const main = keys("main-1");
 const sign = keySigner(main.secret, main.publicKey);
 const repository = "quantile-co/factory";
-const report = (pnpm = {}, turbo = {}, go = {}) =>
-  parseReport(JSON.stringify({ pnpm, turbo, go }));
+const report = (pnpm = {}, turbo = {}, go = {}, uv = {}) =>
+  parseReport(JSON.stringify({ pnpm, turbo, go, uv }));
 
 it("accepts only a list main signed for this repository", () => {
   const signed = updateList(
@@ -75,7 +78,7 @@ it("accepts only a list main signed for this repository", () => {
     sign,
   );
   expect(verifyList(signed, repository, main.publicKey)?.sections).toEqual({
-    check: { turbo: { ["a".repeat(16)]: "b".repeat(64) }, go: {} },
+    check: { turbo: { ["a".repeat(16)]: "b".repeat(64) }, go: {}, uv: {} },
   });
   // Another repository's list, another key, or an edited list.
   expect(verifyList(signed, "quantile-co/handbook", main.publicKey)).toBe(
@@ -136,12 +139,15 @@ it("replaces pnpm and only the reporting workflow's section", () => {
   expect(second).toEqual({
     pnpm: { "sha512-BB==\tnew@1.0.0": "3".repeat(64) },
     sections: {
-      check: { turbo: { ["a".repeat(16)]: "2".repeat(64) }, go: {} },
-      test: { turbo: {}, go: { ["4".repeat(64)]: "5".repeat(64) } },
+      check: { turbo: { ["a".repeat(16)]: "2".repeat(64) }, go: {}, uv: {} },
+      test: { turbo: {}, go: { ["4".repeat(64)]: "5".repeat(64) }, uv: {} },
     },
   });
   // A report can't smuggle in malformed entries.
   expect(() => report({ "../x": "1".repeat(64) })).toThrow("Invalid");
+  expect(() =>
+    report({}, {}, {}, { "wheels-v6/../x": "1".repeat(64) }),
+  ).toThrow("Invalid");
 });
 
 // pnpm 12's index: msgpackr records, keyed by integrity and package.
@@ -351,4 +357,67 @@ it("keeps Go actions main listed and modules that match go.sum", () => {
   writeFileSync(join(directory, "extra.go"), "package bar\n");
   expect(checkGo(gocache, modcache, listed, sums).deleted).toBe(1);
   expect(existsSync(directory)).toBe(false);
+});
+
+// uv's cache as `uv sync` leaves it: an unpacked wheel, the record that
+// links to it, a built source distribution, and files uv rebuilds.
+it("keeps only uv entries main listed, with the same contents", () => {
+  const cache = join(temporary(), "uv");
+  const file = (path: string, content: string) => {
+    mkdirSync(join(cache, path, ".."), { recursive: true });
+    writeFileSync(join(cache, path), content);
+  };
+  file("archive-v0/good/certifi/__init__.py", "clean\n");
+  file("archive-v0/good/certifi-1.0.dist-info/RECORD", "record\n");
+  file("archive-v0/other/pkg/__init__.py", "other\n");
+  file("wheels-v6/pypi/certifi/1.0-py3-none-any.http", "sha256 of the wheel");
+  symlinkSync(
+    "../../../archive-v0/good",
+    join(cache, "wheels-v6/pypi/certifi/1.0-py3-none-any"),
+  );
+  file("sdists-v9/pypi/docopt/0.6.2/rev/docopt-0.6.2-py3-none-any.whl", "whl");
+  file("sdists-v9/pypi/docopt/0.6.2/rev/src/setup.py", "setup\n");
+  file("simple-v24/pypi/certifi.rkyv", "index page");
+  file("interpreter-v4/abc/def.msgpack", "interpreter");
+  file("builds-v0/env/bin/python", "python");
+  file("CACHEDIR.TAG", "tag");
+  const listed = uvReport(cache);
+  // The report lists each wheel whole and skips what uv rebuilds.
+  expect(Object.keys(listed).sort()).toEqual([
+    "CACHEDIR.TAG",
+    "archive-v0/good",
+    "archive-v0/other",
+    "sdists-v9/pypi/docopt/0.6.2/rev/docopt-0.6.2-py3-none-any.whl",
+    "wheels-v6/pypi/certifi/1.0-py3-none-any",
+    "wheels-v6/pypi/certifi/1.0-py3-none-any.http",
+  ]);
+  delete listed["archive-v0/other"];
+  // A branch edits a listed wheel, plants a new one and repoints a link.
+  writeFileSync(
+    join(cache, "archive-v0/good/certifi/__init__.py"),
+    "PLANTED\n",
+  );
+  file("archive-v0/planted/evil.py", "evil\n");
+  expect(checkUv(cache, listed)).toEqual({ kept: 4, deleted: 7 });
+  expect(readdirSync(join(cache, "archive-v0"))).toEqual([]);
+  expect(readdirSync(cache).sort()).toEqual([
+    "CACHEDIR.TAG",
+    "archive-v0",
+    "sdists-v9",
+    "wheels-v6",
+  ]);
+  expect(readdirSync(join(cache, "sdists-v9/pypi/docopt/0.6.2/rev"))).toEqual([
+    "docopt-0.6.2-py3-none-any.whl",
+  ]);
+  // The same contents under a listed name pass, even after the edit.
+  file("archive-v0/good/certifi/__init__.py", "clean\n");
+  file("archive-v0/good/certifi-1.0.dist-info/RECORD", "record\n");
+  expect(checkUv(cache, listed)).toEqual({ kept: 5, deleted: 0 });
+  // A listed link that now points elsewhere is dropped.
+  rmSync(join(cache, "wheels-v6/pypi/certifi/1.0-py3-none-any"));
+  symlinkSync(
+    "../../../archive-v0/planted",
+    join(cache, "wheels-v6/pypi/certifi/1.0-py3-none-any"),
+  );
+  expect(checkUv(cache, listed)).toEqual({ kept: 4, deleted: 1 });
 });
