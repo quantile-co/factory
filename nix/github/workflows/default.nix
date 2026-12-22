@@ -384,7 +384,12 @@ in
     renovate.configFile = lib.mkOption {
       type = lib.types.path;
       default = builtins.toFile "renovate.yaml" (
-        checkVolume (builtins.readFile ../../../etc/github/workflows/renovate.yaml)
+        # The template runs renovate.ts from its checkout; the workflow runs
+        # it from the pinned source with the pinned Node the cache step fetched.
+        builtins.replaceStrings
+          [ "        run: node packages/github/src/renovate.ts\n" ]
+          [ "        run: ${runStep signTools.node "renovate.ts" ""}" ]
+          (checkVolume (builtins.readFile ../../../etc/github/workflows/renovate.yaml))
       );
       description = "Scheduled Renovate workflow; it needs the flake's renovate package and .github/renovate.json, and runs as the workflow's job token on the factory-4x8 runner profile.";
     };
