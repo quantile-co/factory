@@ -16,7 +16,6 @@
     ./emscripten
     ./experiential
     ./files
-    ./firebase
     ./flake
     ./git
     ./github

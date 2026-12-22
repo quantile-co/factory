@@ -416,7 +416,6 @@
         editorconfig = ./nix/editorconfig;
         emscripten = ./nix/emscripten;
         files = ./nix/files;
-        firebase = ./nix/firebase;
         flake = ./nix/flake;
         git = ./nix/git;
         github = ./nix/github;

@@ -29,7 +29,6 @@ it("lets callers replace formatting for independently selected native config ren
     in select cfg;
   in [
     (render "typescript" (cfg: cfg.typescript.withOverrides { compilerOptions.strict = false; }))
-    (render "firebase" (cfg: cfg.firebase.withOverrides { hosting.public = "out"; }))
     (render "pnpm" (cfg: cfg.pnpm.packageJsonFile))
   ]`;
   const result = spawnSync(
@@ -56,12 +55,10 @@ it("lets callers replace formatting for independently selected native config ren
       }),
   );
   expect(Object.keys(rendered).sort()).toEqual([
-    "firebase.json",
     "package.json",
     "tsconfig.json",
   ]);
   expect(rendered["tsconfig.json"].compilerOptions.strict).toBe(false);
-  expect(rendered["firebase.json"].hosting.public).toBe("out");
   expect(rendered["package.json"].packageManager).toMatch(/^pnpm@/);
 }, 150_000);
 
