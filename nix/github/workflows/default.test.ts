@@ -500,15 +500,49 @@ it("deletes unsigned and tampered Nix paths from the cache volume", () => {
             "experimental-features = nix-command\nbuild-users-group =\nsandbox = false\nsubstituters =",
         },
       }).trim();
-    const build = (name: string, text: string) =>
-      nix(
-        "build",
-        "--no-link",
-        "--print-out-paths",
-        "--impure",
-        "--expr",
-        `derivation { name = "${name}"; system = builtins.currentSystem; builder = "/bin/sh"; args = [ "-c" "echo ${text} > $out" ]; }`,
+    // Building in a diverted store needs kernel namespaces, which Namespace
+    // runners lack, so write each path and register it by hand.
+    const add = (
+      hash: string,
+      name: string,
+      text: string,
+      ...references: string[]
+    ) => {
+      const path = `/nix/store/${hash}-${name}`;
+      mkdirSync(join(volume, "nix/store"), { recursive: true });
+      writeFileSync(join(volume, path), text);
+      const nar = execFileSync(nixBin, [
+        "--extra-experimental-features",
+        "nix-command",
+        "nar",
+        "pack",
+        join(volume, path),
+      ]);
+      const sha256 = createHash("sha256").update(nar).digest("hex");
+      execFileSync(
+        join(dirname(nixBin), "nix-store"),
+        [
+          "--store",
+          `local?root=${volume}`,
+          "--register-validity",
+          "--hash-given",
+        ],
+        {
+          input: [
+            path,
+            `sha256:${sha256}`,
+            nar.length,
+            "",
+            references.length,
+            ...references,
+            "",
+          ].join("\n"),
+          stdio: ["pipe", "ignore", "inherit"],
+          env: { ...process.env, NIX_CONFIG: "build-users-group =" },
+        },
       );
+      return path;
+    };
     const key = join(temporary, "key");
     writeFileSync(key, nix("key", "generate-secret", "--key-name", "main-1"));
     const publicKey = execFileSync(
@@ -516,11 +550,11 @@ it("deletes unsigned and tampered Nix paths from the cache volume", () => {
       ["key", "convert-secret-to-public"],
       { input: readFileSync(key), encoding: "utf8" },
     ).trim();
-    const signed = build("signed", "kept");
+    const signed = add("0".repeat(32), "signed", "kept\n");
     nix("store", "sign", "--key-file", key, signed);
-    const planted = build("nix-2.35.6", "planted");
+    const planted = add("1".repeat(32), "nix-2.35.6", "planted\n");
     // Signed, but it refers to the unsigned path, so it must go too.
-    const dependent = build("uses-it", `\${builtins.storePath "${planted}"}`);
+    const dependent = add("2".repeat(32), "uses-it", `${planted}\n`, planted);
     nix("store", "sign", "--key-file", key, dependent);
     writeFileSync(join(temporary, "good.txt"), "good\n");
     const content = nix("store", "add-file", join(temporary, "good.txt"));
@@ -531,11 +565,7 @@ it("deletes unsigned and tampered Nix paths from the cache volume", () => {
     writeFileSync(join(volume, tampered), "evil\n");
     // Rewrite its database row to match, so only the content-address check
     // can tell: verify accepts an unsigned path that claims a content address.
-    const nar = execFileSync(nixBin, [
-      "nar",
-      "dump-path",
-      join(volume, tampered),
-    ]);
+    const nar = execFileSync(nixBin, ["nar", "pack", join(volume, tampered)]);
     const db = new DatabaseSync(join(volume, "nix/var/nix/db/db.sqlite"));
     db.prepare(
       "update ValidPaths set hash = ?, narSize = ? where path = ?",
