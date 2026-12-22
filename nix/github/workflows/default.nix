@@ -98,99 +98,37 @@ let
     echo "${staticNix.sha256}  $nix" | sha256sum --check --strict
     chmod +x "$nix"
   '';
-  # Any branch can write the cache volume, including its nix, its database and
-  # its profiles, so the check runs only the static nix, configured from this
-  # script alone. It keeps a path only if a trusted key signed it or its
-  # content matches its content address, deletes every other path with
-  # everything that refers to it, and removes store entries the database
-  # doesn't list, so the installer can't adopt a planted copy of itself.
+  # Any branch can write the cache volume's /nix, so cache.ts checks it with
+  # the pinned Node and source in a store under $RUNNER_TEMP, run through
+  # that store's own loader and libraries. The loader still reads its cache
+  # file from glibc's path under /nix, which the real glibc doesn't have, so
+  # a planted one means a planted /nix. Its tunables load no code, but the
+  # step clears /nix rather than run with them.
+  glibc = builtins.unsafeDiscardStringContext "${x86.nodejs-slim_26.stdenv.cc.libc}";
   checkVolumeScript = ''
-    root=''${NIX_VOLUME_ROOT:-}
-    work=$(mktemp -d)
-    trap 'rm -rf "$work"' EXIT
-    ln -s "$nix" "$work/nix-store"
-    unset NIX_REMOTE NIX_STORE_DIR NIX_STATE_DIR NIX_LOG_DIR NIX_DAEMON_SOCKET_PATH
-    export NIX_CONF_DIR=$work NIX_USER_CONF_FILES=$work/none XDG_CONFIG_HOME=$work XDG_CACHE_HOME=$work
-    export NIX_CONFIG="experimental-features = nix-command
-    trusted-public-keys = $NIX_TRUSTED_PUBLIC_KEYS
-    substituters =
-    build-users-group =
-    sandbox = false"
-    store="local?root=$root/"
-    n() { "$nix" --store "$store" "$@"; }
-    # Store paths are read-only, so make them writable before removing them.
-    clear() {
-      chmod -R u+w "$root/nix"
-      find "$root/nix" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
-    }
-    # Profiles and GC roots could point the installer at an old path; the
-    # rest is disposable.
-    rm -rf "$root/nix/var/nix/profiles" "$root/nix/var/nix/gcroots" \
-      "$root/nix/var/nix/temproots" "$root/nix/store/.links"
-    if [ ! -f "$root/nix/var/nix/db/db.sqlite" ]; then
-      echo "No Nix database on the volume; clearing /nix."
-      clear
-      exit 0
+    tools="$RUNNER_TEMP/tools"
+    ${
+      substituteTools [ signTools.node ] "--store \"local?root=$tools\" "
+    }${fetchSource "--store \"local?root=$tools\" "}libraries=
+    while read -r path; do
+      libraries="$libraries$tools$path/lib:$tools$path/lib64:"
+    done < <("$nix" --store "local?root=$tools" path-info --recursive ${signTools.node})
+    if [ -e ${glibc}/etc/ld.so.cache ] || [ -L ${glibc}/etc/ld.so.cache ]; then
+      echo "A planted loader cache is on the volume; clearing /nix."
+      chmod -R u+w /nix
+      rm -rf /nix/store /nix/var
     fi
-    # verify checks contents and signatures, but trusts any path that claims a
-    # content address, so check each claim's hash too.
-    n store verify --all --sigs-needed 1 2> "$work/verify.log" || true
-    sed -nE "s#^.*path '(/nix/store/[^']*)' (was modified|is untrusted).*#\1#p" \
-      "$work/verify.log" > "$work/bad"
-    n path-info --all --json --json-format 2 > "$work/info.json"
-    ca_check=$(cat <<'NIX'
-    let
-      root = builtins.getEnv "ROOT";
-      data = (builtins.fromJSON (builtins.readFile (builtins.getEnv "INFO"))).info;
-      sri = path: builtins.convertHash {
-        hash = builtins.hashFile "sha256" path;
-        hashAlgo = "sha256";
-        toHashFormat = "sri";
-      };
-      ok = name: value:
-        let path = root + "/nix/store/" + name;
-        in if value.ca.method == "nar" then value.ca.hash == value.narHash
-        else builtins.elem value.ca.method [ "flat" "text" ]
-          && builtins.readFileType path == "regular" && sri path == value.ca.hash;
-      bad = builtins.filter (name: data.''${name} != null && data.''${name}.ca != null
-        && !ok name data.''${name}) (builtins.attrNames data);
-    in builtins.concatStringsSep "" (map (name: "/nix/store/" + name + "\n") bad)
-    NIX
-    )
-    ROOT=$root INFO=$work/info.json n eval --impure --raw --expr "$ca_check" >> "$work/bad"
-    sort -u "$work/bad" -o "$work/bad"
-    if [ -s "$work/bad" ]; then
-      echo "Deleting $(wc -l < "$work/bad") untrusted paths and every path that refers to them:"
-      sed 's/^/  /' "$work/bad"
-      xargs "$work/nix-store" --store "$store" --query --referrers-closure < "$work/bad" |
-        sort -u > "$work/delete"
-      xargs "$nix" --store "$store" store delete --ignore-liveness < "$work/delete" > /dev/null
-    fi
-    # The installer copies a path only if it's missing, so remove every store
-    # entry the database doesn't list, and anything else under /nix.
-    n path-info --all | sed 's|^/nix/store/||' | sort > "$work/valid"
-    find "$root/nix/store" -mindepth 1 -maxdepth 1 -printf '%f\n' | sort |
-      comm -23 - "$work/valid" | sed "s|^|$root/nix/store/|" > "$work/untracked"
-    xargs -r chmod -R u+w < "$work/untracked"
-    xargs -r rm -rf < "$work/untracked"
-    find "$root/nix" -mindepth 1 -maxdepth 1 ! -name store ! -name var -exec rm -rf {} +
-    # Anything still failing means the store can't be trusted at all.
-    if ! n store verify --all --sigs-needed 1 2> "$work/verify.log" ||
-      grep -Eq "was modified|is untrusted|^error" "$work/verify.log"; then
-      echo "The Nix store on the volume still fails verification; clearing /nix:"
-      grep -E "was modified|is untrusted|^error" "$work/verify.log" || true
-      clear
-      exit 0
-    fi
-    echo "Nix store on the volume verified: $(wc -l < "$work/valid") paths kept."
+    LC_ALL=C "$tools${glibc}/lib/ld-linux-x86-64.so.2" --inhibit-cache --library-path "$libraries" \
+      "$tools${signTools.node}/bin/node" --openssl-config=/dev/null \
+      "$tools${source}/packages/github/src/cache.ts" nix
   '';
   install = "      - name: Install Nix\n";
   # Steps run packages/github from the Factory revision the repository pins,
   # never from its checkout: the static nix fetches that revision from GitHub,
   # checks it against its narHash and must land on exactly this store path.
   source = builtins.unsafeDiscardStringContext cfg.source.outPath;
-  fetchSource = ''
-    test "$(NIX_CONFIG="experimental-features = nix-command flakes" "$RUNNER_TEMP/nix-static" eval --raw --expr \
+  fetchSource = store: ''
+    test "$(NIX_CONFIG="experimental-features = nix-command flakes" "$RUNNER_TEMP/nix-static" ${store}eval --raw --expr \
       '(builtins.fetchTree { type = "tarball"; url = "https://github.com/quantile-co/factory/archive/${cfg.source.rev}.tar.gz"; narHash = "${cfg.source.narHash}"; }).outPath')" = ${source}
   '';
   # Runs a module of packages/github from the pinned source with `node`.
@@ -214,7 +152,7 @@ let
             indent 6 ''
               - name: Check the cache volume
                 env:
-                  NIX_TRUSTED_PUBLIC_KEYS: ${lib.concatStringsSep " " trustedKeys}
+                  QUANTILE_FACTORY_TRUSTED_KEYS: ${lib.concatStringsSep " " trustedKeys}
                 run: |
               ${indent 4 (fetchStaticNix + checkVolumeScript)}
               - name: Check the caches
@@ -226,11 +164,13 @@ let
                   # static nix would use a store under the home directory instead.
                   mkdir -p /nix/var/nix
               ${
-                indent 4 (substituteTools [
-                  signTools.node
-                  signTools.nsc
-                ])
-              }${indent 4 fetchSource}${indent 4 (runStep signTools.node "cache.ts" "")}''
+                indent 4 (
+                  substituteTools [
+                    signTools.node
+                    signTools.nsc
+                  ] ""
+                )
+              }${indent 4 (fetchSource "")}${indent 4 (runStep signTools.node "cache.ts" "")}''
             + "\n"
             + install
           )
@@ -240,9 +180,9 @@ let
       source;
   # Substitutes exactly these store paths with signature checks, using the
   # static nix at $RUNNER_TEMP/nix-static.
-  substituteTools = tools: ''
+  substituteTools = tools: store: ''
     # shellcheck disable=SC2086 # The tools are a list of store paths.
-    NIX_CONFIG="experimental-features = nix-command" "$RUNNER_TEMP/nix-static" build --no-link \
+    NIX_CONFIG="experimental-features = nix-command" "$RUNNER_TEMP/nix-static" ${store}build --no-link \
       --option substituters 'https://cache.nixos.org https://quantile-co.cachix.org' \
       --option trusted-public-keys 'cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY= quantile-co.cachix.org-1:OM+kQzUqP3Ija8QQMUxvQNs97u6PB5/s83ZJe7c9WIQ=' \
       --option require-sigs true ${lib.concatStringsSep " " tools}
@@ -254,7 +194,7 @@ let
         - name: Install pinned tools
           run: |
     ${indent 8 fetchStaticNix}        sudo install -d -o "$(id -u)" -g "$(id -g)" /nix /nix/var /nix/var/nix
-    ${indent 8 (substituteTools tools)}${indent 8 fetchSource}'';
+    ${indent 8 (substituteTools tools "")}${indent 8 (fetchSource "")}'';
   signJob =
     job:
     indent 2 ''

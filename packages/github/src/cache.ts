@@ -7,7 +7,7 @@
 // and Go modules that match go.sum. On main, the code job reports what it
 // used, and Sign signs that report into the list. It imports only Node
 // built-ins, so jobs run it with a pinned Node.
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import {
   createHash,
   createPrivateKey,
@@ -85,17 +85,19 @@ function isFile(path: string): boolean {
 function isDirectory(path: string): boolean {
   return lstatSync(path, { throwIfNoEntry: false })?.isDirectory() === true;
 }
-// Go leaves module directories read-only, so make a path writable first.
+// Go and Nix leave directories read-only, so make a path writable first.
 function remove(path: string): void {
-  const writable = (target: string) => {
+  const writable = (target: string, recurse: boolean) => {
     const stat = lstatSync(target, { throwIfNoEntry: false });
     if (stat?.isDirectory() !== true) return;
-    chmodSync(target, 0o700);
-    for (const name of readdirSync(target)) writable(join(target, name));
+    chmodSync(target, stat.mode | 0o700);
+    if (recurse)
+      for (const name of readdirSync(target))
+        writable(join(target, name), true);
   };
   try {
-    chmodSync(dirname(path), 0o700);
-    writable(path);
+    writable(dirname(path), false);
+    writable(path, true);
   } catch {
     /* rmSync reports what still can't be removed. */
   }
@@ -1151,6 +1153,182 @@ export async function pushTurbo(
   return hashes.length;
 }
 
+// The Nix store on the volume. Any branch can write it, including its
+// database and profiles, so the check runs only the static nix, configured
+// from here alone. It keeps a path only if a trusted key signed it or its
+// content matches its content address, deletes every other path with
+// everything that refers to it, and removes store entries the database
+// doesn't list, so the installer can't adopt a planted copy of itself.
+
+interface NixPathInfo {
+  readonly narHash: string;
+  readonly references: readonly string[];
+  readonly ca: { readonly method: string; readonly hash: string } | null;
+}
+
+/**
+ * Check the Nix store under `root` with the static `nix`, keeping only what
+ * one of `trustedKeys` signed or what matches its content address. If the
+ * store still fails verification, it clears /nix.
+ */
+export function checkNix(
+  root: string,
+  nix: string,
+  trustedKeys: string,
+): string {
+  const top = join(root, "nix");
+  const store = join(top, "store");
+  const clear = () => {
+    for (const name of entries(top)) remove(join(top, name));
+  };
+  // Profiles and GC roots could point the installer at an old path; the rest
+  // is disposable.
+  for (const path of [
+    "var/nix/profiles",
+    "var/nix/gcroots",
+    "var/nix/temproots",
+    "store/.links",
+  ])
+    remove(join(top, path));
+  if (!isFile(join(top, "var/nix/db/db.sqlite"))) {
+    clear();
+    return "No Nix database on the volume; cleared /nix.";
+  }
+  const work = mkdtempSync(join(tmpdir(), "quantile-factory-nix-"));
+  try {
+    const env = {
+      HOME: work,
+      TMPDIR: work,
+      NIX_CONF_DIR: work,
+      NIX_USER_CONF_FILES: join(work, "none"),
+      XDG_CONFIG_HOME: work,
+      XDG_CACHE_HOME: work,
+      NIX_CONFIG: [
+        "experimental-features = nix-command",
+        `trusted-public-keys = ${trustedKeys}`,
+        "substituters =",
+        "build-users-group =",
+        "sandbox = false",
+      ].join("\n"),
+    };
+    const run = (args: readonly string[], input?: string) =>
+      spawnSync(nix, ["--store", `local?root=${root}`, ...args], {
+        env,
+        input,
+        encoding: "utf8",
+        maxBuffer: 1 << 30,
+      });
+    const verify = () =>
+      run(["store", "verify", "--all", "--sigs-needed", "1"]);
+    const failures = (stderr: string) =>
+      stderr
+        .split("\n")
+        .filter((line) => /was modified|is untrusted|^error/.test(line));
+    const valid = () => {
+      const result = run([
+        "path-info",
+        "--all",
+        "--json",
+        "--json-format",
+        "2",
+      ]);
+      if (result.status !== 0) throw new Error(result.stderr);
+      // nix path-info --json-format 2 documents this shape.
+      const info = (
+        JSON.parse(result.stdout) as {
+          info: Record<string, NixPathInfo | null>;
+        }
+      ).info;
+      return new Map(
+        Object.entries(info).filter(
+          (entry): entry is [string, NixPathInfo] => entry[1] !== null,
+        ),
+      );
+    };
+    // verify checks contents and signatures, but trusts any path that claims
+    // a content address, so check each claim's hash too.
+    const bad = new Set(
+      [
+        ...verify().stderr.matchAll(
+          /path '\/nix\/store\/([^']*)' (?:was modified|is untrusted)/g,
+        ),
+      ].map((match) => match[1] ?? ""),
+    );
+    const paths = valid();
+    for (const [name, info] of paths) {
+      if (info.ca === null) continue;
+      const { method, hash } = info.ca;
+      const path = join(store, name);
+      const fileHash = () => {
+        const algorithm = hash.slice(0, hash.indexOf("-"));
+        try {
+          return `${algorithm}-${createHash(algorithm).update(readFileSync(path)).digest("base64")}`;
+        } catch {
+          return undefined;
+        }
+      };
+      const honest =
+        method === "nar"
+          ? hash === info.narHash
+          : (method === "flat" || method === "text") &&
+            isFile(path) &&
+            fileHash() === hash;
+      if (!honest) bad.add(name);
+    }
+    const lines: string[] = [];
+    if (bad.size > 0) {
+      lines.push(
+        `Deleting ${bad.size} untrusted paths and every path that refers to them:`,
+        ...[...bad].sort().map((name) => `  /nix/store/${name}`),
+      );
+      const referrers = new Map<string, string[]>();
+      for (const [name, info] of paths)
+        for (const reference of info.references)
+          if (reference !== name)
+            referrers.set(reference, [
+              ...(referrers.get(reference) ?? []),
+              name,
+            ]);
+      const doomed = new Set(bad);
+      for (const name of doomed)
+        for (const referrer of referrers.get(name) ?? []) doomed.add(referrer);
+      const deleted = run(
+        ["store", "delete", "--ignore-liveness", "--stdin"],
+        [...doomed].map((name) => `/nix/store/${name}\n`).join(""),
+      );
+      // verify wouldn't catch a false content address that survived.
+      if (deleted.status !== 0) {
+        clear();
+        return [...lines, "Couldn't delete them; cleared /nix:", deleted.stderr]
+          .join("\n")
+          .trimEnd();
+      }
+    }
+    // The installer copies a path only if it's missing, so remove every
+    // store entry the database doesn't list, and anything else under /nix.
+    const kept = valid();
+    for (const name of entries(store))
+      if (!kept.has(name)) remove(join(store, name));
+    for (const name of entries(top))
+      if (name !== "store" && name !== "var") remove(join(top, name));
+    // Anything still failing means the store can't be trusted at all.
+    const final = verify();
+    const remaining = failures(final.stderr);
+    if (final.status !== 0 || remaining.length > 0) {
+      clear();
+      return [
+        ...lines,
+        "The Nix store on the volume still fails verification; cleared /nix:",
+        ...remaining,
+      ].join("\n");
+    }
+    lines.push(`Nix store on the volume verified: ${kept.size} paths kept.`);
+    return lines.join("\n");
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+}
+
 // Nix binary caches.
 
 /**
@@ -1408,11 +1586,23 @@ export async function pushCachix(
   }
 }
 
+// `cache.ts nix` checks the volume's /nix with the static nix the step
+// fetched; `cache.ts` then checks the other caches.
 if (import.meta.main) {
-  const work = mkdtempSync(join(tmpdir(), "quantile-factory-check-"));
-  try {
-    checkVolume(namespace(process.env, work), process.env);
-  } finally {
-    rmSync(work, { recursive: true, force: true });
+  if (process.argv[2] === "nix")
+    console.log(
+      checkNix(
+        "/",
+        join(process.env.RUNNER_TEMP ?? "", "nix-static"),
+        process.env.QUANTILE_FACTORY_TRUSTED_KEYS ?? "",
+      ),
+    );
+  else {
+    const work = mkdtempSync(join(tmpdir(), "quantile-factory-check-"));
+    try {
+      checkVolume(namespace(process.env, work), process.env);
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+    }
   }
 }
