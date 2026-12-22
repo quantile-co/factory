@@ -20,6 +20,7 @@ import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
+import { locations, report } from "./cache-list.ts";
 import { startTurboProxy, type TurboProxy } from "./turbo.ts";
 import { archivePath, published, writeArchive } from "./unsigned.ts";
 
@@ -493,6 +494,8 @@ export async function withNixCache<T>(
 ): Promise<T> {
   const env = { ...environment };
   const unsigned = env.QUANTILE_CACHE_UNSIGNED_DIR ?? "";
+  // On main, Turbo records each task's hash for the report.
+  if (unsigned !== "") env.TURBO_RUN_SUMMARY = "true";
   // Each job runs on a fresh VM, so collect what was registered since it
   // booted, including the dev shell. Paths on the shared volume were
   // registered by earlier jobs, possibly branch jobs, and are never collected.
@@ -505,6 +508,11 @@ export async function withNixCache<T>(
       const context = { env, signal };
       mkdirSync(unsigned, { recursive: true });
       const count = await collectNix(join(unsigned, "nix"), since, context);
+      // What this run used from each cache, for Sign to sign into the list.
+      writeFileSync(
+        join(unsigned, "report.json"),
+        JSON.stringify(report(locations(env, process.cwd()))),
+      );
       const archive = `${unsigned}.archive`;
       const sha256 = writeArchive(unsigned, archive);
       const path = archivePath(env);

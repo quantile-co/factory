@@ -8,3 +8,8 @@ paths:
     ignore:
       # Actionlint 1.7.12 predates this documented Actions permission.
       - '^unknown permission scope "code-quality"\.'
+  .github/workflows/{build,check,test}.yaml:
+    ignore:
+      # Actionlint 1.7.12 predates Sign's documented concurrency queue
+      # (rhysd/actionlint#657).
+      - '^unexpected key "queue" for "concurrency" section\.'

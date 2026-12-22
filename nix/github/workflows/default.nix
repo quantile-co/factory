@@ -15,9 +15,14 @@ let
     source:
     if cfg.goCaches then
       builtins.replaceStrings
-        [ "            .turbo/cache\n" ]
+        [
+          "            .turbo/cache\n"
+          "  pnpm_config_store_dir: /home/runner/.cache/pnpm-store\n"
+        ]
         [
           "            .turbo/cache\n            /home/runner/.cache/go-build\n            /home/runner/go/pkg/mod\n"
+          # The volume check finds Go's caches here.
+          "  pnpm_config_store_dir: /home/runner/.cache/pnpm-store\n  GOCACHE: /home/runner/.cache/go-build\n  GOMODCACHE: /home/runner/go/pkg/mod\n"
         ]
         source
     else
@@ -168,6 +173,9 @@ let
   '';
   install = "      - name: Install Nix\n";
   # Every job that mounts the volume's /nix checks it before installing Nix.
+  # Then it checks the pnpm, Turbo and Go caches against main's signed list,
+  # with cache-list.ts inlined here and pinned Node and nsc from the verified
+  # store, before anything reads them.
   checkVolume =
     source:
     if lib.hasInfix "nscloud-cache-action" source && lib.hasInfix "            /nix\n" source then
@@ -181,7 +189,23 @@ let
                 env:
                   NIX_TRUSTED_PUBLIC_KEYS: ${lib.concatStringsSep " " trustedKeys}
                 run: |
-              ${indent 4 (fetchStaticNix + checkVolumeScript)}''
+              ${indent 4 (fetchStaticNix + checkVolumeScript)}
+              - name: Check the caches
+                env:
+                  NIX_CACHE_PUBLIC_KEY: ${value nixcache.publicKey}
+                  CACHE_LIST_NSC: ${signTools.nsc}/bin/nsc
+                run: |
+                  # The volume check may leave /nix empty; without /nix/var/nix the
+                  # static nix would use a store under the home directory instead.
+                  mkdir -p /nix/var/nix
+              ${
+                indent 4 (substituteTools [
+                  signTools.node
+                  signTools.nsc
+                ])
+              }    cat > "$RUNNER_TEMP/cache-list.ts" <<'CACHE_LIST'
+              ${indent 4 (builtins.readFile ../../../packages/namespace/src/cache-list.ts)}    CACHE_LIST
+                  ${signTools.node}/bin/node "$RUNNER_TEMP/cache-list.ts" check''
             + "\n"
             + install
           )
@@ -189,20 +213,22 @@ let
         source
     else
       source;
+  # Substitutes exactly these store paths with signature checks, using the
+  # static nix at $RUNNER_TEMP/nix-static.
+  substituteTools = tools: ''
+    # shellcheck disable=SC2086 # The tools are a list of store paths.
+    NIX_CONFIG="experimental-features = nix-command" "$RUNNER_TEMP/nix-static" build --no-link \
+      --option substituters 'https://cache.nixos.org https://quantile-co.cachix.org' \
+      --option trusted-public-keys 'cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY= quantile-co.cachix.org-1:OM+kQzUqP3Ija8QQMUxvQNs97u6PB5/s83ZJe7c9WIQ=' \
+      --option require-sigs true ${lib.concatStringsSep " " tools}
+  '';
   # Jobs in the main environment run no actions: they fetch the static nix,
   # then substitute exactly these store paths with signature checks.
   installTools = tools: ''
         - name: Install pinned tools
-          env:
-            TOOLS: ${lib.concatStringsSep " " tools}
           run: |
     ${indent 8 fetchStaticNix}        sudo install -d -o "$(id -u)" -g "$(id -g)" /nix /nix/var /nix/var/nix
-            # shellcheck disable=SC2086 # TOOLS is a list of store paths.
-            NIX_CONFIG="experimental-features = nix-command" "$nix" build --no-link \
-              --option substituters 'https://cache.nixos.org https://quantile-co.cachix.org' \
-              --option trusted-public-keys 'cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY= quantile-co.cachix.org-1:OM+kQzUqP3Ija8QQMUxvQNs97u6PB5/s83ZJe7c9WIQ=' \
-              --option require-sigs true $TOOLS
-  '';
+    ${indent 8 (substituteTools tools)}'';
   signJob =
     job:
     indent 2 ''
@@ -218,10 +244,12 @@ let
         environment:
           name: main
           deployment: false
-        # Every Sign in the repository runs one at a time, and none is cancelled.
+        # Every Sign in the repository runs one at a time, and none is cancelled,
+        # so each one reads the cache list the last one wrote.
         concurrency:
           group: main
           cancel-in-progress: false
+          queue: max
         # A raw runner, so it mounts no shared cache volume.
         runs-on: nscloud-ubuntu-24.04-amd64-2x4
         permissions:
@@ -255,6 +283,8 @@ let
               mkdir "$RUNNER_TEMP/sign"
               cat > "$RUNNER_TEMP/sign/unsigned.ts" <<'UNSIGNED'
       ${indent 8 (builtins.readFile ../../../packages/namespace/src/unsigned.ts)}        UNSIGNED
+              cat > "$RUNNER_TEMP/sign/cache-list.ts" <<'CACHE_LIST'
+      ${indent 8 (builtins.readFile ../../../packages/namespace/src/cache-list.ts)}        CACHE_LIST
               cat > "$RUNNER_TEMP/sign/sign.ts" <<'SIGN'
       ${indent 8 (builtins.readFile ../../../packages/namespace/src/sign.ts)}        SIGN
               ${signTools.node}/bin/node "$RUNNER_TEMP/sign/sign.ts"

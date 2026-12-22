@@ -1,21 +1,17 @@
 // Main's Sign job: sign and push what the All job built. It runs only this
-// file and unsigned.ts, inlined into the workflow, with Node and nsc from Nix,
+// file, unsigned.ts and cache-list.ts, inlined into the workflow, with Node and nsc from Nix,
 // and it never checks out or runs repository code. It fetches All's archive
 // from Namespace's unsigned namespace and checks it against the SHA-256 All
 // passed as a job output. It then reveals the cache signing key with the
 // job's GitHub OIDC token, signs the Turbo artifacts and Nix narinfos, and
 // pushes them to the Namespace Turbo cache and to Cachix or the Namespace Nix
 // cache. In Build it also copies what the Push jobs push into Namespace's
-// signed namespace and passes them each file's SHA-256 as a job output. It
-// imports only Node built-ins and unsigned.ts.
+// signed namespace and passes them each file's SHA-256 as a job output.
+// Finally it signs the code job's report of the pnpm, Turbo and Go entries it
+// used into the repository's cache list, which the volume check trusts. It
+// imports only Node built-ins, unsigned.ts and cache-list.ts.
 import { execFileSync, spawn } from "node:child_process";
-import {
-  createHash,
-  createPrivateKey,
-  createPublicKey,
-  sign,
-  type KeyObject,
-} from "node:crypto";
+import { createHash } from "node:crypto";
 import {
   appendFileSync,
   existsSync,
@@ -28,6 +24,13 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import {
+  downloadList,
+  keySigner,
+  listPath,
+  parseReport,
+  updateList,
+} from "./cache-list.ts";
 import { archivePath, published, readArchive } from "./unsigned.ts";
 
 const env = process.env;
@@ -97,34 +100,36 @@ async function reveal(audience: string, object: string): Promise<string> {
   return value.trim();
 }
 
-// Nix keys are name:base64(64-byte Ed25519 secret) and name:base64(32-byte
-// public key); signatures are name:base64(signature).
-function signer(secret: string): (message: string) => string {
-  const separator = secret.indexOf(":");
-  const name = secret.slice(0, separator);
-  const raw = Buffer.from(secret.slice(separator + 1), "base64");
-  if (separator < 1 || raw.length !== 64)
-    throw new Error("Invalid cache signing key");
-  const key: KeyObject = createPrivateKey({
-    key: {
-      kty: "OKP",
-      crv: "Ed25519",
-      d: raw.subarray(0, 32).toString("base64url"),
-      x: raw.subarray(32).toString("base64url"),
-    },
-    format: "jwk",
-  });
-  // createPublicKey exports the key the seed derives, not the stored half.
-  const derived = createPublicKey(key).export({ format: "jwk" }).x ?? "";
-  if (
-    `${name}:${Buffer.from(derived, "base64url").toString("base64")}` !==
-    publicKey
-  )
-    throw new Error(
-      "The cache signing key does not match NIX_CACHE_PUBLIC_KEY",
-    );
-  return (message) =>
-    `${name}:${sign(null, Buffer.from(message), key).toString("base64")}`;
+// Main's report replaces the pnpm rows and this workflow's section of the
+// signed list. Sign jobs run one at a time, so none loses another's update.
+function signList(sign: (message: string) => string): void {
+  const report = join(unsigned, "report.json");
+  if (!existsSync(report)) return;
+  const repository = required("GITHUB_REPOSITORY");
+  const workflow = /\/\.github\/workflows\/([\w.-]+)\.ya?ml@/.exec(
+    required("GITHUB_WORKFLOW_REF"),
+  )?.[1];
+  if (workflow === undefined) throw new Error("Invalid GITHUB_WORKFLOW_REF");
+  const file = join(work, "cache-list.json");
+  writeFileSync(
+    file,
+    updateList(
+      downloadList(nsc, repository, publicKey),
+      repository,
+      workflow,
+      parseReport(readFileSync(report, "utf8")),
+      sign,
+    ),
+  );
+  nscRun([
+    "artifact",
+    "upload",
+    file,
+    listPath(repository),
+    "--namespace",
+    "signed",
+  ]);
+  console.log(`Signed the ${workflow} section of the cache list.`);
 }
 
 function files(directory: string): string[] {
@@ -448,14 +453,16 @@ try {
   const nix = join(unsigned, "nix");
   const infos = await unpublished(narinfos(nix));
   const turbo = files(join(unsigned, "turbo")).length > 0;
+  const report = existsSync(join(unsigned, "report.json"));
   let sign: ((message: string) => string) | undefined;
-  if (turbo || (provider === "namespace" && infos.length > 0)) {
+  if (report || turbo || (provider === "namespace" && infos.length > 0)) {
     if (publicKey === "") throw new Error("Missing NIX_CACHE_PUBLIC_KEY");
-    sign = signer(
+    sign = keySigner(
       await reveal(
         "namespace-nix-signing",
         required("NIX_CACHE_SIGNING_SECRET"),
       ),
+      publicKey,
     );
   }
   const artifacts = sign === undefined ? 0 : await pushTurbo(sign);
@@ -469,6 +476,7 @@ try {
     `Pushed ${artifacts} Turbo artifacts and ${infos.length} Nix paths to ${provider}.`,
   );
   handOff();
+  if (sign !== undefined) signList(sign);
 } finally {
   rmSync(work, { recursive: true, force: true });
 }

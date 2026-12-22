@@ -19,6 +19,8 @@ import { expect, it } from "vitest";
 import { parse as parseWorkflow } from "yaml";
 
 const root = resolve(fileURLToPath(new URL("../../../", import.meta.url)));
+const source = (name: string) =>
+  readFileSync(join(root, "packages/namespace/src", name), "utf8");
 function workflow(path: string) {
   return parseWorkflow(readFileSync(path, "utf8"));
 }
@@ -123,18 +125,24 @@ function expectSign(
   expect(sign.environment).toEqual({ name: "main", deployment: false });
   expect(sign["runs-on"]).toBe("nscloud-ubuntu-24.04-amd64-2x4");
   expect(sign.permissions).toEqual({ contents: "read", "id-token": "write" });
-  expect(JSON.stringify(sign.steps)).not.toMatch(
-    /actions\/checkout|nscloud-cache-action|pnpm |direnv|install-nix-action/,
-  );
   expect(sign.steps.some((step) => step.uses !== undefined)).toBe(false);
   expect(sign.steps[0].run).toContain("sha256sum --check --strict");
-  // Sign runs the reviewed sign.ts and unsigned.ts, inlined verbatim.
-  const source = (name: string) =>
-    readFileSync(join(root, "packages/namespace/src", name), "utf8");
-  expect(sign.steps[1].run).toContain(
-    `<<'UNSIGNED'\n${source("unsigned.ts")}UNSIGNED\n`,
+  // Sign runs the reviewed sign.ts, unsigned.ts and cache-list.ts, inlined
+  // verbatim, and its own commands never check out or run repository tools.
+  const inlined = [
+    ["UNSIGNED", "unsigned.ts"],
+    ["CACHE_LIST", "cache-list.ts"],
+    ["SIGN", "sign.ts"],
+  ].map(([tag, name]) => `<<'${tag}'\n${source(name)}${tag}\n`);
+  for (const text of inlined) expect(sign.steps[1].run).toContain(text);
+  const commands = sign.steps
+    .map((step) =>
+      inlined.reduce((run, text) => run.replace(text, ""), step.run ?? ""),
+    )
+    .join("\n");
+  expect(commands).not.toMatch(
+    /actions\/checkout|nscloud-cache-action|pnpm |direnv|install-nix-action/,
   );
-  expect(sign.steps[1].run).toContain(`<<'SIGN'\n${source("sign.ts")}SIGN\n`);
   // Sign trusts only the archive whose SHA-256 All passed it, and every Sign
   // in the repository runs one at a time.
   expect(sign.steps[1].env?.ARCHIVE_SHA256).toBe(
@@ -146,6 +154,7 @@ function expectSign(
   expect(sign.concurrency).toEqual({
     group: "main",
     "cancel-in-progress": false,
+    queue: "max",
   });
 }
 
@@ -452,7 +461,18 @@ it("deletes unsigned and tampered Nix paths from the cache volume", () => {
     .steps;
   const names = steps.map((step: { name: string }) => step.name);
   expect(names.indexOf("Check the cache volume")).toBe(
-    names.indexOf("Install Nix") - 1,
+    names.indexOf("Install Nix") - 2,
+  );
+  // Then the pnpm, Turbo and Go caches, with the reviewed cache-list.ts
+  // inlined verbatim, before Nix or anything else reads them.
+  const caches = steps[names.indexOf("Install Nix") - 1];
+  expect(caches.name).toBe("Check the caches");
+  expect(caches.uses).toBeUndefined();
+  expect(caches.run).toContain(
+    `<<'CACHE_LIST'\n${source("cache-list.ts")}CACHE_LIST\n`,
+  );
+  expect(caches.run).toMatch(
+    /\/bin\/node "\$RUNNER_TEMP\/cache-list\.ts" check$/m,
   );
   const step = steps[names.indexOf("Check the cache volume")];
   // Skip the download; the dev shell's nix stands in for the pinned one.
