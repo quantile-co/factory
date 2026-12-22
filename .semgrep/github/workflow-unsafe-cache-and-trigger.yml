@@ -1,0 +1,62 @@
+rules:
+  - id: github-workflow-shared-cache
+    languages: [yaml]
+    severity: ERROR
+    message: >-
+      Branches can write GitHub's Actions cache, and main restores from it, so
+      a branch could poison what main builds. Use the repository's Namespace
+      cache volume, which every job checks against main's signed list.
+    pattern-either:
+      - patterns:
+          - pattern: "uses: $ACTION"
+          - metavariable-regex:
+              metavariable: $ACTION
+              regex: (?i)^actions/cache(/(restore|save))?@
+      # Setup actions that cache through GitHub's Actions cache when asked.
+      - patterns:
+          - pattern-inside: |
+              uses: $ACTION
+              ...
+          - pattern-either:
+              - pattern: "cache: $VALUE"
+              - pattern: "cache-dependency-path: $VALUE"
+              - pattern: "enable-cache: $VALUE"
+              - pattern: "bundler-cache: $VALUE"
+          - metavariable-regex:
+              metavariable: $ACTION
+              regex: (?i)^[^/]+/setup-[\w-]+@
+          # false or an empty string turns the cache off.
+          - metavariable-regex:
+              metavariable: $VALUE
+              regex: ^(?!(false|''|"")?$)
+      # setup-go caches unless told not to.
+      - patterns:
+          - pattern: |
+              uses: $ACTION
+              ...
+          - metavariable-regex:
+              metavariable: $ACTION
+              regex: (?i)^actions/setup-go@
+          - pattern-not: |
+              uses: $ACTION
+              with:
+                ...
+                cache: false
+                ...
+  - id: github-workflow-privileged-trigger
+    languages: [yaml]
+    severity: ERROR
+    message: >-
+      pull_request_target, workflow_run and issue_comment run main's workflow
+      with main's secrets and caches on events anyone can cause, such as a
+      pull request from a fork. Use pull_request or push instead.
+    patterns:
+      - pattern-inside: |
+          on: ...
+      - pattern-either:
+          - pattern: |
+              $TRIGGER: ...
+          - pattern: $TRIGGER
+      - metavariable-regex:
+          metavariable: $TRIGGER
+          regex: ^(pull_request_target|workflow_run|issue_comment)$

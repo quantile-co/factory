@@ -1,0 +1,69 @@
+on: push
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      # ruleid: github-workflow-shared-cache
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache
+          key: x
+      # ruleid: github-workflow-shared-cache
+      - uses: actions/cache/restore@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          # ruleid: github-workflow-shared-cache
+          cache: pnpm
+      - uses: astral-sh/setup-uv@v6
+        with:
+          # ruleid: github-workflow-shared-cache
+          enable-cache: true
+      # ruleid: github-workflow-shared-cache
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27"
+      # ok: github-workflow-shared-cache
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27"
+          cache: false
+      # ok: github-workflow-shared-cache
+      - uses: namespacelabs/nscloud-cache-action@1124a6f3ce44e5cf84cc22111530961f4d2a15f9 # v1
+        with:
+          cache: pnpm
+      # ok: github-workflow-shared-cache
+      - run: echo "uses actions/cache@v4 in a comment"
+      # ok: github-workflow-shared-cache
+      - uses: actions/setup-node@v4
+        with:
+          cache: ""
+---
+# ruleid: github-workflow-privileged-trigger
+on: pull_request_target
+jobs: {}
+---
+# ruleid: github-workflow-privileged-trigger
+on: [push, workflow_run]
+jobs: {}
+---
+on:
+  push:
+    branches: [main]
+  # ruleid: github-workflow-privileged-trigger
+  issue_comment:
+    types: [created]
+  # ruleid: github-workflow-privileged-trigger
+  workflow_run:
+    workflows: [Check]
+  # ok: github-workflow-privileged-trigger
+  pull_request:
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      # ok: github-workflow-privileged-trigger
+      - run: echo workflow_run
+        env:
+          # ok: github-workflow-privileged-trigger
+          issue_comment: x
