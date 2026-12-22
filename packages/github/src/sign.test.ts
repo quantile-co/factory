@@ -8,14 +8,14 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
-import { readArchive, sha256, writeArchive } from "#archive.ts";
+import { pack, sha256, unpack } from "#sign.ts";
 
 const roots: string[] = [];
 afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true });
 });
 
-// An archive of two items, plus the bytes and SHA-256 All would report.
+// An unsigned file of two items, plus the bytes and SHA-256 All would report.
 function fixture() {
   const root = mkdtempSync(join(tmpdir(), "factory-unsigned-"));
   roots.push(root);
@@ -23,51 +23,48 @@ function fixture() {
   mkdirSync(join(source, "nix/nar"), { recursive: true });
   writeFileSync(join(source, "nix/nar/a.nar"), "nar bytes");
   writeFileSync(join(source, "turbo.tar.zst"), "turbo bytes");
-  const archive = join(root, "unsigned.archive");
-  const hash = writeArchive(source, archive);
-  return { root, archive, hash, bytes: readFileSync(archive) };
+  const file = join(root, "unsigned");
+  const hash = pack(source, file);
+  return { root, file, hash, bytes: readFileSync(file) };
 }
 
-// Rewrite the archive and return the SHA-256 a dishonest All would report.
-function tamper(archive: string, bytes: Buffer): string {
-  writeFileSync(archive, bytes);
+// Rewrite the unsigned file and return the SHA-256 a dishonest All would report.
+function tamper(file: string, bytes: Buffer): string {
+  writeFileSync(file, bytes);
   return sha256(bytes);
 }
 
-it("unpacks the archive whose SHA-256 the code job reported", () => {
-  const { root, archive, hash } = fixture();
+it("unpacks the unsigned file whose SHA-256 the code job reported", () => {
+  const { root, file, hash } = fixture();
   const out = join(root, "out");
-  expect(readArchive(archive, out, hash)).toEqual([
-    "nix/nar/a.nar",
-    "turbo.tar.zst",
-  ]);
+  expect(unpack(file, out, hash)).toEqual(["nix/nar/a.nar", "turbo.tar.zst"]);
   expect(readFileSync(join(out, "nix/nar/a.nar"), "utf8")).toBe("nar bytes");
   expect(readFileSync(join(out, "turbo.tar.zst"), "utf8")).toBe("turbo bytes");
 });
 
-it("refuses an archive that a branch replaced after main uploaded it", () => {
-  const { root, archive, hash, bytes } = fixture();
+it("refuses an unsigned file that a branch replaced after main uploaded it", () => {
+  const { root, file, hash, bytes } = fixture();
   tamper(
-    archive,
+    file,
     Buffer.from(
       bytes.toString("latin1").replace("nar bytes", "bad bytes"),
       "latin1",
     ),
   );
-  expect(() => readArchive(archive, join(root, "out"), hash)).toThrow(
+  expect(() => unpack(file, join(root, "out"), hash)).toThrow(
     "does not match the SHA-256",
   );
 });
 
-it("refuses items that don't match the list inside the archive", () => {
-  const { root, archive, bytes } = fixture();
+it("refuses items that don't match the list inside the unsigned file", () => {
+  const { root, file, bytes } = fixture();
   const text = bytes.toString("latin1");
   // Same length, so only the hash check can catch it.
   const altered = tamper(
-    archive,
+    file,
     Buffer.from(text.replace("nar bytes", "bad bytes"), "latin1"),
   );
-  expect(() => readArchive(archive, join(root, "altered"), altered)).toThrow(
+  expect(() => unpack(file, join(root, "altered"), altered)).toThrow(
     "nix/nar/a.nar does not match its list",
   );
 
@@ -77,19 +74,19 @@ it("refuses items that don't match the list inside the archive", () => {
   header.writeUInt32BE(name.length, 0);
   header.writeUInt32BE(1, 8);
   const extra = tamper(
-    archive,
+    file,
     Buffer.concat([bytes, header, name, Buffer.from("x")]),
   );
-  expect(() => readArchive(archive, join(root, "extra"), extra)).toThrow(
+  expect(() => unpack(file, join(root, "extra"), extra)).toThrow(
     "extra does not match its list",
   );
 
-  // A list naming an item the archive leaves out.
+  // A list naming an item the unsigned file leaves out.
   const truncated = tamper(
-    archive,
+    file,
     bytes.subarray(0, text.lastIndexOf("turbo.tar.zst") - 12),
   );
-  expect(() => readArchive(archive, join(root, "missing"), truncated)).toThrow(
+  expect(() => unpack(file, join(root, "missing"), truncated)).toThrow(
     "missing items",
   );
 });
@@ -99,22 +96,22 @@ it("refuses item names that would escape the output directory", () => {
   const source = join(root, "escape");
   mkdirSync(source);
   writeFileSync(join(source, "a b"), "x");
-  expect(() => writeArchive(source, join(root, "escape.archive"))).toThrow(
-    "Invalid archive item a b",
+  expect(() => pack(source, join(root, "escape.unsigned"))).toThrow(
+    "Invalid unsigned item a b",
   );
-  const { archive, bytes } = fixture();
+  const { file, bytes } = fixture();
   const text = bytes.toString("latin1");
   // Rename the turbo.tar.zst item, not its list entry, to a same-length name
   // that climbs out.
   const escaped = tamper(
-    archive,
+    file,
     Buffer.concat([
       bytes.subarray(0, text.lastIndexOf("turbo.tar.zst")),
       Buffer.from("../../evil.zs"),
       bytes.subarray(text.lastIndexOf("turbo.tar.zst") + 13),
     ]),
   );
-  expect(() => readArchive(archive, join(root, "out"), escaped)).toThrow(
+  expect(() => unpack(file, join(root, "out"), escaped)).toThrow(
     "../../evil.zs does not match its list",
   );
 });

@@ -26,7 +26,7 @@ export interface BuildOptions {
 // Write what each Push job pushes into the output directory: the packed npm
 // tarball as `npm/<name>-<version>.tgz` and each daemon's Nix image archive
 // as `vcr/<name>.image`. Build runs this without an OIDC token. On main the
-// output is part of the archive Sign checks; Sign hands the Push jobs these
+// output goes into the unsigned file Sign checks; Sign hands the Push jobs these
 // files and their SHA-256s, and they run no repository code.
 export async function build(
   options: BuildOptions,

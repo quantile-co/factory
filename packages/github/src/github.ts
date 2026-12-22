@@ -135,3 +135,55 @@ export async function syncCodeQuality({
   await send(new URL(issues), "POST", { title, body });
   return "created";
 }
+
+/** This job's GitHub OIDC token, for `audience` if given. */
+export async function oidcToken(
+  env: NodeJS.ProcessEnv,
+  audience?: string,
+): Promise<string> {
+  const url = env.ACTIONS_ID_TOKEN_REQUEST_URL ?? "";
+  const token = env.ACTIONS_ID_TOKEN_REQUEST_TOKEN ?? "";
+  if (url === "" || token === "")
+    throw new Error("This job has no GitHub OIDC token");
+  const request = new URL(url);
+  if (audience !== undefined) request.searchParams.set("audience", audience);
+  const response = await fetch(request, {
+    headers: { Authorization: `bearer ${token}` },
+  });
+  if (!response.ok)
+    throw new Error(`GitHub OIDC token request failed (${response.status})`);
+  // GitHub's OIDC token endpoint documents this shape; the value is checked.
+  const { value } = (await response.json()) as { value?: string };
+  if (value === undefined || value === "")
+    throw new Error("GitHub returned no OIDC token");
+  return value;
+}
+
+/** Fail unless `sha` carries a verified signature and has passed All. */
+export async function requireSignedCommit(
+  env: NodeJS.ProcessEnv,
+  repository: string,
+  sha: string,
+): Promise<void> {
+  const api = `${env.GITHUB_API_URL ?? "https://api.github.com"}/repos/${repository}/commits/${sha}`;
+  const get = async (url: string) => {
+    const response = await fetch(url, {
+      headers: {
+        accept: "application/vnd.github+json",
+        authorization: `Bearer ${env.GH_TOKEN ?? ""}`,
+      },
+    });
+    if (!response.ok)
+      throw new Error(`GitHub returned ${response.status} for ${url}`);
+    // GitHub's REST API documents both shapes; the checks below read them.
+    return (await response.json()) as {
+      commit?: { verification?: { verified?: boolean } };
+      check_runs?: Array<{ conclusion?: string }>;
+    };
+  };
+  if ((await get(api)).commit?.verification?.verified !== true)
+    throw new Error(`${sha} is not a verified signed commit`);
+  const runs = await get(`${api}/check-runs?check_name=All&status=completed`);
+  if (!(runs.check_runs ?? []).some((run) => run.conclusion === "success"))
+    throw new Error(`${sha} has not passed All`);
+}

@@ -9,6 +9,12 @@
       url = "github:semgrep/semgrep-rules/develop";
       flake = false;
     };
+    # Workflow steps run packages/github from this earlier revision of
+    # Factory, the way downstream repositories run the revision they pin.
+    factory = {
+      url = "github:quantile-co/factory/a9b31412bfe7af9554956448e56368d8ca7cd896";
+      flake = false;
+    };
   };
 
   outputs =
@@ -41,7 +47,10 @@
               signingSecret = "sec_nbsm8f42nk";
             };
 
-            github.workflows.build.npm.package = "@quantile-co/factory";
+            github.workflows = {
+              source = inputs.factory;
+              build.npm.package = "@quantile-co/factory";
+            };
 
             # Check squared also protects the factory app and this rule, the
             # configs downstream repositories copy, and the code their checks run.

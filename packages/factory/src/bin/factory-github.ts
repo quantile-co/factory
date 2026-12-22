@@ -88,7 +88,7 @@ program
           await runTask("test", environment);
           const execute = processRunner(environment);
           const root = await execute("git", ["rev-parse", "--show-toplevel"]);
-          const unsigned = process.env.QUANTILE_CACHE_UNSIGNED_DIR ?? "";
+          const unsigned = process.env.QUANTILE_FACTORY_UNSIGNED_DIR ?? "";
           await build(
             {
               root,

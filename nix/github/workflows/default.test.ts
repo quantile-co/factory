@@ -19,8 +19,18 @@ import { expect, it } from "vitest";
 import { parse as parseWorkflow } from "yaml";
 
 const root = resolve(fileURLToPath(new URL("../../../", import.meta.url)));
-const source = (name: string) =>
-  readFileSync(join(root, "packages/github/src", name), "utf8");
+// Steps run a module of the pinned Factory source with a pinned Node, and
+// first fetch that source and require its exact store path.
+function expectStep(fetch: string, run: string, module: string, args = "") {
+  const match = run.match(
+    /^\/nix\/store\/[0-9a-z]{32}-nodejs(?:-slim)?-26[.0-9]*\/bin\/node (\/nix\/store\/[0-9a-z]{32}-source)\/packages\/github\/src\/([a-z]+\.ts)(.*)$/,
+  );
+  expect(match?.slice(2)).toEqual([module, args]);
+  expect(fetch).toMatch(
+    /builtins\.fetchTree \{ type = "tarball"; url = "https:\/\/github\.com\/quantile-co\/factory\/archive\/[0-9a-f]{40}\.tar\.gz"; narHash = "sha256-[A-Za-z0-9+/]{43}="; \}/,
+  );
+  expect(fetch).toContain(`)" = ${match?.[1]}\n`);
+}
 function workflow(path: string) {
   return parseWorkflow(readFileSync(path, "utf8"));
 }
@@ -60,6 +70,7 @@ function namespaceWorkflows(
               signingSecret = "sec_fixture";
           }; }
           { quantile-co.factory.github.workflows = {
+              source = flake.inputs.factory;
               nixCache = "${nixCache}";
               goCaches = true;
               pythonCaches = true;
@@ -80,11 +91,17 @@ function namespaceWorkflows(
 // so it gets neither the tenant nor the signing key's Vault object.
 function expectCacheTask(step: { env?: Record<string, string> }) {
   expect(
-    Object.keys(step.env ?? {}).filter((key) => key.startsWith("NIX_CACHE_")),
-  ).toEqual(["NIX_CACHE_PROVIDER", "NIX_CACHE_PUBLIC_KEY"]);
+    Object.keys(step.env ?? {}).filter((key) =>
+      key.startsWith("QUANTILE_FACTORY_"),
+    ),
+  ).toEqual([
+    "QUANTILE_FACTORY_NIX_CACHE",
+    "QUANTILE_FACTORY_PUBLIC_KEY",
+    "QUANTILE_FACTORY_UNSIGNED_DIR",
+  ]);
   expect(step.env).toMatchObject({
-    NIX_CACHE_PROVIDER: "namespace",
-    NIX_CACHE_PUBLIC_KEY: "fixture-cache:public",
+    QUANTILE_FACTORY_NIX_CACHE: "namespace",
+    QUANTILE_FACTORY_PUBLIC_KEY: "fixture-cache:public",
   });
 }
 
@@ -128,29 +145,17 @@ function expectSign(
   expect(sign.permissions).toEqual({ contents: "read", "id-token": "write" });
   expect(sign.steps.some((step) => step.uses !== undefined)).toBe(false);
   expect(sign.steps[0].run).toContain("sha256sum --check --strict");
-  // Sign runs the reviewed sign.ts, archive.ts and caches.ts, inlined
-  // verbatim, and its own commands never check out or run repository tools.
-  const inlined = [
-    ["ARCHIVE", "archive.ts"],
-    ["CACHES", "caches.ts"],
-    ["SIGN", "sign.ts"],
-  ].map(([tag, name]) => `<<'${tag}'\n${source(name)}${tag}\n`);
-  for (const text of inlined) expect(sign.steps[1].run).toContain(text);
-  const commands = sign.steps
-    .map((step) =>
-      inlined.reduce((run, text) => run.replace(text, ""), step.run ?? ""),
-    )
-    .join("\n");
-  expect(commands).not.toMatch(
-    /actions\/checkout|nscloud-cache-action|pnpm |direnv|install-nix-action/,
-  );
-  // Sign trusts only the archive whose SHA-256 All passed it, and every Sign
-  // in the repository runs one at a time.
-  expect(sign.steps[1].env?.ARCHIVE_SHA256).toBe(
-    `\${{ needs.${code}.outputs.archive }}`,
+  // Sign runs the pinned source's sign.ts and never checks out or runs
+  // repository tools.
+  expect(sign.steps).toHaveLength(2);
+  expectStep(sign.steps[0].run ?? "", sign.steps[1].run ?? "", "sign.ts");
+  // Sign trusts only the unsigned file whose SHA-256 All passed it, and
+  // every Sign in the repository runs one at a time.
+  expect(sign.steps[1].env?.QUANTILE_FACTORY_UNSIGNED_SHA256).toBe(
+    `\${{ needs.${code}.outputs.unsigned }}`,
   );
   expect(all.outputs).toEqual({
-    archive: `\${{ steps.task.outputs.archive }}`,
+    unsigned: `\${{ steps.task.outputs.unsigned }}`,
   });
   expect(sign.concurrency).toEqual({
     group: "main",
@@ -179,14 +184,13 @@ function expectPushVcr(job: {
   expect(job.steps.some((step) => step.uses !== undefined)).toBe(false);
   expect(job.steps[0].run).toContain("sha256sum --check --strict");
   expect(job.steps[1].env).toMatchObject({
-    PUSH_HASHES: `\${{ needs.sign.outputs.push }}`,
-    VERCEL_TEAM_ID: "team_fixture",
-    VERCEL_TEAM_SLUG: "acme",
-    VERCEL_PROJECT: "site",
+    QUANTILE_FACTORY_PUSH_HASHES: `\${{ needs.sign.outputs.push }}`,
+    QUANTILE_FACTORY_VERCEL_TEAM_ID: "team_fixture",
+    QUANTILE_FACTORY_VERCEL_TEAM_SLUG: "acme",
+    QUANTILE_FACTORY_VERCEL_PROJECT: "site",
   });
-  expect(job.steps[1].run).toMatch(
-    /\/bin\/node "\$RUNNER_TEMP\/push\.ts" vcr\n$/,
-  );
+  expect(job.steps).toHaveLength(2);
+  expectStep(job.steps[0].run ?? "", job.steps[1].run ?? "", "push.ts", " vcr");
 }
 
 it("keeps Check and Test free of secrets, with an environment only on Sign, while they use the Nix cache", () => {
@@ -202,9 +206,8 @@ it("keeps Check and Test free of secrets, with an environment only on Sign, whil
       expectSign(data);
       const steps = data.jobs.all.steps;
       expect(steps[0].with["persist-credentials"]).toBe(false);
-      expect(files[name]).not.toMatch(
-        /secrets\.|NIX_CACHE_PRIVATE_KEY|^\s+TURBO_(?!TEAM: main$)|pull_request/,
-      );
+      expect(files[name]).not.toMatch(/secrets\.|^\s+TURBO_(?!TEAM: main$)/m);
+      expect(Object.keys(data.on)).not.toContain("pull_request");
       const task = steps.at(-1);
       expect(task.id).toBe("task");
       expectCacheTask(task);
@@ -292,7 +295,7 @@ it("mounts the repository's volume in every code job on every branch, without st
             : { contents: "read" },
         );
         const tasks = job.steps.filter(
-          (step) => step.env?.NIX_CACHE_PROVIDER === "namespace",
+          (step) => step.env?.QUANTILE_FACTORY_NIX_CACHE === "namespace",
         );
         // Runners need no job hook, tailnet enrollment or telemetry settings.
         expect(job.steps[0].name).toBe("Check out repository");
@@ -300,7 +303,6 @@ it("mounts the repository's volume in every code job on every branch, without st
           /\/opt\/factory-github|tailscale\.spec|OTEL_/,
         );
         expect(job.environment).toBeUndefined();
-        expect(source).not.toContain("NIX_CACHE_PRIVATE_KEY");
         expect(source).not.toMatch(/^\s+TURBO_(?!TEAM: main$)/m);
         if (name === "github") {
           expect(tasks).toHaveLength(0);
@@ -340,7 +342,7 @@ it("publishes Nix outputs to Cachix or Namespace, never both", () => {
         expect(files[name]).not.toMatch(/^\s+TURBO_(?!TEAM: main$)/m);
         expectSign(data, name === "build" ? "build" : "all");
         expect(data.jobs.sign.steps[1].env).toMatchObject({
-          NIX_CACHE_PROVIDER: nixCache,
+          QUANTILE_FACTORY_NIX_CACHE: nixCache,
         });
         // Only Sign reveals the Cachix writer token.
         expect(files[name]).not.toContain("cachix authtoken");
@@ -360,17 +362,21 @@ it("publishes Nix outputs to Cachix or Namespace, never both", () => {
           expect(cachix?.with?.name).toBe(`\${{ github.repository_owner }}`);
           expect(cachix?.with?.authToken).toBeUndefined();
           const tasks = job.steps.filter(
-            (step) => step.env?.NIX_CACHE_PROVIDER !== undefined,
+            (step) => step.env?.QUANTILE_FACTORY_NIX_CACHE !== undefined,
           );
           expect(tasks).toHaveLength(1);
           if (nixCache === "namespace") expectCacheTask(tasks[0]);
           else
             expect(
               Object.keys(tasks[0].env ?? {}).filter((key) =>
-                key.startsWith("NIX_CACHE_"),
+                key.startsWith("QUANTILE_FACTORY_"),
               ),
-            ).toEqual(["NIX_CACHE_PROVIDER", "NIX_CACHE_PUBLIC_KEY"]);
-          expect(tasks[0].env?.QUANTILE_CACHE_UNSIGNED_DIR).toBe(
+            ).toEqual([
+              "QUANTILE_FACTORY_NIX_CACHE",
+              "QUANTILE_FACTORY_PUBLIC_KEY",
+              "QUANTILE_FACTORY_UNSIGNED_DIR",
+            ]);
+          expect(tasks[0].env?.QUANTILE_FACTORY_UNSIGNED_DIR).toBe(
             `\${{ github.ref == 'refs/heads/main' && format('{0}/unsigned', runner.temp) || '' }}`,
           );
         }
@@ -480,13 +486,12 @@ it("deletes unsigned and tampered Nix paths from the cache volume", () => {
   expect(names.indexOf("Check the cache volume")).toBe(
     names.indexOf("Install Nix") - 2,
   );
-  // Then the pnpm, Turbo and Go caches, with the reviewed caches.ts
-  // inlined verbatim, before Nix or anything else reads them.
+  // Then the pnpm, Turbo, Go and uv caches, with the pinned source's
+  // cache.ts, before Nix or anything else reads them.
   const caches = steps[names.indexOf("Install Nix") - 1];
   expect(caches.name).toBe("Check the caches");
   expect(caches.uses).toBeUndefined();
-  expect(caches.run).toContain(`<<'CACHES'\n${source("caches.ts")}CACHES\n`);
-  expect(caches.run).toMatch(/\/bin\/node "\$RUNNER_TEMP\/caches\.ts" check$/m);
+  expectStep(caches.run, caches.run.trimEnd().split("\n").at(-1), "cache.ts");
   const step = steps[names.indexOf("Check the cache volume")];
   // Skip the download; the dev shell's nix stands in for the pinned one.
   const [download, check] = step.run.split('chmod +x "$nix"\n');
@@ -679,11 +684,9 @@ it("pushes Factory's npm package from Sign's output with OIDC on a GitHub-hosted
   expect(push.steps[0].run).toContain("sha256sum --check --strict");
   const step = push.steps[1];
   expect(step.env).toMatchObject({
-    PUSH_HASHES: `\${{ needs.sign.outputs.push }}`,
-    NPM_PACKAGE: "@quantile-co/factory",
+    QUANTILE_FACTORY_PUSH_HASHES: `\${{ needs.sign.outputs.push }}`,
+    QUANTILE_FACTORY_NPM_PACKAGE: "@quantile-co/factory",
   });
-  expect(step.run).toContain(
-    `<<'PUSH'\n${readFileSync(join(root, "packages/github/src/push.ts"), "utf8")}PUSH\n`,
-  );
-  expect(step.run).toMatch(/\/bin\/node "\$RUNNER_TEMP\/push\.ts" npm\n$/);
+  expect(push.steps).toHaveLength(2);
+  expectStep(push.steps[0].run, step.run, "push.ts", " npm");
 });

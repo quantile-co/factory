@@ -1,11 +1,12 @@
-// The signed cache list: the pnpm index rows, Turbo entries, Go build
-// actions and uv cache entries that main vouches for. Any branch can write
-// the repository's cache volume, so every job that mounts it runs `check`
-// first, which keeps only what the list names or what matches its own
-// content hash, and Go modules that match go.sum. On main, the code job
-// reports what it used, and Sign signs that report into the list. The volume
-// check and Sign run this file with a pinned Node, so it imports only Node
-// built-ins.
+// Language and build tool caches: the Turbo proxy that accepts only
+// artifacts main's Sign job signed, the Nix paths a code job built, and the
+// signed cache list of the pnpm index rows, Turbo entries, Go build actions
+// and uv cache entries main vouches for. Any branch can write the
+// repository's cache volume, so every job that mounts it runs `check` first,
+// which keeps only what the list names or what matches its own content hash,
+// and Go modules that match go.sum. On main, the code job reports what it
+// used, and Sign signs that report into the list. It imports only Node
+// built-ins, so jobs run it with a pinned Node.
 import { execFileSync } from "node:child_process";
 import {
   createHash,
@@ -17,17 +18,21 @@ import {
 import {
   chmodSync,
   lstatSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
   readlinkSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
+import { createServer, type IncomingMessage } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { pathToFileURL } from "node:url";
+import type { Execute, Runner } from "#index.ts";
+import { namespace } from "#namespace.ts";
 
 type Entries = Record<string, string>;
 /** What one workflow's code job used on main. */
@@ -124,7 +129,7 @@ export function keySigner(
     publicKey.trim()
   )
     throw new Error(
-      "The cache signing key does not match NIX_CACHE_PUBLIC_KEY",
+      "The cache signing key does not match QUANTILE_FACTORY_PUBLIC_KEY",
     );
   return (message) =>
     `${name}:${sign(null, Buffer.from(message), key).toString("base64")}`;
@@ -154,7 +159,7 @@ function keyVerifier(
 }
 
 function listMessage(repository: string, list: string): string {
-  return `factory-cache-list-1;${repository};sha256:${sha256(list)}`;
+  return `quantile_factory_cache_1;${repository};sha256:${sha256(list)}`;
 }
 function record(
   value: unknown,
@@ -896,11 +901,11 @@ export function checkCaches(
   return lines.join("\n");
 }
 
-/** `<repository name>/cache-list.json` in the signed namespace. */
+/** `<repository name>/cache.json` in the signed area. */
 export function listPath(repository: string): string {
   const name = repository.split("/")[1] ?? "";
   if (!/^[\w.-]+$/.test(name)) throw new Error("Invalid GITHUB_REPOSITORY");
-  return `${name}/cache-list.json`;
+  return `${name}/cache.json`;
 }
 /**
  * Main's signed list, or undefined if there is none or it isn't validly
@@ -908,57 +913,35 @@ export function listPath(repository: string): string {
  * workflows' sections because of a network error.
  */
 export function downloadList(
-  nsc: string,
+  runner: Runner,
   repository: string,
   publicKey: string,
 ): CacheList | undefined {
-  const work = mkdtempSync(join(tmpdir(), "cache-list-"));
+  const work = mkdtempSync(join(tmpdir(), "quantile-factory-cache-"));
   try {
-    const file = join(work, "cache-list.json");
-    try {
-      execFileSync(
-        nsc,
-        [
-          "artifact",
-          "download",
-          listPath(repository),
-          file,
-          "--namespace",
-          "signed",
-        ],
-        { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
-      );
-    } catch (error) {
-      // execFileSync's errors carry the child's output.
-      const { stdout, stderr } = error as { stdout?: string; stderr?: string };
-      if (`${stdout}${stderr}`.includes("not found in namespace"))
-        return undefined;
-      throw new Error("Could not download the cache list");
-    }
+    const file = join(work, "cache.json");
+    if (!runner.download("signed", listPath(repository), file))
+      return undefined;
     return verifyList(readFileSync(file, "utf8"), repository, publicKey);
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
 }
 
-// The volume check, run with the pinned Node and nsc before anything reads
-// the caches. CACHES_NSC is the pinned nsc, and the job's checkout
-// supplies go.sum. If the list can't be fetched or verified, it empties the
-// caches rather than fail the job.
-if (
-  process.argv[1] !== undefined &&
-  pathToFileURL(process.argv[1]).href === import.meta.url &&
-  process.argv[2] === "check"
-) {
-  const env = process.env;
+/**
+ * The volume check, run with the pinned Node before anything reads the
+ * caches. The job's checkout supplies go.sum. If the list can't be fetched
+ * or verified, it empties the caches rather than fail the job.
+ */
+export function checkVolume(runner: Runner, env: NodeJS.ProcessEnv): void {
   const repository = env.GITHUB_REPOSITORY ?? "";
   const root = env.GITHUB_WORKSPACE ?? process.cwd();
   let list: CacheList | undefined;
   try {
     list = downloadList(
-      env.CACHES_NSC ?? "",
+      runner,
       repository,
-      env.NIX_CACHE_PUBLIC_KEY ?? "",
+      env.QUANTILE_FACTORY_PUBLIC_KEY ?? "",
     );
   } catch (error) {
     console.log(error instanceof Error ? error.message : String(error));
@@ -977,4 +960,459 @@ if (
     .filter(Boolean)
     .map((file) => readFileSync(join(root, file), "utf8"));
   console.log(checkCaches(locations(env, root), list, sums));
+}
+
+// The Turbo cache. Any branch can write the remote cache, so readers go
+// through a local proxy that accepts only artifacts main's Sign job signed:
+// the signature covers the team, the artifact's hash and the SHA-256 of its
+// body, so an altered artifact or one replayed under another hash is a miss.
+// Nothing written through the proxy reaches the cache. On main, it keeps
+// Turbo's uploads in a directory that the Sign job signs and pushes.
+
+export interface TurboProxy {
+  readonly url: string;
+  readonly close: () => Promise<void>;
+}
+/** Where a remote Turbo cache is and a token for it. */
+export interface TurboCache {
+  readonly api: string;
+  readonly team: string;
+  readonly token: string;
+}
+
+// The Sign job signs exactly this text.
+export function turboMessage(team: string, hash: string, body: Buffer): string {
+  return `quantile_factory_turbo_1;${team};${hash};sha256:${sha256(body)}`;
+}
+
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- Node owns IncomingMessage, a mutable stream.
+async function readBody(request: IncomingMessage): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+  // Node streams HTTP request bodies as Buffers unless an encoding is set.
+  for await (const chunk of request) chunks.push(chunk as Buffer);
+  return Buffer.concat(chunks);
+}
+function readOwn(directory: string, hash: string): Buffer | undefined {
+  try {
+    return readFileSync(join(directory, hash));
+  } catch {
+    return undefined;
+  }
+}
+
+export async function startTurboProxy(
+  cache: TurboCache,
+  publicKey: string,
+  // Set only on main: keep uploads here for the Sign job.
+  unsignedDir = "",
+): Promise<TurboProxy> {
+  const check = keyVerifier(publicKey);
+  const trusted = (hash: string, body: Buffer, tag: string) =>
+    check(turboMessage(cache.team, hash, body), tag);
+  const upstream = cache.api.replace(/\/+$/, "");
+  if (unsignedDir !== "") mkdirSync(unsignedDir, { recursive: true });
+  const server = createServer((request, response) => {
+    void (async () => {
+      try {
+        const url = new URL(request.url ?? "/", "http://127.0.0.1");
+        const method = request.method ?? "GET";
+        const match = /^\/v8\/artifacts\/([0-9A-Za-z_-]+)$/.exec(url.pathname);
+        const hash =
+          match?.[1] === undefined || ["status", "events"].includes(match[1])
+            ? undefined
+            : match[1];
+        if (hash !== undefined && method === "PUT" && unsignedDir !== "") {
+          const body = await readBody(request);
+          writeFileSync(join(unsignedDir, hash), body);
+          const duration = request.headers["x-artifact-duration"];
+          if (typeof duration === "string" && /^[0-9]+$/.test(duration))
+            writeFileSync(join(unsignedDir, `${hash}.duration`), duration);
+          response.statusCode = 202;
+          response.end();
+          return;
+        }
+        if (hash !== undefined && method !== "GET" && method !== "HEAD") {
+          response.statusCode = 403;
+          response.end();
+          return;
+        }
+        if (hash !== undefined && unsignedDir !== "") {
+          // This job's own uploads; Sign hasn't pushed them yet.
+          const own = readOwn(unsignedDir, hash);
+          if (own !== undefined) {
+            response.statusCode = 200;
+            response.setHeader("content-type", "application/octet-stream");
+            response.end(method === "HEAD" ? undefined : own);
+            return;
+          }
+        }
+        if (method !== "GET" && method !== "HEAD") {
+          // Usage events and anything else that writes stay local.
+          await readBody(request);
+          response.statusCode = 200;
+          response.end();
+          return;
+        }
+        const upstreamResponse = await fetch(
+          `${upstream}${url.pathname}${url.search}`,
+          { method, headers: { authorization: `Bearer ${cache.token}` } },
+        );
+        if (hash === undefined) {
+          // The status check and other reads pass through unchanged.
+          response.statusCode = upstreamResponse.status;
+          const responseType = upstreamResponse.headers.get("content-type");
+          if (responseType !== null)
+            response.setHeader("content-type", responseType);
+          response.end(Buffer.from(await upstreamResponse.arrayBuffer()));
+          return;
+        }
+        const tag = upstreamResponse.headers.get("x-artifact-tag");
+        if (!upstreamResponse.ok || tag === null) {
+          await upstreamResponse.body?.cancel();
+          response.statusCode = 404;
+          response.end();
+          return;
+        }
+        if (method === "HEAD") {
+          // A HEAD has no body to check; the GET that follows checks it.
+          response.statusCode = 200;
+          response.end();
+          return;
+        }
+        const artifact = Buffer.from(await upstreamResponse.arrayBuffer());
+        if (!trusted(hash, artifact, tag)) {
+          console.error(
+            `Turbo cache: rejected unsigned or altered artifact ${hash}`,
+          );
+          response.statusCode = 404;
+          response.end();
+          return;
+        }
+        response.statusCode = 200;
+        response.setHeader("content-type", "application/octet-stream");
+        const duration = upstreamResponse.headers.get("x-artifact-duration");
+        if (duration !== null)
+          response.setHeader("x-artifact-duration", duration);
+        response.end(artifact);
+      } catch {
+        if (!response.headersSent) response.statusCode = 502;
+        response.end();
+      }
+    })();
+  });
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  const address = server.address();
+  if (address === null || typeof address === "string")
+    throw new Error("Turbo cache proxy has no port");
+  return {
+    url: `http://127.0.0.1:${address.port}`,
+    close: async () =>
+      new Promise<void>((resolve) => {
+        server.closeAllConnections();
+        server.close(() => resolve());
+      }),
+  };
+}
+
+/** Sign and upload each Turbo artifact in `directory`; returns the count. */
+export async function pushTurbo(
+  directory: string,
+  cache: TurboCache,
+  signer: (message: string) => string,
+): Promise<number> {
+  const hashes = entries(directory).filter((name) =>
+    /^[0-9A-Za-z_-]+$/.test(name),
+  );
+  for (const hash of hashes) {
+    const body = readFileSync(join(directory, hash));
+    const headers: Record<string, string> = {
+      Authorization: `Bearer ${cache.token}`,
+      "Content-Type": "application/octet-stream",
+      "x-artifact-tag": signer(turboMessage(cache.team, hash, body)),
+    };
+    const duration = join(directory, `${hash}.duration`);
+    if (isFile(duration))
+      headers["x-artifact-duration"] = readFileSync(duration, "utf8").trim();
+    const url = new URL(
+      `${cache.api.replace(/\/+$/, "")}/v8/artifacts/${hash}`,
+    );
+    url.searchParams.set("slug", cache.team);
+    const response = await fetch(url, {
+      method: "PUT",
+      headers,
+      body: new Uint8Array(body),
+    });
+    if (!response.ok)
+      throw new Error(`Turbo upload of ${hash} failed (${response.status})`);
+  }
+  return hashes.length;
+}
+
+// Nix binary caches.
+
+/**
+ * Store path hashes that any of `caches` already serves, so nobody uploads or
+ * signs them again.
+ */
+export async function published(
+  hashes: readonly string[],
+  caches: readonly string[],
+): Promise<Set<string>> {
+  const result = new Set<string>();
+  let next = 0;
+  const worker = async () => {
+    while (next < hashes.length) {
+      const hash = hashes[next++];
+      for (const cache of caches) {
+        const response = await fetch(`${cache}/${hash}.narinfo`, {
+          method: "HEAD",
+        });
+        if (response.ok) {
+          result.add(hash);
+          break;
+        }
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: 32 }, worker));
+  return result;
+}
+
+/**
+ * Write what this job built for main's Sign job, which signs and pushes it:
+ * unsigned NARs and narinfos of the unsigned paths registered since `since`,
+ * which include files that evaluation adds to the store. Paths that
+ * cache.nixos.org or the owner's Cachix already serve are left out. nix copy
+ * to a file cache needs each reference to be there, so stub narinfos stand
+ * in for references built elsewhere until the copy finishes.
+ */
+export async function collectNix(
+  directory: string,
+  since: number,
+  owner: string,
+  execute: Execute,
+  signal?: AbortSignal,
+): Promise<number> {
+  // nix path-info --json-format 2 documents this shape.
+  const { info } = JSON.parse(
+    await execute(
+      "nix",
+      ["path-info", "--all", "--json", "--json-format", "2"],
+      { signal },
+    ),
+  ) as {
+    info: Record<
+      string,
+      {
+        narHash: string;
+        narSize: number;
+        references: string[];
+        signatures?: string[];
+        registrationTime?: number;
+      } | null
+    >;
+  };
+  const until = Math.floor(Date.now() / 1000);
+  const registered = Object.entries(info)
+    .filter(
+      ([name, path]) =>
+        path !== null &&
+        !name.endsWith(".drv") &&
+        (path.signatures ?? []).length === 0 &&
+        (path.registrationTime ?? 0) >= since &&
+        (path.registrationTime ?? 0) <= until,
+    )
+    .map(([name]) => name);
+  if (!/^[\w-]+$/.test(owner))
+    throw new Error("Invalid GITHUB_REPOSITORY_OWNER");
+  const served = await published(
+    registered.map((name) => name.slice(0, 32)),
+    ["https://cache.nixos.org", `https://${owner}.cachix.org`],
+  );
+  const built = registered.filter((name) => !served.has(name.slice(0, 32)));
+  if (built.length === 0) return 0;
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(join(directory, "nix-cache-info"), "StoreDir: /nix/store\n");
+  const inside = new Set(built);
+  const stubs = new Set<string>();
+  for (const name of built)
+    for (const reference of info[name]?.references ?? [])
+      if (!inside.has(reference)) stubs.add(reference);
+  const stubFiles = [...stubs].map((name) => {
+    const path = info[name];
+    if (!path) throw new Error(`Missing path info for ${name}`);
+    const file = join(directory, `${name.slice(0, 32)}.narinfo`);
+    writeFileSync(
+      file,
+      `StorePath: /nix/store/${name}\nURL: nar/stub\nCompression: none\nNarHash: ${path.narHash}\nNarSize: ${path.narSize}\nReferences: \n`,
+    );
+    return file;
+  });
+  try {
+    await execute(
+      "nix",
+      [
+        "copy",
+        "--no-recursive",
+        "--stdin",
+        "--to",
+        `file://${directory}?compression=xz`,
+      ],
+      {
+        signal,
+        input: `${built.map((name) => `/nix/store/${name}`).join("\n")}\n`,
+      },
+    );
+  } finally {
+    for (const file of stubFiles) rmSync(file, { force: true });
+  }
+  return built.length;
+}
+
+export interface NarInfo {
+  readonly file: string;
+  readonly fields: ReadonlyMap<string, string>;
+  readonly text: string;
+}
+export function field(info: NarInfo, name: string): string {
+  const value = info.fields.get(name);
+  if (value === undefined) throw new Error(`${info.file} has no ${name}`);
+  return value;
+}
+function references(info: NarInfo): string[] {
+  return (info.fields.get("References") ?? "").split(" ").filter(Boolean);
+}
+/** The narinfos in a file cache, references before the paths that need them. */
+export function narinfos(directory: string): NarInfo[] {
+  const result = entries(directory)
+    .filter((name) => name.endsWith(".narinfo"))
+    .map((name) => {
+      const text = readFileSync(join(directory, name), "utf8");
+      const fields = new Map<string, string>();
+      for (const line of text.split("\n")) {
+        const separator = line.indexOf(": ");
+        if (separator > 0)
+          fields.set(line.slice(0, separator), line.slice(separator + 2));
+      }
+      return { file: name, fields, text };
+    });
+  const byPath = new Map(
+    result.map((info) => [info.fields.get("StorePath"), info]),
+  );
+  const ordered: NarInfo[] = [];
+  const seen = new Set<NarInfo>();
+  const visit = (info: NarInfo) => {
+    if (seen.has(info)) return;
+    seen.add(info);
+    for (const reference of references(info)) {
+      const dependency = byPath.get(`/nix/store/${reference}`);
+      if (dependency !== undefined) visit(dependency);
+    }
+    ordered.push(info);
+  };
+  for (const info of result) visit(info);
+  return ordered;
+}
+// Nix verifies this fingerprint against the narinfo's signature.
+export function fingerprint(info: NarInfo): string {
+  return [
+    "1",
+    field(info, "StorePath"),
+    field(info, "NarHash"),
+    field(info, "NarSize"),
+    references(info)
+      .map((reference) => `/nix/store/${reference}`)
+      .join(","),
+  ].join(";");
+}
+
+// Cachix signs uploads with its own key, so the narinfo carries no signature.
+// This follows the multipart upload that `cachix push` uses.
+export async function pushCachix(
+  directory: string,
+  infos: readonly NarInfo[],
+  cache: string,
+  token: string,
+): Promise<void> {
+  const api = `https://app.cachix.org/api/v1/cache/${cache}`;
+  const call = async (path: string, body?: unknown): Promise<unknown> => {
+    const response = await fetch(`${api}/${path}`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    if (!response.ok)
+      throw new Error(
+        `Cachix ${path.split("?")[0]} failed (${response.status})`,
+      );
+    const text = await response.text();
+    return text === "" ? undefined : JSON.parse(text);
+  };
+  const chunk = 32 * 1024 * 1024;
+  for (const info of infos) {
+    const nar = field(info, "URL");
+    const compression = field(info, "Compression");
+    if (compression !== "xz") throw new Error(`${nar} is not xz`);
+    const body = readFileSync(join(directory, nar));
+    // Cachix's multipart API documents these response fields.
+    const { narId, uploadId } = (await call(
+      "multipart-nar?compression=xz",
+    )) as { narId: string; uploadId: string };
+    const query = `uploadId=${encodeURIComponent(uploadId)}`;
+    const parts: { partNumber: number; eTag: string }[] = [];
+    for (let offset = 0, partNumber = 1; offset < body.length; partNumber++) {
+      const part = body.subarray(offset, offset + chunk);
+      offset += part.length;
+      const contentMD5 = createHash("md5").update(part).digest("base64");
+      // Cachix's multipart API documents this response field.
+      const { uploadUrl } = (await call(
+        `multipart-nar/${narId}?${query}&partNumber=${partNumber}`,
+        { contentMD5 },
+      )) as { uploadUrl: string };
+      const response = await fetch(uploadUrl, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/octet-stream",
+          "Content-MD5": contentMD5,
+        },
+        body: new Uint8Array(part),
+      });
+      const eTag = response.headers.get("etag");
+      if (!response.ok || eTag === null)
+        throw new Error(`Cachix part upload failed (${response.status})`);
+      parts.push({ partNumber, eTag });
+    }
+    const storePath = field(info, "StorePath").slice("/nix/store/".length);
+    const deriver = info.fields.get("Deriver");
+    await call(`multipart-nar/${narId}/complete?${query}`, {
+      parts,
+      narInfoCreate: {
+        cStoreHash: storePath.slice(0, 32),
+        cStoreSuffix: storePath.slice(33),
+        cNarHash: field(info, "NarHash"),
+        cNarSize: Number(field(info, "NarSize")),
+        cFileHash: sha256(body),
+        cFileSize: statSync(join(directory, nar)).size,
+        cReferences: references(info),
+        cDeriver: deriver ?? "unknown-deriver",
+        cSig: null,
+        cCa: info.fields.get("CA") ?? null,
+      },
+    });
+  }
+}
+
+if (import.meta.main) {
+  const work = mkdtempSync(join(tmpdir(), "quantile-factory-check-"));
+  try {
+    checkVolume(namespace(process.env, work), process.env);
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
 }

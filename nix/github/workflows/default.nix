@@ -46,8 +46,8 @@ let
     phase: cachePaths (builtins.readFile (../../../etc/github/workflows + "/${phase}.yaml"));
   # Each Nix output goes to one cache: public repositories push to Cachix,
   # private ones to Namespace and read Cachix. Jobs that run repository code
-  # hold no OIDC token: on main they leave what they built in one archive,
-  # and their Sign job checks, signs and pushes it.
+  # hold no OIDC token: on main they leave what they built in one unsigned
+  # file, and their Sign job checks, signs and pushes it.
   nixcache = config.quantile-co.factory.nixcache;
   namespaceNix = cfg.nixCache == "namespace";
   unsignedDir = "\${{ github.ref == 'refs/heads/main' && format('{0}/unsigned', runner.temp) || '' }}";
@@ -185,10 +185,24 @@ let
     echo "Nix store on the volume verified: $(wc -l < "$work/valid") paths kept."
   '';
   install = "      - name: Install Nix\n";
+  # Steps run packages/github from the Factory revision the repository pins,
+  # never from its checkout: the static nix fetches that revision from GitHub,
+  # checks it against its narHash and must land on exactly this store path.
+  source = builtins.unsafeDiscardStringContext cfg.source.outPath;
+  fetchSource = ''
+    test "$(NIX_CONFIG="experimental-features = nix-command flakes" "$RUNNER_TEMP/nix-static" eval --raw --expr \
+      '(builtins.fetchTree { type = "tarball"; url = "https://github.com/quantile-co/factory/archive/${cfg.source.rev}.tar.gz"; narHash = "${cfg.source.narHash}"; }).outPath')" = ${source}
+  '';
+  # Runs a module of packages/github from the pinned source with `node`.
+  runStep =
+    node: entry: args:
+    "${node}/bin/node ${source}/packages/github/src/${entry}${
+      lib.optionalString (args != "") " ${args}"
+    }\n";
   # Every job that mounts the volume's /nix checks it before installing Nix.
-  # Then it checks the pnpm, Turbo and Go caches against main's signed list,
-  # with caches.ts inlined here and pinned Node and nsc from the verified
-  # store, before anything reads them.
+  # Then it checks the pnpm, Turbo, Go and uv caches against main's signed
+  # list with pinned Node and nsc and the pinned source's cache.ts, before
+  # anything reads them.
   checkVolume =
     source:
     if lib.hasInfix "nscloud-cache-action" source && lib.hasInfix "            /nix\n" source then
@@ -205,8 +219,8 @@ let
               ${indent 4 (fetchStaticNix + checkVolumeScript)}
               - name: Check the caches
                 env:
-                  NIX_CACHE_PUBLIC_KEY: ${value nixcache.publicKey}
-                  CACHES_NSC: ${signTools.nsc}/bin/nsc
+                  QUANTILE_FACTORY_PUBLIC_KEY: ${value nixcache.publicKey}
+                  QUANTILE_FACTORY_NSC: ${signTools.nsc}/bin/nsc
                 run: |
                   # The volume check may leave /nix empty; without /nix/var/nix the
                   # static nix would use a store under the home directory instead.
@@ -216,9 +230,7 @@ let
                   signTools.node
                   signTools.nsc
                 ])
-              }    cat > "$RUNNER_TEMP/caches.ts" <<'CACHES'
-              ${indent 4 (builtins.readFile ../../../packages/github/src/caches.ts)}    CACHES
-                  ${signTools.node}/bin/node "$RUNNER_TEMP/caches.ts" check''
+              }${indent 4 fetchSource}${indent 4 (runStep signTools.node "cache.ts" "")}''
             + "\n"
             + install
           )
@@ -236,18 +248,19 @@ let
       --option require-sigs true ${lib.concatStringsSep " " tools}
   '';
   # Jobs in the main environment run no actions: they fetch the static nix,
-  # then substitute exactly these store paths with signature checks.
+  # substitute exactly these store paths with signature checks, and fetch
+  # the pinned source.
   installTools = tools: ''
         - name: Install pinned tools
           run: |
     ${indent 8 fetchStaticNix}        sudo install -d -o "$(id -u)" -g "$(id -g)" /nix /nix/var /nix/var/nix
-    ${indent 8 (substituteTools tools)}'';
+    ${indent 8 (substituteTools tools)}${indent 8 fetchSource}'';
   signJob =
     job:
     indent 2 ''
       # It runs no repository code: it fetches pinned tools by hash, then
-      # fetches the code job's archive from Namespace, checks it against the
-      # SHA-256 the code job reported, and signs and pushes it.
+      # fetches the code job's unsigned file from Namespace, checks it against
+      # the SHA-256 the code job reported, and signs and pushes it.
       sign:
         name: Sign
         needs: ${job}
@@ -282,39 +295,25 @@ let
           - name: Sign and push
             id: sign
             env:
-              ARCHIVE_SHA256: ''${{ needs.${job}.outputs.archive }}
-              SIGN_NSC: ${signTools.nsc}/bin/nsc
-              SIGN_NIXCACHE: ${if namespaceNix then "${signTools.nixcache}/bin/nixcache" else "\"\""}
-              NIX_CACHE_PROVIDER: ${cfg.nixCache}
-              NIX_CACHE_PUBLIC_KEY: ${value nixcache.publicKey}
-              NIX_CACHE_SIGNING_SECRET: ${value nixcache.signingSecret}
-              NAMESPACE_TENANT: ${value nixcache.tenant}
-              TURBO_TEAM: main
-              CACHIX_CACHE: ''${{ github.repository_owner }}
-              CACHIX_VAULT_OBJECT: sec_b5pvt4t10o
-            run: |
-              mkdir "$RUNNER_TEMP/sign"
-              # sign.ts imports its neighbours as #*.
-              echo '{"type":"module","imports":{"#*":"./*"}}' > "$RUNNER_TEMP/sign/package.json"
-              cat > "$RUNNER_TEMP/sign/archive.ts" <<'ARCHIVE'
-      ${indent 8 (builtins.readFile ../../../packages/github/src/archive.ts)}        ARCHIVE
-              cat > "$RUNNER_TEMP/sign/caches.ts" <<'CACHES'
-      ${indent 8 (builtins.readFile ../../../packages/github/src/caches.ts)}        CACHES
-              cat > "$RUNNER_TEMP/sign/sign.ts" <<'SIGN'
-      ${indent 8 (builtins.readFile ../../../packages/github/src/sign.ts)}        SIGN
-              ${signTools.node}/bin/node "$RUNNER_TEMP/sign/sign.ts"
-    '';
+              QUANTILE_FACTORY_UNSIGNED_SHA256: ''${{ needs.${job}.outputs.unsigned }}
+              QUANTILE_FACTORY_NSC: ${signTools.nsc}/bin/nsc
+              QUANTILE_FACTORY_NIXCACHE: ${
+                if namespaceNix then "${signTools.nixcache}/bin/nixcache" else "\"\""
+              }
+              QUANTILE_FACTORY_NIX_CACHE: ${cfg.nixCache}
+              QUANTILE_FACTORY_PUBLIC_KEY: ${value nixcache.publicKey}
+              QUANTILE_FACTORY_SIGNING_VAULT_OBJECT: ${value nixcache.signingSecret}
+              QUANTILE_FACTORY_NAMESPACE_TENANT: ${value nixcache.tenant}
+              QUANTILE_FACTORY_CACHIX_CACHE: ''${{ github.repository_owner }}
+              QUANTILE_FACTORY_CACHIX_VAULT_OBJECT: sec_b5pvt4t10o
+            run: ${runStep signTools.node "sign.ts" ""}'';
   # Build's Push jobs push what Sign handed over, in the main environment,
-  # with pinned tools and push.ts alone.
+  # with pinned tools and the pinned source's push.ts alone.
   pushStep = target: env: ''
         - name: Push
           env:
-            PUSH_HASHES: ''${{ needs.sign.outputs.push }}
-    ${indent 8 env}      run: |
-            cat > "$RUNNER_TEMP/push.ts" <<'PUSH'
-    ${indent 8 (builtins.readFile ../../../packages/github/src/push.ts)}        PUSH
-            ${signTools.npm}/bin/node "$RUNNER_TEMP/push.ts" ${target}
-  '';
+            QUANTILE_FACTORY_PUSH_HASHES: ''${{ needs.sign.outputs.push }}
+    ${indent 8 env}      run: ${runStep signTools.npm "push.ts" target}'';
   pushJobs =
     lib.optionalString (cfg.build.npm.package != null) (
       "\n"
@@ -342,10 +341,10 @@ let
         ]}
         ${pushStep "npm" ''
           GH_TOKEN: ''${{ github.token }}
-          PUSH_NSC: ${signTools.nsc}/bin/nsc
-          PUSH_NPM: ${signTools.npm}/bin/npm
-          NPM_PACKAGE: ${value cfg.build.npm.package}
-          NAMESPACE_TENANT: ${value nixcache.tenant}
+          QUANTILE_FACTORY_NSC: ${signTools.nsc}/bin/nsc
+          QUANTILE_FACTORY_NPM: ${signTools.npm}/bin/npm
+          QUANTILE_FACTORY_NPM_PACKAGE: ${value cfg.build.npm.package}
+          QUANTILE_FACTORY_NAMESPACE_TENANT: ${value nixcache.tenant}
         ''}''
     )
     + lib.optionalString (cfg.build.vcr != null) (
@@ -374,12 +373,12 @@ let
           signTools.skopeo
         ]}
         ${pushStep "vcr" ''
-          PUSH_NSC: ${signTools.nsc}/bin/nsc
-          PUSH_SKOPEO: ${signTools.skopeo}/bin/skopeo
+          QUANTILE_FACTORY_NSC: ${signTools.nsc}/bin/nsc
+          QUANTILE_FACTORY_SKOPEO: ${signTools.skopeo}/bin/skopeo
           # Public identifiers, not credentials.
-          VERCEL_TEAM_ID: ${cfg.build.vcr.teamId}
-          VERCEL_TEAM_SLUG: ${cfg.build.vcr.teamSlug}
-          VERCEL_PROJECT: ${cfg.build.vcr.project}
+          QUANTILE_FACTORY_VERCEL_TEAM_ID: ${cfg.build.vcr.teamId}
+          QUANTILE_FACTORY_VERCEL_TEAM_SLUG: ${cfg.build.vcr.teamSlug}
+          QUANTILE_FACTORY_VERCEL_PROJECT: ${cfg.build.vcr.project}
         ''}''
     );
   value = builtins.toJSON;
@@ -418,15 +417,15 @@ let
       [
         (
           lib.replaceStrings [ "        env:\n" ] [ "        id: task\n        env:\n" ] marker
-          + "          NIX_CACHE_PROVIDER: ${cfg.nixCache}\n"
+          + "          QUANTILE_FACTORY_NIX_CACHE: ${cfg.nixCache}\n"
           # Tasks read remote Turbo only with the key that verifies it.
-          + "          NIX_CACHE_PUBLIC_KEY: ${value nixcache.publicKey}\n"
-          + "          QUANTILE_CACHE_UNSIGNED_DIR: ${unsignedDir}\n"
+          + "          QUANTILE_FACTORY_PUBLIC_KEY: ${value nixcache.publicKey}\n"
+          + "          QUANTILE_FACTORY_UNSIGNED_DIR: ${unsignedDir}\n"
         )
         "direnv exec . pnpm run github:check\n"
         ""
-        # On main, the code job passes Sign its archive's SHA-256.
-        (timeout + "    outputs:\n      archive: \${{ steps.task.outputs.archive }}\n")
+        # On main, the code job passes Sign its unsigned file's SHA-256.
+        (timeout + "    outputs:\n      unsigned: \${{ steps.task.outputs.unsigned }}\n")
       ]
       source
     + "\n"
@@ -456,6 +455,11 @@ in
       ];
       default = "cachix";
       description = "Where Sign publishes the Nix outputs of Check, Test and Build. Public repositories use cachix. Private repositories use namespace: Sign signs and publishes to the Namespace cache only, and every job reads it and Cachix; it needs nixcache.publicKey, tenant and signingSecret.";
+    };
+    source = lib.mkOption {
+      type = lib.types.attrs;
+      example = lib.literalExpression "inputs.factory";
+      description = "The Factory flake input the repository pins, with its rev and narHash. Workflow steps fetch that revision and run its packages/github; Factory pins an earlier revision of itself the same way.";
     };
     goCaches = lib.mkOption {
       type = lib.types.bool;

@@ -27,7 +27,7 @@ it("GitHub Test runs the ordinary test task without the signer's token request a
         env: {
           ...process.env,
           PATH: `${root}:${process.env.PATH}`,
-          NIX_CACHE_PROVIDER: "",
+          QUANTILE_FACTORY_NIX_CACHE: "",
           ACTIONS_ID_TOKEN_REQUEST_TOKEN: "fixture-private",
         },
       },
