@@ -4,9 +4,6 @@
   "private": true,
   "type": "module",
   "description": "Generates the Quantile logo, wordmark, icons and social images in etc/brand.",
-  "bin": {
-    "factory-brand": "./cli.ts"
-  },
   "scripts": {
     "check": "node cli.ts --check",
     "test": "vitest run"

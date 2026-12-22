@@ -1,5 +1,4 @@
 import { spawn } from "node:child_process";
-import { randomBytes } from "node:crypto";
 import {
   accessSync,
   appendFileSync,
@@ -18,7 +17,6 @@ import {
 import { uptime } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { locations, report } from "./cache-list.ts";
 import { startTurboProxy, type TurboProxy } from "./turbo.ts";
@@ -565,43 +563,3 @@ export async function withNixCache<T>(
     await ciCleanup({ env });
   }
 }
-
-export async function main(): Promise<void> {
-  const abort = new AbortController();
-  const cancel = () => abort.abort();
-  process.once("SIGINT", cancel);
-  process.once("SIGTERM", cancel);
-  try {
-    const output = await namespaceCli(
-      process.argv.slice(2),
-      process.env,
-      abort.signal,
-    );
-    const githubEnv = process.env.GITHUB_ENV ?? "";
-    if (process.argv[3] === "proxy" && githubEnv !== "") {
-      for (const name of ["NIXCACHE_STATE", "NIX_CONFIG"]) {
-        const delimiter = `NIXCACHE_${randomBytes(16).toString("hex")}`;
-        appendFileSync(
-          githubEnv,
-          `${name}<<${delimiter}\n${process.env[name]}\n${delimiter}\n`,
-          { mode: 0o600 },
-        );
-      }
-    }
-    if (output !== undefined) process.stdout.write(output);
-  } catch (error) {
-    console.error(
-      error instanceof Error ? error.message : "Namespace cache command failed",
-    );
-    process.exitCode = abort.signal.aborted ? 130 : 1;
-  } finally {
-    process.removeListener("SIGINT", cancel);
-    process.removeListener("SIGTERM", cancel);
-  }
-}
-
-if (
-  process.argv[1] &&
-  pathToFileURL(realpathSync(process.argv[1])).href === import.meta.url
-)
-  await main();
