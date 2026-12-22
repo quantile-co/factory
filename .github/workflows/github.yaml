@@ -140,8 +140,8 @@ jobs:
             --option trusted-public-keys 'cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY= quantile-co.cachix.org-1:OM+kQzUqP3Ija8QQMUxvQNs97u6PB5/s83ZJe7c9WIQ=' \
             --option require-sigs true /nix/store/gqfqbn5pp0id15zz4954m6bwypk2zcgq-nodejs-slim-26.13.1 /nix/store/whn036b911g1mdbmjvwy1i2jis1kyq3x-namespace-cli-0.0.595
           test "$(NIX_CONFIG="experimental-features = nix-command flakes" "$RUNNER_TEMP/nix-static" eval --raw --expr \
-            '(builtins.fetchTree { type = "tarball"; url = "https://github.com/quantile-co/factory/archive/a9b31412bfe7af9554956448e56368d8ca7cd896.tar.gz"; narHash = "sha256-h+2gAlKVfCZWgwv8yfM/qOBEP79qGN1Thn7yWisIjgE="; }).outPath')" = /nix/store/d4431irsh3x1cmp104vvpcy0jd3nw6ri-source
-          /nix/store/gqfqbn5pp0id15zz4954m6bwypk2zcgq-nodejs-slim-26.13.1/bin/node /nix/store/d4431irsh3x1cmp104vvpcy0jd3nw6ri-source/packages/github/src/cache.ts
+            '(builtins.fetchTree { type = "tarball"; url = "https://github.com/quantile-co/factory/archive/fb9e3735521e31a6466c78d33ce38b22f5450738.tar.gz"; narHash = "sha256-irgHi/vPiUnipexy5i8rzd0Vo7LFkz/2qxgCTwGteu0="; }).outPath')" = /nix/store/6k7hzcw3sppcydpwqm9ac39578xrqqqg-source
+          /nix/store/gqfqbn5pp0id15zz4954m6bwypk2zcgq-nodejs-slim-26.13.1/bin/node /nix/store/6k7hzcw3sppcydpwqm9ac39578xrqqqg-source/packages/github/src/cache.ts
 
       - name: Install Nix
         uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31.11.5
