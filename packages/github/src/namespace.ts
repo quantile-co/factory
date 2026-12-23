@@ -168,7 +168,7 @@ export function namespace(
       const exported = run(["vault", "export", "--envdef", envdef])
         .split("\n")
         .at(-1);
-      if (exported === undefined || !exported.startsWith(work))
+      if (exported?.startsWith(work) !== true)
         throw new Error("Unexpected Vault export path");
       const value = /^VALUE=(.+)$/m.exec(readFileSync(exported, "utf8"))?.[1];
       rmSync(exported, { force: true });
