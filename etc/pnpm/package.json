@@ -15,7 +15,7 @@
   },
   "devDependencies": {
     "@oxlint/plugins": "1.97.0",
-    "@quantile-co/factory": "0.6.1",
+    "@quantile-co/factory": "0.7.0",
     "@types/node": "26.6.12",
     "husky": "9.1.7",
     "oxfmt": "0.82.0",
