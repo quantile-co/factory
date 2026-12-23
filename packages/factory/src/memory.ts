@@ -1018,8 +1018,9 @@ export function memory(
   // A thread's first turn gets the past threads its prompt recalls, as a
   // hidden note after the prompt rather than in the system prompt, which
   // would break the prompt cache. Later turns get a one-line reminder.
-  // Recall waits at most five seconds and never fails the turn: past that,
-  // or on an error, the turn gets the reminder and the user a notice.
+  // Recall waits at most ten seconds, including a new orb's wait for secret
+  // proxy routing, and never fails the turn: past that, or on an error, the
+  // turn gets the reminder and the user a notice.
   amp.on("agent.start", async (event, ctx) => {
     turns.set(event.thread.id, { start: Date.now(), tools: new Map() });
     const authorization = await authorizing;
@@ -1027,7 +1028,7 @@ export function memory(
     let note = reminder;
     if (await firstTurn(ctx.thread, event.id)) {
       try {
-        note = await within(5000, async (signal) =>
+        note = await within(10_000, async (signal) =>
           recall(
             await headers(authorization),
             event.message,

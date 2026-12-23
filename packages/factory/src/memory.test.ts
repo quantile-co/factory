@@ -347,7 +347,8 @@ it("ranks threads by how many terms they matched, then by their newest turn", ()
 });
 
 /** A fake Amp host for memory(): its agent.start handler and the notices it shows. */
-function fakeAmp(routedAt = 0) {
+function fakeAmp(routedAfter = 0) {
+  const routedAt = Date.now() + routedAfter;
   const notices: string[] = [];
   let start: ((...args: unknown[]) => Promise<unknown>) | undefined;
   const amp = {
@@ -394,8 +395,9 @@ function fakeAmp(routedAt = 0) {
   return { notices, firstTurn };
 }
 
-it("sends nothing to Langfuse until the orb routes it through the secret proxy", async () => {
-  vi.useFakeTimers({ now: 0 });
+it("sends nothing to Langfuse until the orb routes it through the secret proxy, within recall's ten seconds", async () => {
+  // A real clock: the notice throttle treats times near 0 as just alerted.
+  vi.useFakeTimers({ now: Date.parse("2026-12-23T05:45:29Z") });
   vi.stubEnv("AMP_ORB", "1");
   // A request before routing would carry the placeholder straight to Langfuse.
   const sent: number[] = [];
@@ -405,19 +407,21 @@ it("sends nothing to Langfuse until the orb routes it through the secret proxy",
       url.endsWith("/projects") ? { data: [{ id: "project" }] } : { data: [] },
     );
   });
-  const { notices, firstTurn } = fakeAmp(3000);
+  // Routing comes up 6 s into the first turn, as it can on a new orb.
+  const { notices, firstTurn } = fakeAmp(6000);
 
+  const routedAt = Date.now() + 6000;
   const first = firstTurn(thread);
-  await vi.advanceTimersByTimeAsync(5000);
+  await vi.advanceTimersByTimeAsync(10_000);
   expect(await first).toEqual({
     message: { content: reminder, display: false },
   });
   expect(sent.length).toBeGreaterThan(0);
-  expect(Math.min(...sent)).toBeGreaterThanOrEqual(3000);
+  expect(Math.min(...sent)).toBeGreaterThanOrEqual(routedAt);
   expect(notices).toEqual([]);
 });
 
-it("gives first-turn recall five seconds, then falls back to the reminder and tells the user once", async () => {
+it("gives first-turn recall ten seconds, then falls back to the reminder and tells the user once", async () => {
   vi.useFakeTimers();
   vi.stubEnv("AMP_ORB", "1");
   // Langfuse accepts the key but never answers a search.
@@ -440,7 +444,7 @@ it("gives first-turn recall five seconds, then falls back to the reminder and te
     settled = true;
     return result;
   })();
-  await vi.advanceTimersByTimeAsync(4900);
+  await vi.advanceTimersByTimeAsync(9900);
   expect(settled).toBe(false);
   await vi.advanceTimersByTimeAsync(100);
   expect(await first).toEqual({
@@ -451,7 +455,7 @@ it("gives first-turn recall five seconds, then falls back to the reminder and te
 
   // A second thread that also times out doesn't repeat the notice.
   const second = firstTurn("T-00000000-0000-7000-8000-000000000004");
-  await vi.advanceTimersByTimeAsync(5000);
+  await vi.advanceTimersByTimeAsync(10_000);
   await second;
   expect(notices).toHaveLength(1);
 });
