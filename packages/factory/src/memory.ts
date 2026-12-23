@@ -475,6 +475,12 @@ export function formatSession(
   return lines.join("\n");
 }
 
+const sleep = async (ms: number): Promise<void> => {
+  await new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+};
+
 /** The Bearer placeholder, or undefined when this orb has no Langfuse secret proxy. */
 // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- Amp owns PluginAPI, whose nested members are mutable.
 async function proxied(amp: Readonly<PluginAPI>): Promise<string | undefined> {
@@ -493,6 +499,37 @@ async function proxied(amp: Readonly<PluginAPI>): Promise<string | undefined> {
   if (!isRecord(secret) || typeof secret.replacement !== "string")
     return undefined;
   return `Bearer ${secret.replacement}`;
+}
+
+/**
+ * Waits up to 20 seconds for the orb to route Langfuse through the secret
+ * proxy. Amp starts plugins a few seconds before it routes secret domains,
+ * and a request sent before then reaches Langfuse with the placeholder and
+ * leaves this process bypassing the proxy for about 40 seconds more. Past
+ * the deadline the plugin tries anyway, so a failure shows its notice.
+ */
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- Amp owns PluginAPI, whose nested members are mutable.
+async function routed(amp: Readonly<PluginAPI>): Promise<void> {
+  const deadline = Date.now() + 20_000;
+  while (Date.now() < deadline) {
+    try {
+      const listed = await amp.$`amp secrets proxy routing list --json`;
+      const body: unknown =
+        listed.exitCode === 0 ? JSON.parse(listed.stdout) : undefined;
+      const domains: readonly unknown[] =
+        isRecord(body) && Array.isArray(body.domains) ? body.domains : [];
+      if (
+        domains.some(
+          (item) =>
+            isRecord(item) && item.domain === host && item.routing === "routed",
+        )
+      )
+        return;
+    } catch {
+      // An unreadable listing counts as not routed yet.
+    }
+    await sleep(500);
+  }
 }
 
 /** The Langfuse headers for the project the key belongs to. */
@@ -762,12 +799,6 @@ async function within<T>(
   }
 }
 
-const sleep = async (ms: number): Promise<void> => {
-  await new Promise((resolve) => {
-    setTimeout(resolve, ms);
-  });
-};
-
 /**
  * Fetches with the retries Langfuse's SDK uses: up to three more attempts
  * after a network error, a 429 or a 5xx, backing off from one second or
@@ -924,8 +955,13 @@ export function memory(
   })();
   // Connect on first use and again after a failure, so a Langfuse outage at
   // startup doesn't stop recording for the life of the plugin.
+  // Start waiting for routing now, so it's usually done by the first turn.
+  const routing = (async () => {
+    if ((await authorizing) !== undefined) await routed(amp);
+  })();
   let connected: Promise<Headers> | undefined;
   const headers = async (authorization: string): Promise<Headers> => {
+    await routing;
     connected ??= connect(authorization);
     try {
       return await connected;

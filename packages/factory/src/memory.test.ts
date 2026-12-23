@@ -346,22 +346,8 @@ it("ranks threads by how many terms they matched, then by their newest turn", ()
   );
 });
 
-it("gives first-turn recall five seconds, then falls back to the reminder and tells the user once", async () => {
-  vi.useFakeTimers();
-  vi.stubEnv("AMP_ORB", "1");
-  // Langfuse accepts the key but never answers a search.
-  vi.stubGlobal(
-    "fetch",
-    async (url: string, init: Readonly<RequestInit>): Promise<Response> => {
-      if (url.endsWith("/projects"))
-        return Response.json({ data: [{ id: "project" }] });
-      return new Promise((_resolve, reject) => {
-        init.signal?.addEventListener("abort", () => {
-          reject(new Error("aborted"));
-        });
-      });
-    },
-  );
+/** A fake Amp host for memory(): its agent.start handler and the notices it shows. */
+function fakeAmp(routedAt = 0) {
   const notices: string[] = [];
   let start: ((...args: unknown[]) => Promise<unknown>) | undefined;
   const amp = {
@@ -378,16 +364,26 @@ it("gives first-turn recall five seconds, then falls back to the reminder and te
     },
     system: { user: { id: "user" } },
     helpers: {},
-    $: async () => ({
-      exitCode: 0,
-      stdout: JSON.stringify([
-        {
-          domain: "us.cloud.langfuse.com",
-          header: "authorization",
-          replacement: "placeholder",
-        },
-      ]),
-    }),
+    async $(command: readonly string[]) {
+      const routing = Date.now() >= routedAt ? "routed" : "not routed";
+      return {
+        exitCode: 0,
+        stdout: JSON.stringify(
+          command.join("").includes("routing list")
+            ? {
+                enabled: true,
+                domains: [{ domain: "us.cloud.langfuse.com", routing }],
+              }
+            : [
+                {
+                  domain: "us.cloud.langfuse.com",
+                  header: "authorization",
+                  replacement: "placeholder",
+                },
+              ],
+        ),
+      };
+    },
   };
   memory(amp as unknown as PluginAPI);
   const firstTurn = async (threadID: string) =>
@@ -395,7 +391,49 @@ it("gives first-turn recall five seconds, then falls back to the reminder and te
       { id: 1, thread: { id: threadID }, message: "Fix packages/web/retry.ts" },
       { thread: { id: threadID, messages: async () => [{ id: 1 }] } },
     );
+  return { notices, firstTurn };
+}
 
+it("sends nothing to Langfuse until the orb routes it through the secret proxy", async () => {
+  vi.useFakeTimers({ now: 0 });
+  vi.stubEnv("AMP_ORB", "1");
+  // A request before routing would carry the placeholder straight to Langfuse.
+  const sent: number[] = [];
+  vi.stubGlobal("fetch", async (url: string): Promise<Response> => {
+    sent.push(Date.now());
+    return Response.json(
+      url.endsWith("/projects") ? { data: [{ id: "project" }] } : { data: [] },
+    );
+  });
+  const { notices, firstTurn } = fakeAmp(3000);
+
+  const first = firstTurn(thread);
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(await first).toEqual({
+    message: { content: reminder, display: false },
+  });
+  expect(sent.length).toBeGreaterThan(0);
+  expect(Math.min(...sent)).toBeGreaterThanOrEqual(3000);
+  expect(notices).toEqual([]);
+});
+
+it("gives first-turn recall five seconds, then falls back to the reminder and tells the user once", async () => {
+  vi.useFakeTimers();
+  vi.stubEnv("AMP_ORB", "1");
+  // Langfuse accepts the key but never answers a search.
+  vi.stubGlobal(
+    "fetch",
+    async (url: string, init: Readonly<RequestInit>): Promise<Response> => {
+      if (url.endsWith("/projects"))
+        return Response.json({ data: [{ id: "project" }] });
+      return new Promise((_resolve, reject) => {
+        init.signal?.addEventListener("abort", () => {
+          reject(new Error("aborted"));
+        });
+      });
+    },
+  );
+  const { notices, firstTurn } = fakeAmp();
   let settled = false;
   const first = (async () => {
     const result = await firstTurn(thread);
