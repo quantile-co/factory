@@ -3,6 +3,7 @@ allowBuilds:
   sharp: true
 minimumReleaseAgeExclude:
   - '@ampcode/plugin@0.0.0-20261217001202-gded3075'
+  - '@quantile-co/factory@0.5.0'
 packages:
   - apps/*
   - packages/*

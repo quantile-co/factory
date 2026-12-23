@@ -5,20 +5,20 @@
   "type": "module",
   "packageManager": "pnpm@12.29.0",
   "scripts": {
-    "check": "pnpm run build && turbo run check && tsx packages/factory/src/repo.ts check",
-    "fix": "tsx packages/factory/src/repo.ts fix",
+    "check": "pnpm run build && turbo run check && factory-repo check",
+    "fix": "factory-repo fix",
     "test": "pnpm run check && turbo run test && vitest run nix --exclude 'packages/**' --maxWorkers=4",
     "build": "turbo run build",
     "prepare": "husky",
     "brand": "node apps/brand/cli.ts",
-    "github:build": "tsx packages/github/src/index.ts build --npm packages/factory",
-    "github:check": "tsx packages/github/src/index.ts check",
-    "github:test": "tsx packages/github/src/index.ts test",
-    "github:code-quality": "tsx packages/github/src/index.ts code-quality"
+    "github:build": "factory-github build --npm packages/factory",
+    "github:check": "factory-github check",
+    "github:test": "factory-github test",
+    "github:code-quality": "factory-github code-quality"
   },
   "devDependencies": {
     "@oxlint/plugins": "1.97.0",
-    "@quantile-co/factory": "workspace:*",
+    "@quantile-co/factory": "0.5.0",
     "@types/node": "26.6.12",
     "husky": "9.1.7",
     "oxfmt": "0.82.0",
