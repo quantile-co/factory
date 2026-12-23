@@ -24,6 +24,12 @@ export const sessionTag = "amp-session";
 const fieldLimit = 100_000;
 /** How much of each tool result read_amp_session returns. */
 const resultLimit = 4000;
+/**
+ * How much of a thread one read_amp_session call returns, in whole turns.
+ * Amp's code mode cuts tool results at 256 KiB, and a page this size also
+ * fits an agent's context.
+ */
+const pageLimit = 100_000;
 /** Image types Langfuse media renders in a trace. */
 const mediaTypes = new Set([
   "image/png",
@@ -417,10 +423,14 @@ function show(value: unknown): string {
   return typeof value === "string" ? value : (JSON.stringify(value) ?? "");
 }
 
-/** A thread as text: each turn's prompt, replies, thinking and tool calls. */
+/**
+ * A thread as text, one page of whole turns from fromTurn on: each turn's
+ * prompt, replies, thinking and tool calls, then how to read the next page.
+ */
 export function formatSession(
   threadID: string,
   observations: readonly Observation[],
+  fromTurn = 1,
 ): string {
   if (observations.length === 0)
     return `Langfuse has no Amp session for ${threadID}. It holds sessions from orbs of Amp projects with the Langfuse secret proxy, within the plan's data access window.`;
@@ -437,16 +447,20 @@ export function formatSession(
   const parent = observations.find(
     (row) => typeof row.metadata?.amp_parent_thread_id === "string",
   )?.metadata?.amp_parent_thread_id;
-  const lines = [
-    `# Amp thread ${threadID}${parent === undefined ? "" : ` (child of ${show(parent)})`}`,
-  ];
-  for (const rows of turns) {
+  const heading = `# Amp thread ${threadID}${parent === undefined ? "" : ` (child of ${show(parent)})`}`;
+  if (fromTurn > turns.length)
+    return `${heading}\n\nThe thread has ${turns.length} turns; there is no turn ${fromTurn}.`;
+  const pages: string[] = [];
+  let size = 0;
+  let last = fromTurn - 1;
+  for (const rows of turns.slice(fromTurn - 1)) {
+    const lines: string[] = [];
     for (const row of rows) {
       const output = parse(row.output);
       if (row.type === "AGENT") {
         lines.push(
           "",
-          `## Turn at ${row.startTime}`,
+          `## Turn ${last + 1} at ${row.startTime}`,
           "",
           `User: ${show(parse(row.input))}`,
         );
@@ -471,8 +485,18 @@ export function formatSession(
           lines.push(`Result: ${clip(show(output), resultLimit)}`);
       }
     }
+    const turn = lines.join("\n");
+    // Every page holds at least one turn, clipped when it alone is too big.
+    if (pages.length > 0 && size + turn.length > pageLimit) break;
+    pages.push(clip(turn, pageLimit));
+    size += turn.length;
+    last += 1;
   }
-  return lines.join("\n");
+  const rest =
+    last < turns.length
+      ? `\n\nShowing turns ${fromTurn} to ${last} of ${turns.length}. Call read_amp_session again with fromTurn ${last + 1} for the rest.`
+      : "";
+  return `${heading}\n${pages.join("\n")}${rest}`;
 }
 
 const sleep = async (ms: number): Promise<void> => {
@@ -1117,13 +1141,19 @@ export function memory(
       name: "read_amp_session",
       title: "Read Amp session",
       description:
-        "Read a past Amp thread back from the Langfuse factory project, Factory's memory store of Amp sessions: each turn's user prompt, assistant replies and thinking, and tool calls with their results (shortened). Use it to recall what an earlier thread did, decided or found. Pass the thread ID, such as T-019b2c3d-4e5f-7a6b-8c9d-0e1f2a3b4c5d.",
+        "Read a past Amp thread back from the Langfuse factory project, Factory's memory store of Amp sessions: each turn's user prompt, assistant replies and thinking, and tool calls with their results (shortened). Use it to recall what an earlier thread did, decided or found. Pass the thread ID, such as T-019b2c3d-4e5f-7a6b-8c9d-0e1f2a3b4c5d. A long thread comes back in pages of about 100 KB of whole turns; the page ends by naming the fromTurn that reads the next one.",
       inputSchema: {
         type: "object",
         properties: {
           threadID: {
             type: "string",
             description: "The Amp thread ID, T- followed by a UUID.",
+          },
+          fromTurn: {
+            type: "integer",
+            minimum: 1,
+            description:
+              "The first turn to return, counting from 1. Defaults to 1.",
           },
         },
         required: ["threadID"],
@@ -1133,9 +1163,17 @@ export function memory(
           typeof input.threadID === "string" ? input.threadID.trim() : "";
         if (!/^T-[0-9a-f-]{36}$/iu.test(threadID))
           throw new Error("Pass threadID as T- followed by a UUID.");
+        const fromTurn = input.fromTurn ?? 1;
+        if (
+          typeof fromTurn !== "number" ||
+          !Number.isInteger(fromTurn) ||
+          fromTurn < 1
+        )
+          throw new Error("Pass fromTurn as a whole number from 1.");
         return formatSession(
           threadID,
           await read(await headers(authorization), threadID),
+          fromTurn,
         );
       },
     });

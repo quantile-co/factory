@@ -163,7 +163,7 @@ it("reads a turn back in transcript order, with subagent tools and the parent li
   expect(formatSession(thread, rows.reverse())).toBe(
     `# Amp thread ${thread} (child of T-019b0000-0000-7000-8000-000000000000)
 
-## Turn at 1970-01-01T00:00:01.000Z
+## Turn 1 at 1970-01-01T00:00:01.000Z
 
 User: Fix the login bug
 
@@ -180,6 +180,83 @@ Assistant: Fixed.
 Subagent tool shell_command (error): {"command":"rg login"}
 Result: exit 1`,
   );
+});
+
+it("pages a long thread in whole turns of at most 100 KB, naming the next fromTurn", () => {
+  // Replies of 30k, 60k and 50k characters: the first two fit a page, the third doesn't.
+  const rows = [30_000, 60_000, 50_000].flatMap((size, index) =>
+    asObservations(
+      turnSpans({
+        threadID: thread,
+        parentThreadID: null,
+        userID: undefined,
+        prompt: `Prompt ${index + 1}`,
+        status: "done",
+        start: 1000 * (index + 1),
+        end: 1000 * (index + 1) + 500,
+        messages: [
+          {
+            role: "assistant",
+            id: index,
+            createdAt: new Date(1000 * (index + 1) + 100).toISOString(),
+            content: [{ type: "text", text: `${index + 1}`.repeat(size) }],
+          },
+        ],
+        tools: new Map(),
+      }),
+    ),
+  );
+
+  const first = formatSession(thread, rows);
+  expect(first).toContain("## Turn 2 at");
+  expect(first).toContain("2".repeat(60_000));
+  expect(first).not.toContain("User: Prompt 3");
+  expect(first).toMatch(
+    /\n\nShowing turns 1 to 2 of 3\. Call read_amp_session again with fromTurn 3 for the rest\.$/u,
+  );
+
+  const second = formatSession(thread, rows, 3);
+  expect(second).toContain(`# Amp thread ${thread}\n\n## Turn 3 at`);
+  expect(second).toContain("3".repeat(50_000));
+  expect(second).not.toContain("User: Prompt 2");
+  expect(second).not.toContain("Showing turns");
+
+  expect(formatSession(thread, rows, 4)).toBe(
+    `# Amp thread ${thread}\n\nThe thread has 3 turns; there is no turn 4.`,
+  );
+});
+
+it("clips a single turn bigger than a page instead of returning nothing", () => {
+  const rows = asObservations(
+    turnSpans({
+      threadID: thread,
+      parentThreadID: null,
+      userID: undefined,
+      prompt: "Dump everything",
+      status: "done",
+      start: 1000,
+      end: 2000,
+      messages: [
+        {
+          role: "assistant",
+          id: 1,
+          createdAt: new Date(1500).toISOString(),
+          content: [{ type: "text", text: "x".repeat(99_000) }],
+        },
+        {
+          role: "assistant",
+          id: 2,
+          createdAt: new Date(1600).toISOString(),
+          content: [{ type: "text", text: "y".repeat(99_000) }],
+        },
+      ],
+      tools: new Map(),
+    }),
+  );
+  const page = formatSession(thread, rows);
+  expect(page).toContain("User: Dump everything");
+  expect(page.length).toBeLessThan(101_000);
+  expect(page).toMatch(/… \[\d+ more characters\]$/u);
 });
 
 it("uploads tool images as media and marks failed and cancelled work like pi", () => {
