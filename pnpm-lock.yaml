@@ -189,8 +189,8 @@ importers:
         specifier: 1.97.0
         version: 1.97.0
       '@quantile-co/factory':
-        specifier: 0.5.0
-        version: 0.5.0
+        specifier: 0.6.0
+        version: 0.6.0
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
@@ -1113,8 +1113,8 @@ packages:
     resolution: {integrity: sha512-8gNwgIg89/v9asupdwKOOapwDbDBDsLO9h9YYGCbg7oUe6UECENHST/4r92L5kwOOR+y853P2SI190gWru4K4g==}
     engines: {node: ^12.22.0 || ^14.17.0 || >=16.0.0}
 
-  '@quantile-co/factory@0.5.0':
-    resolution: {integrity: sha512-cJ5/6Itt9ph38aMiAArFhVBUZwWjTSpiZFjAn55kau4Y++nK5sZVrFKxztTpshqYp2rHigv+Ce2km21jpkiWlg==}
+  '@quantile-co/factory@0.6.0':
+    resolution: {integrity: sha512-qDL+DeyNTq56GM9Tn9mHgVMHHFVtLPtmqXWsYzp1RgPzTFN8V2Ymg2/7wLiKL5UW7oneFmOmt+93rJcnEq3mHw==}
     engines: {node: 26.x}
     hasBin: true
 
@@ -2559,7 +2559,7 @@ snapshots:
 
   '@oxlint/plugins@1.97.0': {}
 
-  '@quantile-co/factory@0.5.0': {}
+  '@quantile-co/factory@0.6.0': {}
 
   '@rolldown/binding-android-arm-eabi@1.4.0':
     optional: true
