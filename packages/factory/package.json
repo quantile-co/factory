@@ -1,6 +1,6 @@
 {
   "name": "@quantile-co/factory",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "license": "MIT",
   "description": "Factory's commands and libraries: repository checks, the Amp plugin and GitHub workflow tasks, including the Namespace caches.",
   "type": "module",
