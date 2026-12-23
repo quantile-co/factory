@@ -2,8 +2,8 @@
 // Nix cache, all through nsc and nixcache. Every job's runner has its own
 // Namespace identity, which can read and write both artifact areas and get
 // cache tokens. Only Sign and Push > npm log in with a GitHub OIDC token,
-// which a trust relationship accepts only from the main environment. It
-// imports only Node built-ins, so jobs run it with a pinned Node.
+// which a trust relationship accepts only from their own environment, sign
+// or push. It imports only Node built-ins, so jobs run it with a pinned Node.
 import { execFileSync, spawn } from "node:child_process";
 import {
   closeSync,

@@ -34,7 +34,7 @@ function workflow(path: string) {
 function expectProtected(job: { if: string; environment?: string }) {
   expect(job.if).toContain("github.event_name == 'workflow_dispatch'");
   expect(job.if).toContain("github.ref == 'refs/heads/main'");
-  // Build runs repository code, so it stays out of the main environment.
+  // Build runs repository code, so it stays out of every environment.
   expect(job.environment).toBeUndefined();
 }
 
@@ -136,7 +136,7 @@ function expectSign(
   expect(all.permissions).toBeUndefined();
   expect(sign.needs).toBe(code);
   expect(sign.if).toBe("github.ref == 'refs/heads/main'");
-  expect(sign.environment).toEqual({ name: "main", deployment: false });
+  expect(sign.environment).toEqual({ name: "sign", deployment: false });
   expect(sign["runs-on"]).toBe("nscloud-ubuntu-24.04-amd64-2x4");
   expect(sign.permissions).toEqual({ contents: "read", "id-token": "write" });
   expect(sign.steps.some((step) => step.uses !== undefined)).toBe(false);
@@ -160,7 +160,7 @@ function expectSign(
   });
 }
 
-// Push > VCR mounts no volume, runs only pinned tools and push.ts in the main
+// Push > VCR mounts no volume, runs only pinned tools and push.ts in the push
 // environment, and pushes only what Sign handed over.
 function expectPushVcr(job: {
   name?: string;
@@ -174,7 +174,7 @@ function expectPushVcr(job: {
   expect(job.name).toBe("Push > VCR");
   expect(job.needs).toBe("sign");
   expect(job.if).toBe("github.ref == 'refs/heads/main'");
-  expect(job.environment).toEqual({ name: "main", deployment: false });
+  expect(job.environment).toEqual({ name: "push", deployment: false });
   expect(job["runs-on"]).toBe("namespace-profile-factory-4x8");
   expect(job.permissions).toEqual({ contents: "read", "id-token": "write" });
   expect(job.steps.some((step) => step.uses !== undefined)).toBe(false);
@@ -234,7 +234,7 @@ it("mounts the repository's volume in every code job on every branch, without st
       const data = workflow(path);
       const ordinary = name === "check" || name === "test";
       // Renovate runs dependency code with a token that can write main's
-      // branches, so it never gets the main environment's secrets.
+      // branches, so it never gets an environment's tokens.
       if (name === "renovate") {
         expect(source).not.toMatch(/^\s*environment:/m);
         continue;
@@ -545,7 +545,7 @@ it("keeps protected deployment gates and signed Nix substitutions", () => {
   ).toEqual(["build"]);
 });
 
-// Push jobs run only pinned tools and push.ts in the main environment, and
+// Push jobs run only pinned tools and push.ts in the push environment, and
 // take what they push only from Sign, checked against the hashes Sign passed.
 it("pushes Factory's npm package from Sign's output with OIDC on a GitHub-hosted runner", () => {
   const data = workflow(join(root, ".github/workflows/build.yaml"));
@@ -564,7 +564,7 @@ it("pushes Factory's npm package from Sign's output with OIDC on a GitHub-hosted
   expect(push.name).toBe("Push > npm");
   expect(push.needs).toBe("sign");
   expect(push.if).toBe("github.ref == 'refs/heads/main'");
-  expect(push.environment).toEqual({ name: "main", deployment: false });
+  expect(push.environment).toEqual({ name: "push", deployment: false });
   // npm trusted publishing accepts only GitHub-hosted runners.
   expect(push["runs-on"]).toBe("ubuntu-24.04");
   expect(push.permissions).toEqual({

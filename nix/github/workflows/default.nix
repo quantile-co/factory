@@ -191,7 +191,7 @@ let
       --option trusted-public-keys 'cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY= quantile-co.cachix.org-1:OM+kQzUqP3Ija8QQMUxvQNs97u6PB5/s83ZJe7c9WIQ=' \
       --option require-sigs true ${lib.concatStringsSep " " tools}
   '';
-  # Jobs in the main environment run no actions: they fetch the static nix,
+  # Jobs in the sign and push environments run no actions: they fetch the static nix,
   # substitute exactly these store paths with signature checks, and fetch
   # the pinned source.
   installTools = tools: ''
@@ -212,7 +212,7 @@ let
         # Only main may use this environment, and only its tokens unlock the
         # signing key, so a branch that drops the if still can't sign.
         environment:
-          name: main
+          name: sign
           deployment: false
         # Every Sign in the repository runs one at a time, and none is cancelled,
         # so each one reads the cache list the last one wrote.
@@ -251,7 +251,7 @@ let
               QUANTILE_FACTORY_CACHIX_CACHE: ''${{ github.repository_owner }}
               QUANTILE_FACTORY_CACHIX_VAULT_OBJECT: sec_b5pvt4t10o
             run: ${runStep signTools.node "sign.ts" ""}'';
-  # Build's Push jobs push what Sign handed over, in the main environment,
+  # Build's Push jobs push what Sign handed over, in the push environment,
   # with pinned tools and the pinned source's push.ts alone.
   pushStep = target: env: ''
         - name: Push
@@ -263,14 +263,14 @@ let
       "\n"
       + indent 2 ''
         # npm trusted publishing accepts only GitHub-hosted runners. Namespace
-        # and npm accept this job's OIDC token only from the main environment,
+        # and npm accept this job's OIDC token only from the push environment,
         # and its Namespace token may only read Sign's npm output.
         push-npm:
           name: Push > npm
           needs: sign
           if: github.ref == 'refs/heads/main'
           environment:
-            name: main
+            name: push
             deployment: false
           runs-on: ubuntu-24.04
           permissions:
@@ -303,7 +303,7 @@ let
           needs: sign
           if: github.ref == 'refs/heads/main'
           environment:
-            name: main
+            name: push
             deployment: false
           runs-on: namespace-profile-factory-4x8
           permissions:

@@ -126,7 +126,7 @@ jobs:
     # Only main may use this environment, and only its tokens unlock the
     # signing key, so a branch that drops the if still can't sign.
     environment:
-      name: main
+      name: sign
       deployment: false
     # Every Sign in the repository runs one at a time, and none is cancelled,
     # so each one reads the cache list the last one wrote.
