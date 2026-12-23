@@ -398,7 +398,8 @@ it("runs the Build task at the repository root and forwards failures", () => {
       "node",
       `#!${process.execPath}
 const args = process.argv.slice(2);
-const entry = args.indexOf("packages/github/src/index.ts");
+// factory-github, from the published package.
+const entry = args.findIndex((arg) => arg.endsWith("/@quantile-co/factory/dist/github/src/index.js"));
 if (entry !== -1) {
   require("node:fs").writeFileSync(process.env.TEST_WORKFLOW_RESULT, JSON.stringify({
     cwd: process.cwd(), args: args.slice(entry + 1), cache: process.env.TURBO_CACHE
