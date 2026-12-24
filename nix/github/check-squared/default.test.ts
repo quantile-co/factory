@@ -1,18 +1,18 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { parseProtectedPaths } from "../../packages/shared/src/features/check/squared.ts";
+import { parseProtectedPaths } from "../../../packages/shared/src/features/check/squared.ts";
 
 it("generates a config Check squared accepts, with only the repository's additions", () => {
   const generate = (protectedPaths: string) => {
     const expression = `let
-      f = builtins.getFlake ${JSON.stringify(`git+${new URL("../../", import.meta.url).href}`)};
+      f = builtins.getFlake ${JSON.stringify(`git+${new URL("../../../", import.meta.url).href}`)};
       pkgs = f.inputs.nixpkgs.legacyPackages.\${builtins.currentSystem};
     in (pkgs.lib.evalModules {
       specialArgs = { inherit pkgs; };
-      modules = [ f.nixModules.check f.nixModules.oxfmt
-        ${protectedPaths === "" ? "" : `{ quantile-co.factory.check.protectedPaths = ${protectedPaths}; }`} ];
-    }).config.quantile-co.factory.check.configFile`;
+      modules = [ f.nixModules.github f.nixModules.oxfmt
+        ${protectedPaths === "" ? "" : `{ quantile-co.factory.github.checkSquared.protectedPaths = ${protectedPaths}; }`} ];
+    }).config.quantile-co.factory.github.checkSquared.configFile`;
     const path = execFileSync(
       "nix",
       [

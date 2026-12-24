@@ -7,7 +7,7 @@
 let
   cfg = config.quantile-co.factory.gofumpt;
   source =
-    name: check:
+    name:
     pkgs.writeShellApplication {
       inherit name;
       runtimeInputs = [
@@ -27,19 +27,10 @@ let
         files=()
         while IFS= read -r -d "" file; do
           if [[ "$file" == *.go && -f "$file" && ! -L "$file" ]]; then files+=("$file"); fi
-        done < <(git ls-files -z --cached ${lib.optionalString check "--others --exclude-standard"} -- "''${paths[@]}")
+        done < <(git ls-files -z --cached --others --exclude-standard -- "''${paths[@]}")
         if (( ''${#files[@]} == 0 )); then echo 'No Go source selected.' >&2; exit 1; fi
-        ${
-          if check then
-            ''
-              unformatted=$(gofumpt "''${extra[@]}" -l -- "''${files[@]}")
-              if [ -n "$unformatted" ]; then printf 'Go formatting differs:\n%s\n' "$unformatted" >&2; exit 1; fi
-            ''
-          else
-            ''
-              gofumpt "''${extra[@]}" -w -- "''${files[@]}"
-            ''
-        }
+        unformatted=$(gofumpt "''${extra[@]}" -l -- "''${files[@]}")
+        if [ -n "$unformatted" ]; then printf 'Go formatting differs:\n%s\n' "$unformatted" >&2; exit 1; fi
       '';
     };
 in
@@ -52,13 +43,8 @@ in
     };
     check.package = lib.mkOption {
       type = lib.types.package;
-      default = source "check-gofumpt" true;
+      default = source "check-gofumpt";
       description = "Read-only formatting check of Git-selected Go files.";
-    };
-    fix.package = lib.mkOption {
-      type = lib.types.package;
-      default = source "fix-gofumpt" false;
-      description = "Format selected tracked Go files.";
     };
   };
 }

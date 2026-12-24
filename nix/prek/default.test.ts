@@ -102,7 +102,7 @@ it("runs strict JSON checks from one consumer-owned Prek config without installi
   }
 }, 150_000);
 
-it("generates an opt-in pre-push config without enabling fixes or changing other hooks", () => {
+it("generates an opt-in pre-push config without changing other hooks", () => {
   const source = new URL("../../", import.meta.url);
   const template = readFileSync(
     new URL("../../etc/prek/.pre-commit-config.yaml", import.meta.url),
@@ -152,7 +152,7 @@ it("generates an opt-in pre-push config without enabling fixes or changing other
   };
   const manualChecks = {
     "keep-sorted": "keep-sorted --mode lint",
-    markdown: "factory-repo check --only markdown",
+    markdown: "factory check --only markdown",
     "clang-format": "check-clang-format",
     "clang-tidy": "check-clang-tidy",
   };
@@ -168,17 +168,9 @@ it("generates an opt-in pre-push config without enabling fixes or changing other
     { entry: "check-json", stages: ["pre-push"] },
   ]);
   expect(after("shellcheck")).toEqual([
-    { entry: "factory-repo check --only shellcheck", stages: ["manual"] },
+    { entry: "factory check --only shellcheck", stages: ["manual"] },
   ]);
-  expect(after("keep-sorted-fix")).toEqual([
-    { entry: "keep-sorted --mode fix", stages: ["manual"] },
-  ]);
-  for (const [id, reason] of [
-    ["keep-sorted-fix", "Fix hooks must stay manual"],
-    ["does-not-exist", "Expected one native Prek hook"],
-  ]) {
-    const rejected = buildConfig([id]);
-    expect(rejected.status).not.toBe(0);
-    expect(rejected.stderr).toContain(reason);
-  }
+  const rejected = buildConfig(["does-not-exist"]);
+  expect(rejected.status).not.toBe(0);
+  expect(rejected.stderr).toContain("Expected one native Prek hook");
 }, 180_000);

@@ -5,7 +5,7 @@
 }:
 let
   runner =
-    name: includeUntracked: action:
+    name: action:
     pkgs.writeShellApplication {
       inherit name;
       runtimeInputs = [
@@ -40,7 +40,7 @@ let
         fi
         scratch=$(mktemp -d)
         trap 'rm -rf -- "$scratch"' EXIT
-        git ls-files --cached ${lib.optionalString includeUntracked "--others --exclude-standard"} -z -- "$@" > "$scratch/files"
+        git ls-files --cached --others --exclude-standard -z -- "$@" > "$scratch/files"
         # Git interprets checkout-relative native ignores and .gitignore for both
         # tracked and untracked files. Prettier then receives only literal paths.
         status=0
@@ -79,13 +79,8 @@ in
     };
     check.package = lib.mkOption {
       type = lib.types.package;
-      default = runner "check-prettier" true "--check";
+      default = runner "check-prettier" "--check";
       description = "Check formatting.";
-    };
-    fix.package = lib.mkOption {
-      type = lib.types.package;
-      default = runner "fix-prettier" false "--write";
-      description = "Format source.";
     };
   };
 }

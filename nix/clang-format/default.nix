@@ -62,10 +62,5 @@ in
       default = runner "check-clang-format" "--dry-run --Werror";
       description = "Read-only formatting check of selected tracked C/C++ files.";
     };
-    fix.package = lib.mkOption {
-      type = lib.types.package;
-      default = runner "fix-clang-format" "-i";
-      description = "Explicit formatting of selected tracked C/C++ files.";
-    };
   };
 }

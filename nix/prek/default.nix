@@ -60,9 +60,6 @@ in
               echo "Expected one native Prek hook with ID $HOOK_ID, found $count." >&2
               exit 1
             fi
-            entry=$(yq -r '.repos[].hooks[] | select(.id == strenv(HOOK_ID)) | .entry' "$out")
-            case "$HOOK_ID" in *-fix) echo "Fix hooks must stay manual: $HOOK_ID" >&2; exit 1 ;; esac
-            case "$entry" in *'--mode fix'*) echo "Fix hooks must stay manual: $HOOK_ID" >&2; exit 1 ;; esac
             if yq -e '.repos[].hooks[] | select(.id == strenv(HOOK_ID)) | .stages | contains(["pre-push"])' "$out" > /dev/null; then
               :
             elif yq -e '.repos[].hooks[] | select(.id == strenv(HOOK_ID)) | select((.stages | length) == 0) | .id' "$out" > /dev/null &&
@@ -76,7 +73,7 @@ in
             fi
           '') selected}
         '';
-      description = "Enable selected manual checks at pre-push; fixes stay manual.";
+      description = "Enable selected manual checks at pre-push.";
     };
     tools.package = lib.mkOption {
       type = lib.types.package;

@@ -1,3 +1,6 @@
 {
-  imports = [ ./workflows ];
+  imports = [
+    ./check-squared
+    ./workflows
+  ];
 }

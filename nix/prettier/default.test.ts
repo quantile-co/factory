@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 
-it("checks native Prettier rules and ignores without mutation, then fixes only selected tracked files", () => {
+it("checks native Prettier rules and ignores without mutation", () => {
   const root = new URL("../../", import.meta.url);
   const work = mkdtempSync(join(tmpdir(), "factory-prettier-"));
   const repo = join(work, "consumer");
@@ -105,7 +105,6 @@ it("checks native Prettier rules and ignores without mutation, then fixes only s
       return built.stdout.trim();
     };
     const check = join(build("check.package"), "bin/check-prettier");
-    const fix = join(build("fix.package"), "bin/fix-prettier");
     const prettier = join(build("package"), "bin/prettier");
     const env = {
       ...process.env,
@@ -125,20 +124,10 @@ it("checks native Prettier rules and ignores without mutation, then fixes only s
     expect(finding.status).not.toBe(0);
     expect(finding.output).toContain("Code style issues found");
     expect(readFileSync(target, "utf8")).toBe(bad);
-    expect(run(fix, ["*.json"], env).status).toBe(0);
-    expect(readFileSync(target, "utf8")).toBe(fixed);
-    expect(readFileSync(keep, "utf8")).toBe(fixed);
-    expect(readFileSync(untracked, "utf8")).toBe(bad);
-    expect(readFileSync(join(repo, "excluded/other.json"), "utf8")).toBe(
-      "invalid JSON\n",
-    );
-    expect(readFileSync(join(repo, "build/bad.json"), "utf8")).toBe(
-      "invalid JSON\n",
-    );
-    expect(readFileSync(join(repo, "root-only.json"), "utf8")).toBe(
-      "invalid JSON\n",
-    );
-    expect(readFileSync(external, "utf8")).toBe(bad);
+    // Ignored, excluded and linked files stay out once the selected ones pass.
+    writeFileSync(target, fixed);
+    writeFileSync(keep, fixed);
+    expect(run(check, ["*.json"], env).output).toContain("untracked.json");
     rmSync(untracked);
     expect(run(check, ["*.json"], env).status).toBe(0);
 
@@ -146,16 +135,9 @@ it("checks native Prettier rules and ignores without mutation, then fixes only s
     writeFileSync(config, JSON.stringify({ ...native, printWidth: 60 }));
     expect(run(check, ["*.md"], env).status).not.toBe(0);
     expect(readFileSync(markdown, "utf8")).toBe(prose);
-    expect(run(fix, ["*.md"], env).status).toBe(0);
     expect(
-      readFileSync(markdown, "utf8").trimEnd().split("\n").length,
-    ).toBeGreaterThan(1);
-    expect(
-      readFileSync(markdown, "utf8")
-        .trimEnd()
-        .split("\n")
-        .every((line) => line.length <= 60),
-    ).toBe(true);
+      run(prettier, ["--write", "--config", config, markdown], env).status,
+    ).toBe(0);
     expect(run(check, ["*.md"], env).status).toBe(0);
 
     const unknown = join(repo, "source.unknown");

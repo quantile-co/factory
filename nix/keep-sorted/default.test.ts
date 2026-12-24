@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 
-it("checks annotated blocks read-only and fixes only selected tracked text on request", () => {
+it("checks annotated blocks read-only", () => {
   const root = new URL("../../", import.meta.url);
   const work = mkdtempSync(join(tmpdir(), "factory-keep-sorted-"));
   const repo = join(work, "repo");
@@ -86,7 +86,6 @@ it("checks annotated blocks read-only and fixes only selected tracked text on re
       return result.stdout.trim().split("\n")[0];
     };
     const check = join(build("check"), "bin/check-keep-sorted");
-    const fix = join(build("fix"), "bin/fix-keep-sorted");
     expect(run(check).status).not.toBe(0); // The template's lint hook is manual until opted in.
     writeFileSync(
       config,
@@ -95,10 +94,7 @@ it("checks annotated blocks read-only and fixes only selected tracked text on re
           "entry: keep-sorted --mode lint\n        language: system\n        stages: [manual]",
           "entry: keep-sorted --mode lint\n        language: system\n        stages: [pre-push]",
         )
-        .replace(
-          "exclude: &keep-sorted-excludes '^$'",
-          "exclude: &keep-sorted-excludes '\\.(source|bad)$|^excluded/'",
-        ),
+        .replace("exclude: '^$'", "exclude: '\\.(source|bad)$|^excluded/'"),
     );
     expect(run(check).status).toBe(0);
     expect(existsSync(join(repo, ".git/hooks/pre-push"))).toBe(false);
@@ -107,33 +103,21 @@ it("checks annotated blocks read-only and fixes only selected tracked text on re
     expect(rejected.status).not.toBe(0);
     expect(rejected.output).toContain("These lines are out of order");
     expect(readFileSync(target, "utf8")).toBe(unsorted);
-    const untracked = join(repo, "untracked.txt");
-    writeFileSync(untracked, unsorted);
-    const repaired = run(fix);
-    expect(repaired.status, repaired.output).toBe(0);
-    expect(readFileSync(target, "utf8")).toBe(accepted);
-    expect(readFileSync(excluded, "utf8")).toBe(unsorted);
-    expect(readFileSync(external, "utf8")).toBe(unsorted);
-    expect(readFileSync(untracked, "utf8")).toBe(unsorted);
-    expect(readFileSync(binary)).toEqual(
-      Buffer.concat([Buffer.from([0]), Buffer.from(unsorted)]),
-    );
-    expect(run(fix).status).toBe(0);
+    // Excluded, linked and binary files stay out once the target is sorted.
+    writeFileSync(target, accepted);
     expect(run(check).status).toBe(0);
 
     writeFileSync(target, malformed);
-    for (const command of [check, fix]) {
-      const invalid = run(command);
-      expect(invalid.status).not.toBe(0);
-      expect(invalid.output).toContain("doesn't have matching");
-      expect(readFileSync(target, "utf8")).toBe(malformed);
-    }
+    const invalid = run(check);
+    expect(invalid.status).not.toBe(0);
+    expect(invalid.output).toContain("doesn't have matching");
+    expect(readFileSync(target, "utf8")).toBe(malformed);
     writeFileSync(target, accepted);
     writeFileSync(
       config,
       readFileSync(config, "utf8").replace(
-        "exclude: &keep-sorted-excludes '\\.(source|bad)$|^excluded/'",
-        () => "exclude: &keep-sorted-excludes '^$'",
+        "exclude: '\\.(source|bad)$|^excluded/'",
+        () => "exclude: '^$'",
       ),
     );
     const included = run(check);

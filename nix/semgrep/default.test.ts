@@ -131,7 +131,7 @@ it("tests selected Semgrep fixtures and scans source without modifying it", () =
   }
 }, 150_000);
 
-// Repositories run semgrep scan --config .semgrep, as factory-repo does.
+// Repositories run semgrep scan --config .semgrep, as factory check does.
 const scan = (cwd: string, rules: string, files: string[]) => {
   const result = spawnSync(
     "semgrep",

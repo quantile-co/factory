@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 
-it("checks C/C++ source without rewriting, requires real compile flags, and fixes only selected tracked files", () => {
+it("checks C/C++ source without rewriting and requires real compile flags", () => {
   const factory = fileURLToPath(new URL("../../", import.meta.url));
   const work = mkdtempSync(join(tmpdir(), "factory-clang-"));
   const repo = join(work, "consumer");
@@ -59,7 +59,7 @@ it("checks C/C++ source without rewriting, requires real compile flags, and fixe
     `;
     const expression = `${prelude} in {
         formatCheck = tools.clang-format.check.package.outPath;
-        formatFix = tools.clang-format.fix.package.outPath;
+        clangFormat = "\${tools.clang-format.package}/bin/clang-format";
         tidyCheck = tools.clang-tidy.check.package.outPath;
         compiler = "\${pkgs.clang}/bin/clang";
       }
@@ -82,7 +82,7 @@ it("checks C/C++ source without rewriting, requires real compile flags, and fixe
       "--no-link",
       "--impure",
       "--expr",
-      `${prelude} in [ tools.clang-format.check.package tools.clang-format.fix.package tools.clang-tidy.check.package ]`,
+      `${prelude} in [ tools.clang-format.check.package tools.clang-tidy.check.package ]`,
     ]);
     expect(built.status, built.output).toBe(0);
 
@@ -116,22 +116,19 @@ it("checks C/C++ source without rewriting, requires real compile flags, and fixe
     ]);
 
     const formatCheck = join(paths.formatCheck, "bin/check-clang-format");
-    const formatFix = join(paths.formatFix, "bin/fix-clang-format");
+    // Formatting is the agent's job; the test formats with the tool itself.
+    const format = (file: string) =>
+      run(repo, paths.clangFormat, ["--style=file", "-i", file]).status;
     const tidyCheck = join(paths.tidyCheck, "bin/check-clang-tidy");
     const failedFormat = run(repo, formatCheck, []);
     expect(failedFormat.status).not.toBe(0);
     expect(failedFormat.output).toContain("main.c");
     expect(readFileSync(source, "utf8")).toBe(unformatted);
-    expect(run(repo, formatFix, []).status).toBe(0);
+    expect(format("main.c")).toBe(0);
     const formatted = readFileSync(source, "utf8");
     expect(formatted).not.toBe(unformatted);
+    // Vendored, untracked, linked and binary files stay out of the check.
     expect(run(repo, formatCheck, []).status).toBe(0);
-    expect(run(repo, formatFix, []).status).toBe(0);
-    expect(readFileSync(source, "utf8")).toBe(formatted);
-    for (const file of ["vendor/ignored.c", "untracked.c"]) {
-      expect(readFileSync(join(repo, file), "utf8")).toBe(unformatted);
-    }
-    expect(readFileSync(outside, "utf8")).toBe(unformatted);
 
     const badAnalysis =
       "int main(void) {\n    int *pointer = 0;\n    return *pointer;\n}\n";
@@ -167,11 +164,8 @@ it("checks C/C++ source without rewriting, requires real compile flags, and fixe
     writeFileSync(header, "int answer( void );\n");
     run(repo, "git", ["add", "source with spaces/probe.hpp"]);
     expect(run(repo, formatCheck, []).output).toContain("probe.hpp");
-    expect(run(repo, formatFix, ["source with spaces/probe.hpp"]).status).toBe(
-      0,
-    );
-    expect(readFileSync(header, "utf8")).not.toBe("int answer( void );\n");
-    expect(readFileSync(source, "utf8")).toBe(formatted);
+    expect(format("source with spaces/probe.hpp")).toBe(0);
+    expect(run(repo, formatCheck, []).status).toBe(0);
 
     writeFileSync(
       join(repo, ".clang-format"),
@@ -179,8 +173,8 @@ it("checks C/C++ source without rewriting, requires real compile flags, and fixe
     );
     writeFileSync(source, "int main(void) {\n    return 0;\n}\n");
     expect(run(repo, formatCheck, ["main.c"]).status).not.toBe(0);
-    expect(run(repo, formatFix, ["main.c"]).status).toBe(0);
-    expect(readFileSync(source, "utf8")).toContain("\n  return 0;\n");
+    expect(format("main.c")).toBe(0);
+    expect(run(repo, formatCheck, ["main.c"]).status).toBe(0);
   } finally {
     rmSync(work, { recursive: true, force: true });
   }

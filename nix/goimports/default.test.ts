@@ -12,14 +12,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 
-it("goimports removes unused imports only in selected tracked files", () => {
+it("goimports flags unused imports in selected Git files, never generated or linked ones", () => {
   const root = new URL("../../", import.meta.url);
   const expr = `let f = builtins.getFlake ${JSON.stringify(`git+${root.href}`)};
     pkgs = f.inputs.nixpkgs.legacyPackages.\${builtins.currentSystem};
     cfg = (pkgs.lib.evalModules {
       modules = [ f.nixModules.goimports ]; specialArgs = { inherit pkgs; };
     }).config.quantile-co.factory.goimports;
-  in [ cfg.package.out cfg.check.package.out cfg.fix.package.out ]`;
+  in [ cfg.package.out cfg.check.package.out ]`;
   const built = spawnSync(
     "nix",
     ["build", "--no-link", "--print-out-paths", "--impure", "--expr", expr],
@@ -40,7 +40,6 @@ it("goimports removes unused imports only in selected tracked files", () => {
     return path;
   };
   const check = binary("check-goimports");
-  const fix = binary("fix-goimports");
   const formatter = binary("goimports");
   const temp = mkdtempSync(join(tmpdir(), "factory-goimports-"));
   const work = join(temp, "repo");
@@ -77,11 +76,8 @@ it("goimports removes unused imports only in selected tracked files", () => {
     expect(dirty.status).not.toBe(0);
     expect(dirty.output).toContain("tracked.go");
     expect(readFileSync(tracked, "utf8")).toBe(bad);
-    expect(run(fix).status).toBe(0);
-    expect(readFileSync(tracked, "utf8")).toBe(expected);
-    expect(readFileSync(untracked, "utf8")).toBe(bad);
-    expect(readFileSync(generated, "utf8")).toBe(bad);
-    expect(readFileSync(external, "utf8")).toBe(bad);
+    writeFileSync(tracked, expected);
+    // Untracked files count; generated and linked ones stay out.
     const remaining = run(check);
     expect(remaining.status).not.toBe(0);
     expect(remaining.output).toContain("untracked.go");

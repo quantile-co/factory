@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 
-it("checks Go lint without mutation and scopes fixes to tracked sources", () => {
+it("checks Go lint without mutation", () => {
   const root = new URL("../../", import.meta.url);
   const work = mkdtempSync(join(tmpdir(), "factory-go-"));
   const repo = join(work, "repo");
@@ -94,7 +94,6 @@ it("checks Go lint without mutation and scopes fixes to tracked sources", () => 
       return result.stdout.trim().split("\n")[0];
     };
     const check = join(build("check"), "bin/check-golangci-lint");
-    const fix = join(build("fix"), "bin/fix-golangci-lint");
     const roots = ["module with spaces"];
     expect(exec(check, roots).status).toBe(0);
     writeFileSync(source, badlyFormatted);
@@ -105,7 +104,7 @@ it("checks Go lint without mutation and scopes fixes to tracked sources", () => 
       join(module, "untracked.go"),
       "package example\nfunc Other()int{return 4}\n",
     );
-    expect(exec(fix, roots).status).toBe(0);
+    expect(exec(check, roots).status).toBe(0);
     expect(readFileSync(source, "utf8")).toBe(badlyFormatted);
     expect(readFileSync(join(module, "nested/nested.go"), "utf8")).toBe(
       badlyFormatted,
@@ -131,9 +130,9 @@ it("checks Go lint without mutation and scopes fixes to tracked sources", () => 
 
     const fakeLint =
       '{ quantile-co.factory.golangci-lint.package = pkgs.writeShellScriptBin "golangci-lint" "printf changed > go.sum"; }';
-    const guardedFix = join(build("fix", fakeLint), "bin/fix-golangci-lint");
+    const guarded = join(build("check", fakeLint), "bin/check-golangci-lint");
     writeFileSync(source, badlyFormatted);
-    const blocked = exec(guardedFix, roots);
+    const blocked = exec(guarded, roots);
     expect(blocked.status).not.toBe(0);
     expect(blocked.output).toContain("would change module/workspace metadata");
     expect(readFileSync(source, "utf8")).toBe(badlyFormatted);

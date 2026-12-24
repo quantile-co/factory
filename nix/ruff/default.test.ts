@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 
-it("composes standalone Ruff and mypy tools, checking without writes and fixing only tracked Python source", () => {
+it("composes standalone Ruff and mypy tools, checking Git-selected Python source without writes", () => {
   const root = new URL("../../", import.meta.url);
   const work = mkdtempSync(join(tmpdir(), "factory-python-"));
   const repo = join(work, "consumer");
@@ -84,7 +84,6 @@ it("composes standalone Ruff and mypy tools, checking without writes and fixing 
     const lint = join(build("ruff.check"), "bin/check-python-ruff");
     const format = join(build("ruff.format.check"), "bin/check-python-format");
     const types = join(build("mypy.check"), "bin/check-python-mypy");
-    const fix = join(build("ruff.fix"), "bin/fix-python");
     for (const check of [lint, format, types]) {
       expect(run(check).status).toBe(0);
     }
@@ -138,19 +137,11 @@ it("composes standalone Ruff and mypy tools, checking without writes and fixing 
     expect(strict.output).toContain("[no-untyped-def]");
     writeFileSync(mypyConfig, mypyDefault);
 
-    const fixable =
-      "import os\n\ndef greeting(name: str) -> str:\n    return f'Hello, {name}!'\n";
-    writeFileSync(source, fixable);
+    // Untracked files count; a linked file outside the checkout does not.
+    writeFileSync(source, original);
     const untracked = join(repo, "untracked.py");
-    const bad = "def broken(): return missing_name\n";
-    writeFileSync(untracked, bad);
-    expect(run(lint).output).toContain("F401");
-    expect(run(fix).status).toBe(0);
-    expect(readFileSync(source, "utf8")).toBe(original);
-    expect(readFileSync(untracked, "utf8")).toBe(bad);
-    expect(readFileSync(external, "utf8")).toBe(
-      "def broken(): return missing_name\n",
-    );
+    writeFileSync(untracked, "def broken(): return missing_name\n");
+    expect(run(lint).output).toContain("untracked.py");
     rmSync(untracked);
     for (const check of [lint, format, types]) {
       expect(run(check).status).toBe(0);

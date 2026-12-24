@@ -1,5 +1,5 @@
 # Prek template; copying it does not install hooks.
-# quantile.prek.withPrePush enables selected manual checks at pre-push; fixes stay manual.
+# quantile.prek.withPrePush enables selected manual checks at pre-push.
 # Kubeconform needs local schemas, OPA/Conftest need policy arguments,
 # and Prettier needs a selected CLI and pathspecs.
 default_stages: [pre-push]
@@ -68,14 +68,14 @@ repos:
         types: [text, executable]
       - id: shellcheck
         name: Lint shell source
-        entry: factory-repo check --only shellcheck
+        entry: factory check --only shellcheck
         language: system
         stages: [manual]
         pass_filenames: false
         always_run: true
       - id: shfmt
         name: Check shell formatting
-        entry: factory-repo check --only shfmt
+        entry: factory check --only shfmt
         language: system
         stages: [manual]
         pass_filenames: false
@@ -96,21 +96,21 @@ repos:
         always_run: true
       - id: yamllint
         name: Check YAML syntax and style
-        entry: factory-repo check --only yamllint
+        entry: factory check --only yamllint
         language: system
         stages: [manual]
         pass_filenames: false
         always_run: true
       - id: vale
         name: Check prose style
-        entry: factory-repo check --only vale
+        entry: factory check --only vale
         language: system
         stages: [manual]
         pass_filenames: false
         always_run: true
       - id: typos
         name: Check source spelling
-        entry: factory-repo check --only typos
+        entry: factory check --only typos
         language: system
         stages: [manual]
         pass_filenames: false
@@ -124,21 +124,21 @@ repos:
         always_run: true
       - id: trivy
         name: Scan repository source
-        entry: factory-repo check --only trivy
+        entry: factory check --only trivy
         language: system
         stages: [manual]
         pass_filenames: false
         always_run: true
       - id: taplo
         name: Validate TOML source
-        entry: factory-repo check --only taplo
+        entry: factory check --only taplo
         language: system
         stages: [manual]
         pass_filenames: false
         always_run: true
       - id: taplo-format
         name: Check TOML formatting
-        entry: factory-repo check --only taplo-format
+        entry: factory check --only taplo-format
         language: system
         stages: [manual]
         pass_filenames: false
@@ -164,38 +164,31 @@ repos:
         language: system
         stages: [manual]
         types: [text]
-        exclude: &keep-sorted-excludes '^$'
-      - id: keep-sorted-fix
-        name: Sort annotated blocks explicitly
-        entry: keep-sorted --mode fix
-        language: system
-        stages: [manual]
-        types: [text]
-        exclude: *keep-sorted-excludes
+        exclude: '^$'
       - id: markdown
         name: Markdown linting
-        entry: factory-repo check --only markdown
+        entry: factory check --only markdown
         language: system
         stages: [manual]
         pass_filenames: false
         always_run: true
       - id: nixfmt
         name: Check Nix formatting
-        entry: factory-repo check --only nixfmt
+        entry: factory check --only nixfmt
         language: system
         stages: [manual]
         pass_filenames: false
         always_run: true
       - id: deadnix
         name: Check unused Nix bindings
-        entry: factory-repo check --only deadnix
+        entry: factory check --only deadnix
         language: system
         stages: [manual]
         pass_filenames: false
         always_run: true
       - id: statix
         name: Check Nix static analysis
-        entry: factory-repo check --only statix
+        entry: factory check --only statix
         language: system
         stages: [manual]
         pass_filenames: false
@@ -216,14 +209,14 @@ repos:
         always_run: true
       - id: semgrep-tests
         name: Test local Semgrep rules
-        entry: factory-repo check --only semgrep-tests
+        entry: factory check --only semgrep-tests
         language: system
         stages: [manual]
         pass_filenames: false
         always_run: true
       - id: semgrep
         name: Scan source with local Semgrep rules
-        entry: factory-repo check --only semgrep
+        entry: factory check --only semgrep
         language: system
         stages: [manual]
         pass_filenames: false
@@ -231,13 +224,6 @@ repos:
       - id: prettier
         name: Check selected Prettier formats
         entry: check-prettier
-        language: system
-        stages: [manual]
-        pass_filenames: false
-        always_run: true
-      - id: prettier-fix
-        name: Format selected tracked files explicitly
-        entry: fix-prettier
         language: system
         stages: [manual]
         pass_filenames: false
@@ -259,13 +245,6 @@ repos:
       - id: mypy
         name: Check Python types
         entry: check-python-mypy
-        language: system
-        stages: [manual]
-        pass_filenames: false
-        always_run: true
-      - id: ruff-fix
-        name: Fix tracked Python lint and formatting explicitly
-        entry: fix-python
         language: system
         stages: [manual]
         pass_filenames: false

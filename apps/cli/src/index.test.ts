@@ -66,7 +66,7 @@ function repo(
 }
 
 beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), "factory-repo-"));
+  root = mkdtempSync(join(tmpdir(), "factory-cli-"));
   tools = join(root, ".tools");
   log = join(root, ".log");
   execFileSync("git", ["init", "-q"], { cwd: root });

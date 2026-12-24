@@ -8,11 +8,11 @@ let
   cfg = config.quantile-co.factory.ruff;
   target = "py${lib.replaceStrings [ "." ] [ "" ] pkgs.python3.pythonVersion}";
   selected =
-    name: includeUntracked: includeStubs: package: command:
+    name: command:
     pkgs.writeShellApplication {
       inherit name;
       runtimeInputs = [
-        package
+        cfg.package
         pkgs.git
         pkgs.coreutils
       ];
@@ -20,15 +20,15 @@ let
         cd "$(git rev-parse --show-toplevel)"
         paths=("$@")
         if (( ''${#paths[@]} == 0 )); then
-          paths=( '*.py' ${lib.optionalString includeStubs "'*.pyi'"} )
+          paths=( '*.py' '*.pyi' )
         fi
         scratch=$(mktemp -d)
         trap 'rm -rf -- "$scratch"' EXIT
-        git ls-files --cached ${lib.optionalString includeUntracked "--others --exclude-standard"} -z -- "''${paths[@]}" > "$scratch/paths"
+        git ls-files --cached --others --exclude-standard -z -- "''${paths[@]}" > "$scratch/paths"
         files=()
         while IFS= read -r -d "" file; do
           if [ -f "$file" ] && [ ! -L "$file" ] &&
-            [[ "$file" == *.py ${lib.optionalString includeStubs "|| \"$file\" == *.pyi"} ]]; then
+            [[ "$file" == *.py || "$file" == *.pyi ]]; then
             files+=("$file")
           fi
         done < "$scratch/paths"
@@ -56,7 +56,7 @@ in
     };
     check.package = lib.mkOption {
       type = lib.types.package;
-      default = selected "check-python-ruff" true true cfg.package ''
+      default = selected "check-python-ruff" ''
         ${ruffConfig}
         ruff check --no-cache --config "$config" --target-version "$target" -- "''${files[@]}"
       '';
@@ -64,20 +64,11 @@ in
     };
     format.check.package = lib.mkOption {
       type = lib.types.package;
-      default = selected "check-python-format" true true cfg.package ''
+      default = selected "check-python-format" ''
         ${ruffConfig}
         ruff format --check --config "$config" --target-version "$target" -- "''${files[@]}"
       '';
       description = "Read-only Ruff formatting check on Git-selected Python source.";
-    };
-    fix.package = lib.mkOption {
-      type = lib.types.package;
-      default = selected "fix-python" false false cfg.package ''
-        ${ruffConfig}
-        ruff check --fix --no-cache --config "$config" --target-version "$target" -- "''${files[@]}"
-        ruff format --config "$config" --target-version "$target" -- "''${files[@]}"
-      '';
-      description = "Explicit safe Ruff fixes and formatting on tracked regular .py files only.";
     };
   };
 }
