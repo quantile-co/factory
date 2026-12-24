@@ -149,6 +149,9 @@ console.log(JSON.stringify({ api: "https://turbo.fixture", team: "main", token: 
     ACTIONS_ID_TOKEN_REQUEST_URL: "http://127.0.0.1:9/token",
     ACTIONS_ID_TOKEN_REQUEST_TOKEN: "github-request",
     TEST_CALLS: join(root, "calls"),
+    // Build's own code job on main hands these tests an unsigned directory;
+    // a branch job has none, and that is the case under test.
+    QUANTILE_FACTORY_UNSIGNED_DIR: "",
   };
   writeFileSync(env.TEST_CALLS, "");
   return { root, env };
