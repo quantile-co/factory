@@ -67,10 +67,17 @@ export const checkSquaredFiles = [
 /**
  * A repository's own protected paths, added to the floor. Check squared reads
  * it from the default branch, never from the change it evaluates, so a change
- * cannot unprotect the files it edits. Factory's Nix option check-squared
+ * cannot unprotect the files it edits. Factory's Nix option check
  * generates it.
  */
-export const checkConfigFile = ".github/check-squared.json";
+export const checkConfigFile = ".github/check.json";
+
+/**
+ * checkConfigFile's old name, read when a default branch has no
+ * checkConfigFile yet. Drop it once quantile.co, handbook and .github copy
+ * check.json.
+ */
+export const legacyCheckConfigFile = ".github/check-squared.json";
 
 /**
  * The protected paths in a checkConfigFile, or undefined when the file is not
@@ -105,6 +112,7 @@ export function parseProtectedPaths(
  */
 export const renovateConfigFiles = [
   checkConfigFile,
+  legacyCheckConfigFile,
   "**/renovate.json",
   "**/renovate.json5",
   "**/.renovaterc*",

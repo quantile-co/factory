@@ -10,9 +10,9 @@ it("generates a config Check squared accepts, with only the repository's additio
       pkgs = f.inputs.nixpkgs.legacyPackages.\${builtins.currentSystem};
     in (pkgs.lib.evalModules {
       specialArgs = { inherit pkgs; };
-      modules = [ f.nixModules.check-squared f.nixModules.oxfmt
-        ${protectedPaths === "" ? "" : `{ quantile-co.factory.check-squared.protectedPaths = ${protectedPaths}; }`} ];
-    }).config.quantile-co.factory.check-squared.configFile`;
+      modules = [ f.nixModules.check f.nixModules.oxfmt
+        ${protectedPaths === "" ? "" : `{ quantile-co.factory.check.protectedPaths = ${protectedPaths}; }`} ];
+    }).config.quantile-co.factory.check.configFile`;
     const path = execFileSync(
       "nix",
       [

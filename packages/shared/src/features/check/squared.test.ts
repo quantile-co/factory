@@ -22,7 +22,7 @@ const person: Commit = {
   commit: { verification: { verified: true } },
 };
 
-// Factory's own additions, from its .github/check-squared.json.
+// Factory's own additions, from its .github/check.json.
 const factory = [
   "etc/**",
   "apps/web/**",

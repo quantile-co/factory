@@ -58,7 +58,7 @@
 
             # Check squared also protects the factory app and this rule, the
             # configs downstream repositories copy, and the code their checks run.
-            check-squared.protectedPaths = [
+            check.protectedPaths = [
               "etc/**"
               "apps/amp/**"
               "apps/cli/**"
@@ -272,7 +272,10 @@
                 }
               );
               ".github/actionlint.yaml" = copy factory.actionlint.configFile;
-              ".github/check-squared.json" = copy factory.check-squared.configFile;
+              ".github/check.json" = copy factory.check.configFile;
+              # The released factory app still reads the old name; drop this
+              # once its production release reads check.json.
+              ".github/check-squared.json" = copy factory.check.configFile;
               ".github/workflows/check.yaml" = copy factory.github.workflows.check.configFile;
               ".github/workflows/audit.yaml" = copy factory.github.workflows.audit.configFile;
               ".github/workflows/test.yaml" = copy factory.github.workflows.test.configFile;
@@ -314,7 +317,7 @@
         default = ./nix;
         amp = ./nix/amp;
         brand = ./nix/brand;
-        check-squared = ./nix/check-squared;
+        check = ./nix/check;
         actionlint = ./nix/actionlint;
         clang-format = ./nix/clang-format;
         clang-tidy = ./nix/clang-tidy;

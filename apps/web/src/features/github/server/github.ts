@@ -8,6 +8,7 @@ import {
   type Commit,
   checkConfigFile,
   evaluate,
+  legacyCheckConfigFile,
   isJobTokenCommit,
   parseProtectedPaths,
   type Verdict,
@@ -211,18 +212,20 @@ async function protectedPaths(
   repository: Repository,
   github: GitHub,
 ): Promise<readonly string[] | undefined> {
-  try {
-    // GitHub documents this response shape for a file's contents.
-    const { content } = (await github(
-      `/repos/${repository.full_name}/contents/${checkConfigFile}?ref=${encodeURIComponent(repository.default_branch)}`,
-    )) as { content?: string };
-    return parseProtectedPaths(
-      Buffer.from(content ?? "", "base64").toString("utf8"),
-    );
-  } catch (error) {
-    if (error instanceof GitHubFailure && error.status === 404) return [];
-    throw error;
-  }
+  for (const file of [checkConfigFile, legacyCheckConfigFile])
+    try {
+      // GitHub documents this response shape for a file's contents.
+      const { content } = (await github(
+        `/repos/${repository.full_name}/contents/${file}?ref=${encodeURIComponent(repository.default_branch)}`,
+      )) as { content?: string };
+      return parseProtectedPaths(
+        Buffer.from(content ?? "", "base64").toString("utf8"),
+      );
+    } catch (error) {
+      if (!(error instanceof GitHubFailure && error.status === 404))
+        throw error;
+    }
+  return [];
 }
 
 async function changes(

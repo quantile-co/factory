@@ -4,7 +4,7 @@
     ./actionlint
     ./amp
     ./brand
-    ./check-squared
+    ./check
     ./clang-format
     ./clang-tidy
     ./clickhousectl

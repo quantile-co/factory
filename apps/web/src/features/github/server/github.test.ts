@@ -148,13 +148,29 @@ it("protects the default branch's configured paths, so a change cannot unprotect
   // The default branch protects it, so this change, which also empties the
   // config, is held, and the prompt lists both files.
   const { request, check } = github({
-    files: [".github/check-squared.json", "apps/web/app/page.tsx"],
+    files: [".github/check.json", "apps/web/app/page.tsx"],
     config,
   });
   await githubWebhook(pushed(), env, request);
   expect(check()[0]).toMatchObject({ conclusion: "action_required" });
   expect(check()[0].output?.summary).toContain("`apps/web/app/page.tsx`");
-  expect(check()[0].output?.summary).toContain("`.github/check-squared.json`");
+  expect(check()[0].output?.summary).toContain("`.github/check.json`");
+});
+
+it("reads the old check-squared.json until a default branch has check.json", async () => {
+  const legacyConfig = '{ "protectedPaths": ["apps/web/**"] }';
+  const legacy = github({ files: ["apps/web/app/page.tsx"], legacyConfig });
+  await githubWebhook(pushed(), env, legacy.request);
+  expect(legacy.check()[0]).toMatchObject({ conclusion: "action_required" });
+
+  // check.json wins: its paths replace the old file's.
+  const renamed = github({
+    files: ["apps/web/app/page.tsx"],
+    config: '{ "protectedPaths": [] }',
+    legacyConfig,
+  });
+  await githubWebhook(pushed(), env, renamed.request);
+  expect(renamed.check()[0]).toMatchObject({ conclusion: "success" });
 });
 
 it("holds every change while the default branch's config is invalid", async () => {

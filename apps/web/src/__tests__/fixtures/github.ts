@@ -108,6 +108,7 @@ export function github({
   statuses = [],
   marks = [],
   config,
+  legacyConfig,
   compared = "ahead",
   moved = false,
 }: {
@@ -121,8 +122,10 @@ export function github({
     readonly sha: string;
     readonly title?: string;
   }[];
-  /** The default branch's .github/check-squared.json; absent when undefined. */
+  /** The default branch's .github/check.json; absent when undefined. */
   readonly config?: string;
+  /** The default branch's old .github/check-squared.json. */
+  readonly legacyConfig?: string;
   /** How head compares with main. */
   readonly compared?: "ahead" | "identical" | "diverged";
   /** Main moved, so GitHub refuses to fast-forward it. */
@@ -156,10 +159,14 @@ export function github({
         commits,
         total_commits: commits.length,
       });
-    if (path === "/contents/.github/check-squared.json")
-      return config === undefined || url.searchParams.get("ref") !== "main"
-        ? new Response("", { status: 404 })
-        : Response.json({ content: Buffer.from(config).toString("base64") });
+    for (const [file, text] of [
+      ["check.json", config],
+      ["check-squared.json", legacyConfig],
+    ] as const)
+      if (path === `/contents/.github/${file}`)
+        return text === undefined || url.searchParams.get("ref") !== "main"
+          ? new Response("", { status: 404 })
+          : Response.json({ content: Buffer.from(text).toString("base64") });
     if (path === "/git/refs/heads/main" && method === "PATCH")
       return moved
         ? new Response("", { status: 422 })

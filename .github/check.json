@@ -1,0 +1,10 @@
+{
+  "protectedPaths": [
+    "etc/**",
+    "apps/amp/**",
+    "apps/cli/**",
+    "apps/web/**",
+    "apps/worker/**",
+    "packages/shared/**"
+  ]
+}
