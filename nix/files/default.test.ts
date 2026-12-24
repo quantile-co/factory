@@ -11,8 +11,38 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, expect, test } from "vitest";
-import { type FileEntry, manageFiles } from "./files.ts";
+
+interface FileEntry {
+  source: string;
+  mode: "seed" | "copy";
+}
+
+const script = fileURLToPath(new URL("files.sh", import.meta.url));
+
+// Run files.sh the way factory-files does, throwing its error message.
+function manageFiles(
+  root: string,
+  entries: Record<string, FileEntry>,
+  action: string,
+): void {
+  const triples = Object.entries(entries).flatMap(([name, entry]) => [
+    name,
+    entry.mode,
+    entry.source,
+  ]);
+  try {
+    execFileSync("bash", [script, action, ...triples], {
+      cwd: root,
+      encoding: "utf8",
+      stdio: "pipe",
+    });
+  } catch (error) {
+    // execFileSync's error carries the script's stderr.
+    throw new Error((error as { stderr: string }).stderr);
+  }
+}
 
 const work = mkdtempSync(join(tmpdir(), "factory-files-"));
 afterEach(() => rmSync(work, { recursive: true, force: true }));
@@ -129,3 +159,34 @@ test.each(["seed", "copy"] as const)(
     }
   },
 );
+
+test.each(["", "/abs", "a/../b", "./a", "a//b", "a/", ".."])(
+  "refuses the managed path %j",
+  (name) => {
+    const { root, source } = fixture();
+    const file = join(source, "file");
+    writeFileSync(file, "file\n");
+    expect(() =>
+      manageFiles(root, { [name]: { mode: "copy", source: file } }, "write"),
+    ).toThrow("Invalid managed path");
+  },
+);
+
+test("refuses to replace a file with a directory or write under a file", () => {
+  const { root, source } = fixture();
+  const rules = join(source, "rules");
+  mkdirSync(rules);
+  writeFileSync(join(rules, "rule.yaml"), "rule\n");
+  writeFileSync(join(root, "rules"), "a file\n");
+  expect(() =>
+    manageFiles(root, { rules: { mode: "copy", source: rules } }, "write"),
+  ).toThrow("Refusing to change file type");
+  expect(() =>
+    manageFiles(
+      root,
+      { "rules/rule.yaml": { mode: "copy", source: join(rules, "rule.yaml") } },
+      "write",
+    ),
+  ).toThrow("Refusing non-directory parent");
+  expect(readFileSync(join(root, "rules"), "utf8")).toBe("a file\n");
+});

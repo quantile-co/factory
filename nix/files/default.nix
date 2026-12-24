@@ -6,14 +6,15 @@
 }:
 let
   cfg = config.quantile-co.factory.files;
-  manifest = pkgs.writeText "factory-files.json" (
-    builtins.toJSON (
-      builtins.mapAttrs (_: file: {
-        inherit (file) mode;
-        source = "${file.source}";
-      }) cfg.entries
-    )
-  );
+  # Each entry becomes a NAME MODE SOURCE triple on files.sh's command line.
+  arguments = lib.concatMapStringsSep " " (
+    name:
+    lib.escapeShellArgs [
+      name
+      cfg.entries.${name}.mode
+      "${cfg.entries.${name}.source}"
+    ]
+  ) (builtins.attrNames cfg.entries);
 in
 {
   options.quantile-co.factory.files = {
@@ -54,24 +55,14 @@ in
       default = pkgs.writeShellApplication {
         name = "factory-files";
         runtimeInputs = [
+          pkgs.coreutils
+          pkgs.diffutils
+          pkgs.findutils
           pkgs.git
-          pkgs.nodejs_26
         ];
         text = ''
-          exec node --input-type=module - "$@" ${manifest} <<'JS'
-          import { readFileSync } from "node:fs";
-          import { manageFiles } from "${../../packages/shared/src/nix/files.ts}";
-
-          try {
-            const [action, manifest] = process.argv.slice(2);
-            if (!manifest || process.argv.length !== 4)
-              throw new Error("Usage: factory-files write|check");
-            manageFiles(process.cwd(), JSON.parse(readFileSync(manifest, "utf8")), action);
-          } catch (error) {
-            console.error(error instanceof Error ? error.message : String(error));
-            process.exitCode = 1;
-          }
-          JS
+          [[ $# -eq 1 ]] || { echo "Usage: factory-files write|check" >&2; exit 1; }
+          exec ${pkgs.bash}/bin/bash ${./files.sh} "$1" ${arguments}
         '';
       };
       description = "Self-contained managed-file CLI; bootstrap does not require node_modules.";

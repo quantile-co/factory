@@ -1,14 +1,16 @@
 {
   "name": "@quantile-co/factory-web",
-  "version": "0.0.0",
+  "version": "0.8.0",
   "private": true,
   "type": "module",
   "license": "MIT",
+  "description": "The factory GitHub App. dist.ts lays out its npm package, Next's standalone server, in dist/.",
   "scripts": {
     "dev": "next dev --hostname 127.0.0.1",
     "check": "next typegen && tsc --noEmit --incremental false",
     "test": "vitest run",
-    "build": "next build"
+    "build": "next build",
+    "dist": "node dist.ts"
   },
   "dependencies": {
     "@opentelemetry/api": "1.10.0",

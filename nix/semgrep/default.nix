@@ -9,19 +9,33 @@ let
   # preserves their exact membership; lock updates fail if a selected rule vanishes.
   inventory = ../../etc/semgrep/packs.json;
   packNames = builtins.attrNames (builtins.fromJSON (builtins.readFile inventory));
+  # Each inventory entry names one rule, by its full id, in one rule file;
+  # the pack takes that rule under the full id and fails unless exactly one
+  # rule matches.
   packs =
     pkgs.runCommand "semgrep-packs"
       {
         nativeBuildInputs = [
-          pkgs.nodejs_26
+          pkgs.jq
           pkgs.yq-go
         ];
       }
       ''
-        node --input-type=module - ${inventory} ${rulesSource} "$out" <<'JS'
-        import { assemblePacks } from "${../../packages/shared/src/nix/semgrep.ts}";
-        assemblePacks(...process.argv.slice(2));
-        JS
+        mkdir "$out"
+        jq -r 'keys[]' ${inventory} | while read -r pack; do
+          [[ $pack =~ ^[a-z0-9-]+$ ]] || { echo "Invalid rule-pack name" >&2; exit 1; }
+          jq -r --arg pack "$pack" '.[$pack] | to_entries[] | "\(.key)\t\(.value)"' ${inventory} |
+            while IFS=$'\t' read -r id path; do
+              case "/$path/" in
+                //* | */../*) echo "Rule path escapes pinned source" >&2; exit 1 ;;
+              esac
+              yq --output-format json . ${rulesSource}/"$path" |
+                jq -c --arg id "$id" --arg pack "$pack" --arg path "$path" '
+                  if (.rules | type) != "array" then error("No rules in \($path)") else . end
+                  | [.rules[] | . as $rule | select($id == $rule.id or ($id | endswith("." + $rule.id)))]
+                  | if length != 1 then error("\($pack): expected exactly one \($id) in \($path)") else .[0] | .id = $id end'
+            done | jq -s '{ rules: . }' | yq --prettyPrint --output-format yaml . > "$out/$pack.yaml"
+        done
       '';
 in
 {

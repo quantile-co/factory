@@ -1,9 +1,19 @@
 // Factory's module boundaries: apps import Shared, never each other, and
 // Shared never imports an app. Worker's entry points, features/*/index.ts,
-// connect adapters and steps; steps and adapters never import each other,
-// and Worker runs from pinned source, so it imports only Node and Shared.
+// connect adapters and steps; steps and adapters never import each other.
+// Each app bundles Shared and ships with no runtime dependencies, so it
+// imports only Node, Shared and what its bundle takes in: Worker nothing,
+// the CLI Commander, and Amp only @ampcode/plugin's types, which Amp provides.
 const worker = "^apps/worker/src/";
 const tests = "\\.test\\.ts$";
+const packages = [
+  "npm",
+  "npm-dev",
+  "npm-optional",
+  "npm-peer",
+  "npm-no-pkg",
+  "npm-unknown",
+];
 
 module.exports = {
   forbidden: [
@@ -48,21 +58,53 @@ module.exports = {
       name: "worker-imports-only-node-and-shared",
       severity: "error",
       from: { path: worker, pathNot: tests },
+      to: { dependencyTypes: packages },
+    },
+    {
+      name: "cli-imports-only-commander",
+      severity: "error",
+      from: { path: "^apps/cli/src/", pathNot: tests },
+      to: { dependencyTypes: packages, pathNot: "/node_modules/commander/" },
+    },
+    {
+      name: "amp-imports-only-plugin-types",
+      severity: "error",
+      from: { path: "^apps/amp/src/", pathNot: tests },
       to: {
-        dependencyTypes: [
-          "npm",
-          "npm-dev",
-          "npm-optional",
-          "npm-peer",
-          "npm-no-pkg",
-          "npm-unknown",
-        ],
+        dependencyTypes: packages,
+        pathNot: "/node_modules/@ampcode/plugin/",
       },
+    },
+    {
+      name: "amp-plugin-imports-are-types",
+      severity: "error",
+      from: { path: "^apps/amp/src/" },
+      to: {
+        path: "/node_modules/@ampcode/plugin/",
+        dependencyTypesNot: ["type-only"],
+      },
+    },
+    // Brand's generator runs only in development, with its libraries as
+    // devDependencies; the rest of Shared ships inside each app.
+    {
+      name: "shared-imports-only-node",
+      severity: "error",
+      from: {
+        path: "^packages/shared/src/",
+        pathNot: [tests, "^packages/shared/src/features/brand/"],
+      },
+      to: { dependencyTypes: packages },
     },
   ],
   options: {
     doNotFollow: { path: "node_modules" },
-    exclude: { path: ["/dist/", "/\\.next/", "node_modules", "\\.d\\.ts$"] },
+    // Only this repository's build output; a package's dist/ is its code.
+    exclude: {
+      path: [
+        "^(apps|packages)/[^/]+/(dist|\\.next)/",
+        "^apps/web/next-env\\.d\\.ts$",
+      ],
+    },
     tsPreCompilationDeps: true,
     // Web and Worker map #shared/* through their tsconfig paths, which
     // Next and Bun bundle; Web also maps @/*.

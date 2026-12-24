@@ -6,9 +6,9 @@
  * App's Check squared holds a change to them until an owner allows it,
  * using the copy compiled into the factory app's production release, so a
  * commit cannot change its own rule. This floor applies to every repository;
- * each repository adds its own paths in checkConfigFile. The Amp factory
- * plugin in @quantile-co/factory bundles this copy to warn agents as they edit. First
- * version: whole files, tests excluded (#186, #212).
+ * each repository adds its own paths in checkConfigFile. The Amp plugin,
+ * @quantile-co/factory-amp, bundles this copy to warn agents as they edit.
+ * First version: whole files, tests excluded (#186, #212).
  */
 export const checkSquaredFiles = [
   // Package manager and dependency pins.
