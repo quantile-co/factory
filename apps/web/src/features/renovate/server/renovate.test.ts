@@ -1,5 +1,6 @@
 import { generateKeyPairSync, sign } from "node:crypto";
 import { expect, it } from "vitest";
+import { audience } from "#shared/features/renovate/types.ts";
 import {
   checkWorkflow,
   env,
@@ -10,7 +11,6 @@ import {
 } from "@/__tests__/fixtures/github.ts";
 import { checkName, renovateMark } from "@/features/github/server/github.ts";
 import {
-  audience,
   markRenovateCommits,
   mergeRenovateBatch,
 } from "@/features/renovate/server/renovate.ts";

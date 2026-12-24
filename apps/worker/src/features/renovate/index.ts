@@ -15,6 +15,12 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import {
+  audience,
+  factoryApi,
+  factoryAppId,
+  type RenovateRoutes,
+} from "#shared/features/renovate/types.ts";
+import {
   githubIdentity,
   runEntryPoint,
   withWork,
@@ -50,9 +56,6 @@ interface Report {
   >;
 }
 
-const factoryApp = "https://factory-seven-gray.vercel.app/api";
-// The factory app's All, which main requires.
-const factoryAppId = 6260962;
 const batchBranch = "renovate/batch";
 
 function where(upgrade: Upgrade, names: ReadonlyArray<keyof Upgrade>): string {
@@ -263,11 +266,14 @@ async function renovate(
 
   // POST `body` to the factory app's `route` with this run's OIDC token,
   // which proves the call comes from this workflow on main.
-  const factory = async (route: string, body: object) => {
-    const token = await identity.token("quantile-factory");
+  const factory = async <Route extends keyof RenovateRoutes>(
+    route: Route,
+    body: RenovateRoutes[Route],
+  ) => {
+    const token = await identity.token(audience);
     for (let attempt = 0; ; attempt++) {
       try {
-        const response = await fetch(`${factoryApp}/${route}`, {
+        const response = await fetch(`${factoryApi}/${route}`, {
           method: "POST",
           headers: {
             authorization: `Bearer ${token}`,

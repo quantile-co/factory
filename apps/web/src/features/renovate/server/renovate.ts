@@ -5,6 +5,12 @@ import {
   isJobTokenCommit,
 } from "#shared/features/check/squared.ts";
 import {
+  audience,
+  isMarkBody,
+  isMergeBody,
+  maxCommits,
+} from "#shared/features/renovate/types.ts";
+import {
   appJwt,
   checkName,
   type GitHub,
@@ -20,10 +26,7 @@ import {
 } from "@/features/github/server/github.ts";
 
 const issuer = "https://token.actions.githubusercontent.com";
-/** The audience Renovate's job requests its OIDC token for. */
-export const audience = "quantile-factory";
 const quantileCoId = "215202076";
-const maxCommits = 100;
 // GitHub lists at most 300 of a commit's files per page.
 const maxFiles = 300;
 
@@ -38,11 +41,6 @@ interface Claims {
   readonly workflow_ref?: unknown;
   readonly job_workflow_ref?: unknown;
 }
-
-const isShaList = (value: unknown): value is readonly string[] =>
-  Array.isArray(value) &&
-  value.length <= maxCommits &&
-  value.every((sha) => typeof sha === "string" && /^[0-9a-f]{40}$/.test(sha));
 
 const json = (status: number, body: object) =>
   Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
@@ -201,12 +199,11 @@ async function found<T>(read: Promise<unknown>): Promise<T | undefined> {
  */
 export const markRenovateCommits = renovateRoute(
   async (body, connect, appId) => {
-    // The body is untrusted JSON; commits stays unknown until checked.
-    const commits = (body as { commits?: unknown } | null)?.commits;
-    if (!isShaList(commits))
+    if (!isMarkBody(body))
       return json(400, {
         error: `Expected {"commits": [...]} with at most ${maxCommits} full SHAs`,
       });
+    const { commits } = body;
     if (commits.length === 0) return json(200, { marked: [] });
 
     const { github, repo } = await connect();
@@ -263,10 +260,9 @@ export const markRenovateCommits = renovateRoute(
  */
 export const mergeRenovateBatch = renovateRoute(
   async (body, connect, appId) => {
-    // The body is untrusted JSON; sha stays unknown until checked.
-    const sha = (body as { sha?: unknown } | null)?.sha;
-    if (typeof sha !== "string" || !/^[0-9a-f]{40}$/.test(sha))
+    if (!isMergeBody(body))
       return json(400, { error: 'Expected {"sha": "..."} with a full SHA' });
+    const { sha } = body;
 
     const { github, repo } = await connect();
     const main = encodeURIComponent(repo.default_branch);

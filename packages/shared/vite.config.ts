@@ -16,6 +16,7 @@ export default defineConfig(({ command }) => ({
       entry: {
         check: "src/features/check/server/run.ts",
         squared: "src/features/check/squared.ts",
+        renovate: "src/features/renovate/types.ts",
       },
       formats: ["es"],
       fileName: (_format, name) => `${name}.js`,

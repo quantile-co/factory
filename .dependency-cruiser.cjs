@@ -1,20 +1,11 @@
 // Factory's module boundaries: apps import Shared, never each other, and
 // Shared never imports an app. Worker's entry points, features/*/index.ts,
 // connect adapters and steps; steps and adapters never import each other.
-// Each app bundles Shared and ships with no runtime dependencies, so it
-// imports only Node, Shared and what its bundle takes in: Worker nothing,
-// the CLI Commander, and Amp only @ampcode/plugin's types, which Amp provides.
+// Worker reaches no third-party package; every other app and Shared may
+// take on dependencies.
 const worker = "^apps/worker/src/";
+const shared = "^packages/shared/src/";
 const tests = "\\.test\\.ts$";
-const packages = [
-  "npm",
-  "npm-dev",
-  "npm-optional",
-  "npm-peer",
-  "npm-no-pkg",
-  "npm-unknown",
-];
-
 module.exports = {
   forbidden: [
     { name: "no-cycles", severity: "error", from: {}, to: { circular: true } },
@@ -54,46 +45,38 @@ module.exports = {
       from: { path: `${worker}adapters/`, pathNot: tests },
       to: { path: `${worker}steps/` },
     },
+    // Workflows run Worker with no package manager, so no third-party code
+    // may reach it, directly or through the Shared modules it imports.
     {
-      name: "worker-imports-only-node-and-shared",
+      name: "worker-reaches-no-packages",
       severity: "error",
       from: { path: worker, pathNot: tests },
-      to: { dependencyTypes: packages },
+      to: { path: "node_modules", reachable: true },
+    },
+    // Shared splits by imports: only server/ code takes Node infrastructure,
+    // so code outside server/ never imports it, and one feature's server/
+    // belongs to that feature alone.
+    {
+      name: "server-code-stays-in-server",
+      severity: "error",
+      from: { path: shared, pathNot: [tests, "/server/"] },
+      to: { path: `${shared}.*/server/` },
     },
     {
-      name: "cli-imports-only-commander",
+      name: "features-keep-their-server-code",
       severity: "error",
-      from: { path: "^apps/cli/src/", pathNot: tests },
-      to: { dependencyTypes: packages, pathNot: "/node_modules/commander/" },
-    },
-    {
-      name: "amp-imports-only-plugin-types",
-      severity: "error",
-      from: { path: "^apps/amp/src/", pathNot: tests },
+      from: { path: `${shared}features/([^/]+)/` },
       to: {
-        dependencyTypes: packages,
-        pathNot: "/node_modules/@ampcode/plugin/",
+        path: `${shared}features/[^/]+/server/`,
+        pathNot: `${shared}features/$1/`,
       },
     },
+    // Web's route files are its entry points: features never import them.
     {
-      name: "amp-plugin-imports-are-types",
+      name: "web-features-never-import-routes",
       severity: "error",
-      from: { path: "^apps/amp/src/" },
-      to: {
-        path: "/node_modules/@ampcode/plugin/",
-        dependencyTypesNot: ["type-only"],
-      },
-    },
-    // Brand's generator runs only in development, with its libraries as
-    // devDependencies; the rest of Shared ships inside each app.
-    {
-      name: "shared-imports-only-node",
-      severity: "error",
-      from: {
-        path: "^packages/shared/src/",
-        pathNot: [tests, "^packages/shared/src/features/brand/"],
-      },
-      to: { dependencyTypes: packages },
+      from: { path: "^apps/web/src/features/" },
+      to: { path: "^apps/web/src/app/" },
     },
   ],
   options: {

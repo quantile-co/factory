@@ -2,7 +2,7 @@
   "name": "@quantile-co/factory-shared",
   "version": "0.8.0",
   "license": "MIT",
-  "description": "Factory's shared library: the repository check and fix tasks, Check squared's file rule and the Quantile brand assets.",
+  "description": "Factory's shared library: the repository check and fix tasks, Check squared's file rule, the factory app's Renovate contract and the Quantile brand assets.",
   "type": "module",
   "engines": {
     "node": "26.x"
@@ -24,12 +24,17 @@
         "types": "./dist/squared.d.ts",
         "default": "./dist/squared.js"
       },
+      "./renovate": {
+        "types": "./dist/renovate.d.ts",
+        "default": "./dist/renovate.js"
+      },
       "./brand/*": "./brand/*"
     }
   },
   "exports": {
     "./check": "./src/features/check/server/run.ts",
     "./check/squared": "./src/features/check/squared.ts",
+    "./renovate": "./src/features/renovate/types.ts",
     "./brand/*": "./brand/*"
   },
   "files": [
