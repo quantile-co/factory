@@ -1,10 +1,11 @@
 // Factory's module boundaries: apps import Shared, never each other, and
-// Shared never imports an app. Worker's entry points, features/*/index.ts,
-// connect adapters and steps; steps and adapters never import each other.
-// Worker reaches no third-party package; every other app and Shared may
-// take on dependencies.
+// Shared never imports an app. Shared's server/ holds four standalone
+// stores, runner, artifact, cache and registry, which features compose and
+// only Worker's index.ts builds. Worker reaches no third-party package;
+// every other app and Shared may take on dependencies.
 const worker = "^apps/worker/src/";
 const shared = "^packages/shared/src/";
+const server = `${shared}server/`;
 const tests = "\\.test\\.ts$";
 module.exports = {
   forbidden: [
@@ -27,23 +28,12 @@ module.exports = {
       from: { path: "^apps/([^/]+)/" },
       to: { path: "^apps/", pathNot: "^apps/$1/" },
     },
+    // Worker's index.ts is the only file that dispatches to a feature.
     {
       name: "entry-points-are-not-imported",
       severity: "error",
-      from: { pathNot: [tests, `${worker}main\\.ts$`] },
+      from: { pathNot: [tests, `${worker}index\\.ts$`] },
       to: { path: `${worker}features/[^/]+/index\\.ts$` },
-    },
-    {
-      name: "steps-never-import-adapters",
-      severity: "error",
-      from: { path: `${worker}steps/`, pathNot: tests },
-      to: { path: `${worker}adapters/` },
-    },
-    {
-      name: "adapters-never-import-steps",
-      severity: "error",
-      from: { path: `${worker}adapters/`, pathNot: tests },
-      to: { path: `${worker}steps/` },
     },
     // Workflows run Worker with no package manager, so no third-party code
     // may reach it, directly or through the Shared modules it imports.
@@ -71,6 +61,40 @@ module.exports = {
         pathNot: `${shared}features/$1/`,
       },
     },
+    // Shared's features stay free of the stores; apps compose the two.
+    {
+      name: "features-never-import-stores",
+      severity: "error",
+      from: { path: `${shared}features/`, pathNot: tests },
+      to: { path: server },
+    },
+    // Each store stands alone: it imports its own files and the runner's
+    // vocabulary, never another store or the runner's implementation.
+    {
+      name: "stores-import-only-runner-types",
+      severity: "error",
+      from: { path: `${server}(artifact|cache|registry)/`, pathNot: tests },
+      to: {
+        path: server,
+        pathNot: [`${server}$1/`, `${server}runner/types\\.ts$`],
+      },
+    },
+    {
+      name: "runner-imports-nothing-in-shared",
+      severity: "error",
+      from: { path: `${server}runner/`, pathNot: tests },
+      to: { path: shared, pathNot: `${server}runner/` },
+    },
+    // Each job picks its platforms at runtime, so only Worker's index.ts
+    // constructs a store; features take the ones it built.
+    {
+      name: "only-the-dispatcher-builds-stores",
+      severity: "error",
+      from: { path: `${worker}features/`, pathNot: tests },
+      to: {
+        path: `${server}[^/]+/(namespace|cachix|npm|vcr|ghcr|skopeo)\\.ts$`,
+      },
+    },
     // Web's route files are its entry points: features never import them.
     {
       name: "web-features-never-import-routes",
@@ -86,6 +110,7 @@ module.exports = {
       path: [
         "^(apps|packages)/[^/]+/(dist|\\.next)/",
         "^apps/web/next-env\\.d\\.ts$",
+        "\\.rego$",
       ],
     },
     tsPreCompilationDeps: true,

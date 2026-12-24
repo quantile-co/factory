@@ -22,7 +22,7 @@
   ],
   "type": "module",
   "scripts": {
-    "build": "bun build --compile --compile-executable-path=\"$QUANTILE_FACTORY_BUN_RUNTIME\" --no-compile-autoload-dotenv --no-compile-autoload-bunfig --target=bun-linux-x64 src/main.ts --outfile dist/factory-worker"
+    "build": "bun build --compile --compile-executable-path=\"$QUANTILE_FACTORY_BUN_RUNTIME\" --no-compile-autoload-dotenv --no-compile-autoload-bunfig --target=bun-linux-x64 src/index.ts --outfile dist/factory-worker"
   },
   "publishConfig": {
     "access": "public",

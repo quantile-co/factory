@@ -44,7 +44,7 @@ it("flags dependency, check and workflow files but not tests or ordinary source"
     ".github/workflows/check.yaml",
     "nix/biome/default.nix",
     "etc/husky/pre-push",
-    "apps/web/src/features/github/server/github.ts",
+    "apps/web/src/features/github/server/githubService.ts",
     "packages/shared/src/features/check/squared.ts",
     "apps/worker/src/features/build/index.ts",
     ".github/renovate.json",

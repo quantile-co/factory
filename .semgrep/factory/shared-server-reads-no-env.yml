@@ -1,0 +1,11 @@
+rules:
+  - id: shared-server-reads-no-env
+    languages: [typescript]
+    severity: ERROR
+    message: Shared's stores read no environment variables. Take the value as a typed option and let Worker's index.ts read it.
+    paths:
+      include:
+        - "packages/shared/src/server/**"
+      exclude:
+        - "*.test.ts"
+    pattern: process.env

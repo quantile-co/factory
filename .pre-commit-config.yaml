@@ -80,13 +80,6 @@ repos:
         stages: [manual]
         pass_filenames: false
         always_run: true
-      - id: shfmt-fix
-        name: Format tracked shell source explicitly
-        entry: factory-repo fix --only shfmt
-        language: system
-        stages: [manual]
-        pass_filenames: false
-        always_run: true
       - id: wabt
         name: Validate WebAssembly text modules
         entry: check-wabt
@@ -150,13 +143,6 @@ repos:
         stages: [manual]
         pass_filenames: false
         always_run: true
-      - id: taplo-fix
-        name: Format tracked TOML source explicitly
-        entry: factory-repo fix --only taplo
-        language: system
-        stages: [manual]
-        pass_filenames: false
-        always_run: true
       - id: check-json
         name: Check strict JSON
         entry: check-json
@@ -210,13 +196,6 @@ repos:
       - id: statix
         name: Check Nix static analysis
         entry: factory-repo check --only statix
-        language: system
-        stages: [manual]
-        pass_filenames: false
-        always_run: true
-      - id: nixfmt-fix
-        name: Format tracked Nix source explicitly
-        entry: factory-repo fix --only nixfmt
         language: system
         stages: [manual]
         pass_filenames: false

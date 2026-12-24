@@ -1,22 +1,16 @@
-// Audit's entry point, run from the pinned Factory source. Each job of the
-// nightly audit workflow runs one audit.
-//   index.ts code-quality  keep one issue tracking open Code Quality findings
-import { runEntryPoint } from "../../adapters/github.ts";
-import { syncCodeQuality } from "./quality.ts";
+// Audit's jobs, which the nightly audit workflow runs through Worker's index.ts:
+//   audit code-quality  keep one issue tracking open Code Quality findings
+import type { Context } from "../../types.ts";
+import { syncCodeQuality } from "./github/handleCodeQualityJob.ts";
 
-export async function main(args: readonly string[]): Promise<void> {
-  const env = process.env;
-  const command = args.join(" ");
-  if (command !== "code-quality")
-    throw new Error("Usage: index.ts code-quality");
+export async function main(context: Context): Promise<void> {
+  if (context.args.join(" ") !== "code-quality")
+    throw new Error("Usage: audit code-quality");
   const result = await syncCodeQuality({
-    repository: env.GITHUB_REPOSITORY ?? "",
-    token: env.GH_TOKEN ?? "",
-    apiUrl: env.GITHUB_API_URL,
-    serverUrl: env.GITHUB_SERVER_URL,
+    repository: context.runner.identity.repository,
+    token: context.github.token,
+    apiUrl: context.github.api,
+    serverUrl: context.github.server,
   });
   console.log(`Code Quality tracking issue: ${result}`);
 }
-
-if (import.meta.main)
-  await runEntryPoint(async () => main(process.argv.slice(2)));

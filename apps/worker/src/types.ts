@@ -1,66 +1,59 @@
-// What Worker's features and steps need from the job host and the runner
-// provider. adapters/github.ts implements Identity for GitHub Actions and
-// adapters/namespace.ts implements Runner for Namespace; only the feature
-// entry points choose an implementation.
-import type { TurboCache } from "./cache/turbo.ts";
+// What index.ts hands each feature: the runner, the stores and the job's
+// settings, built from the job's environment. Features read no environment
+// variables; index.ts is the only file that knows their names.
+import type { ArtifactStore } from "#shared/server/artifact/types.ts";
+import type { NixCache, TurboCache } from "#shared/server/cache/types.ts";
+import type { Locations } from "#shared/server/cache/volume.ts";
+import type { Registry } from "#shared/server/registry/types.ts";
+import type { Runner } from "#shared/server/runner/types.ts";
 
-/** Who this job is: the job host's short-lived OIDC tokens. */
-export interface Identity {
-  /** A token for `audience`, or for the host's default audience. */
-  readonly token: (audience?: string) => Promise<string>;
-}
-
-/** Namespace's two artifact areas: any job writes `unsigned`, only Sign writes `signed`. */
-export type Area = "unsigned" | "signed";
-/**
- * What jobs need from the runner provider. namespace.ts implements it for
- * Namespace; another provider would implement the same interface.
- */
-export interface Runner {
-  /** Copy `path` in `area` to `file`; false if there is no such blob. */
-  readonly download: (area: Area, path: string, file: string) => boolean;
-  /** Store `file` at `path` in `area`, deleted after `expires`, such as 24h. */
-  readonly upload: (
-    area: Area,
-    path: string,
-    file: string,
-    expires?: string,
-  ) => void;
-  /** A short-lived token for the provider's Turbo cache. */
+/** The workflow caches and what Sign needs to sign them. */
+export interface Caches {
+  /** Where Sign pushes Nix outputs; empty runs the script without caches. */
+  readonly provider: "" | "cachix" | "namespace";
+  /** The cache public key every reader checks signatures against. */
+  readonly publicKey: string;
+  /** The keys the volume's /nix check trusts, space-separated. */
+  readonly trustedKeys: string;
+  /** The static nix the workflow fetched for the /nix check. */
+  readonly staticNix: string;
+  /** On main, where the job leaves what it built for Sign; empty elsewhere. */
+  readonly unsigned: string;
+  /** The SHA-256 of the unsigned file, for Sign. */
+  readonly unsignedSha256: string;
+  /** The Vault object that holds the cache signing key. */
+  readonly signingVaultObject: string;
+  readonly locations: Locations;
+  /** Binary caches that already serve paths, so nobody pushes them again. */
+  readonly substituters: readonly string[];
   readonly turbo: (duration: string) => TurboCache;
-  /** Act with what `audience`'s trust relationship grants this job's OIDC token. */
-  readonly login: (audience: string) => Promise<Runner>;
-  /** A secret the provider stores, such as the cache signing key; needs login. */
-  readonly reveal: (object: string) => string;
-  /** Start a local proxy for the provider's Nix cache; returns its URL and stop. */
-  readonly startNixCache: (
-    directory: string,
+  /** Start a local substituter for the Namespace Nix cache. */
+  readonly startNix: (
     signal?: AbortSignal,
   ) => Promise<{ url: string; stop: () => Promise<void> }>;
-  /** Upload NARs from `directory` and signed narinfos to the provider's Nix cache. */
-  readonly pushNix: (
-    directory: string,
-    paths: readonly {
-      readonly nar: string;
-      readonly narinfo: string;
-      readonly text: string;
-    }[],
-  ) => Promise<void>;
+  /** The Nix cache Sign pushes to. */
+  readonly nix: () => NixCache;
 }
 
-/** How steps and features run a program; steps/task.ts supplies processRunner. */
-export interface Execution {
-  readonly input?: string;
-  /** Working directory; defaults to this process's. */
-  readonly cwd?: string;
-  readonly logFile?: string;
-  readonly append?: boolean;
-  readonly signal?: AbortSignal;
-  /** Forward diagnostics to this process's stderr when there is no log file. */
-  readonly inheritStderr?: boolean;
+export type RegistryKind = "npm" | "vcr" | "ghcr";
+
+export interface Context {
+  readonly args: readonly string[];
+  readonly signal: AbortSignal;
+  readonly runner: Runner;
+  readonly artifacts: ArtifactStore;
+  readonly caches: Caches;
+  /** GitHub's REST API and web origins, and the job token. */
+  readonly github: {
+    readonly api: string;
+    readonly server: string;
+    readonly token: string;
+  };
+  /** What Sign handed Build's Push jobs: its job output, a JSON object. */
+  readonly pushHashes: string;
+  readonly registry: (kind: RegistryKind) => Registry;
+  /** The runner's temporary directory, where workflow steps leave files. */
+  readonly temp: string;
+  /** The job's environment, for programs Worker runs as they are, such as Renovate. */
+  readonly environment: Readonly<NodeJS.ProcessEnv>;
 }
-export type Execute = (
-  program: string,
-  args: readonly string[],
-  execution?: Execution,
-) => Promise<string>;

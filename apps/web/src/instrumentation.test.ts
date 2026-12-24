@@ -8,8 +8,8 @@ import {
   type MockInstance,
   vi,
 } from "vitest";
-import { githubWebhook } from "@/features/github/server/github.ts";
-import { markRenovateCommits } from "@/features/renovate/server/renovate.ts";
+import { githubWebhook } from "@/features/github/server/githubHandler.ts";
+import { markRenovateCommits } from "@/features/renovate/server/renovateHandler.ts";
 import { register } from "@/instrumentation.ts";
 
 // Every value that must never reach a span. Each is distinctive, so a match in

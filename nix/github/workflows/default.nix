@@ -59,8 +59,8 @@ let
   # The workflow names their store paths, which Sign substitutes with
   # signature checks; it never evaluates or builds them.
   signTools = builtins.mapAttrs (_: builtins.unsafeDiscardStringContext) {
-    node = "${x86.nodejs-slim_26}";
-    # npm ships with the full Node; Push > npm stages with it.
+    bun = "${x86.bun}";
+    # npm ships with Node; Push > npm stages with it.
     npm = "${x86.nodejs_26}";
     nsc = "${x86.namespace-cli}";
     skopeo = "${x86.skopeo}";
@@ -99,20 +99,20 @@ let
     chmod +x "$nix"
   '';
   # Any branch can write the cache volume's /nix, so Worker checks it with
-  # the pinned Node and source in a store under $RUNNER_TEMP, run through
+  # the pinned Bun and source in a store under $RUNNER_TEMP, run through
   # that store's own loader and libraries. The loader still reads its cache
   # file from glibc's path under /nix, which the real glibc doesn't have, so
   # a planted one means a planted /nix. Its tunables load no code, but the
   # step clears /nix rather than run with them.
-  glibc = builtins.unsafeDiscardStringContext "${x86.nodejs-slim_26.stdenv.cc.libc}";
+  glibc = builtins.unsafeDiscardStringContext "${x86.stdenv.cc.libc}";
   checkVolumeScript = workflow: ''
     tools="$RUNNER_TEMP/tools"
     ${
-      substituteTools [ signTools.node ] "--store \"local?root=$tools\" "
-    }${fetchSource "--store \"local?root=$tools\" "}# Node must load every library from this store, never through its
-    # RUNPATH from the volume, so a failed listing fails the step.
+      substituteTools [ signTools.bun ] "--store \"local?root=$tools\" "
+    }${fetchSource "--store \"local?root=$tools\" "}# Bun must load every library from this store, never from the volume, so
+    # a failed listing fails the step.
     NIX_CONFIG="experimental-features = nix-command" "$nix" --store "local?root=$tools" \
-      path-info --recursive ${signTools.node} > "$tools.closure"
+      path-info --recursive ${signTools.bun} > "$tools.closure"
     libraries=
     while read -r path; do
       libraries="$libraries$tools$path/lib:$tools$path/lib64:"
@@ -123,8 +123,8 @@ let
       rm -rf /nix/store /nix/var
     fi
     LC_ALL=C "$tools${glibc}/lib/ld-linux-x86-64.so.2" --inhibit-cache --library-path "$libraries" \
-      "$tools${signTools.node}/bin/node" --openssl-config=/dev/null \
-      "$tools${source}/apps/worker/src/features/${workflow}/index.ts" volume nix
+      "$tools${signTools.bun}/bin/bun" ${bunFlags} \
+      "$tools${source}/apps/worker/src/index.ts" ${workflow} volume nix
   '';
   install = "      - name: Install Nix\n";
   # Steps run Worker from the Factory revision the repository pins,
@@ -135,16 +135,19 @@ let
     test "$(NIX_CONFIG="experimental-features = nix-command flakes" "$RUNNER_TEMP/nix-static" ${store}eval --raw --expr \
       '(builtins.fetchTree { type = "tarball"; url = "https://github.com/quantile-co/factory/archive/${cfg.source.rev}.tar.gz"; narHash = "${cfg.source.narHash}"; }).outPath')" = ${source}
   '';
-  # Runs a Worker entry point, `<workflow>/index.ts`, from the pinned source
-  # with `node`.
+  # Bun reads no .env, bunfig.toml or packages from where it runs, so a
+  # checkout can't change what Worker runs.
+  bunFlags = "--no-env-file --config=/dev/null --no-install";
+  # Runs Worker's entry point, `index.ts <workflow> [arguments]`, from the
+  # pinned source with the pinned Bun.
   runStep =
-    node: entry: args:
-    "${node}/bin/node ${source}/apps/worker/src/features/${entry}${
+    workflow: args:
+    "${signTools.bun}/bin/bun ${bunFlags} ${source}/apps/worker/src/index.ts ${workflow}${
       lib.optionalString (args != "") " ${args}"
     }\n";
   # Every job that mounts the volume's /nix checks it before installing Nix.
   # Then it checks the pnpm, Turbo, Go and uv caches against main's signed
-  # list with pinned Node and nsc and the pinned Worker, before anything
+  # manifest with pinned Bun and nsc and the pinned Worker, before anything
   # reads them.
   checkVolume =
     workflow: source:
@@ -171,11 +174,11 @@ let
               ${
                 indent 4 (
                   substituteTools [
-                    signTools.node
+                    signTools.bun
                     signTools.nsc
                   ] ""
                 )
-              }${indent 4 (fetchSource "")}${indent 4 (runStep signTools.node "${workflow}/index.ts" "volume")}''
+              }${indent 4 (fetchSource "")}${indent 4 (runStep workflow "volume")}''
             + "\n"
             + install
           )
@@ -204,8 +207,8 @@ let
     workflow: job:
     indent 2 ''
       # It runs no repository code: it fetches pinned tools by hash, then
-      # fetches the code job's unsigned file from Namespace, checks it against
-      # the SHA-256 the code job reported, and signs and pushes it.
+      # fetches the unsigned file the job before it left in Namespace, checks
+      # it against the SHA-256 that job reported, and signs and pushes it.
       sign:
         name: Sign
         needs: ${job}
@@ -232,7 +235,7 @@ let
         steps:
       ${installTools (
         [
-          signTools.node
+          signTools.bun
           signTools.nsc
         ]
         ++ lib.optional namespaceNix signTools.nixcache
@@ -251,14 +254,14 @@ let
               QUANTILE_FACTORY_NAMESPACE_TENANT: ${value nixcache.tenant}
               QUANTILE_FACTORY_CACHIX_CACHE: ''${{ github.repository_owner }}
               QUANTILE_FACTORY_CACHIX_VAULT_OBJECT: sec_b5pvt4t10o
-            run: ${runStep signTools.node "${workflow}/index.ts" "sign"}'';
+            run: ${runStep workflow "sign"}'';
   # Build's Push jobs push what Sign handed over, in the push environment,
   # with pinned tools and the pinned Worker's Build entry point alone.
   pushStep = target: env: ''
         - name: Push
           env:
             QUANTILE_FACTORY_PUSH_HASHES: ''${{ needs.sign.outputs.push }}
-    ${indent 8 env}      run: ${runStep signTools.npm "build/index.ts" "push ${target}"}'';
+    ${indent 8 env}      run: ${runStep "build" "push ${target}"}'';
   pushJobs =
     lib.optionalString (cfg.build.npm.packages != { }) (
       "\n"
@@ -281,6 +284,7 @@ let
           timeout-minutes: 15
           steps:
         ${installTools [
+          signTools.bun
           signTools.npm
           signTools.nsc
         ]}
@@ -313,7 +317,7 @@ let
           timeout-minutes: 20
           steps:
         ${installTools [
-          signTools.npm
+          signTools.bun
           signTools.nsc
           signTools.skopeo
         ]}
@@ -347,7 +351,7 @@ let
           timeout-minutes: 20
           steps:
         ${installTools [
-          signTools.npm
+          signTools.bun
           signTools.nsc
           signTools.skopeo
         ]}
@@ -383,7 +387,7 @@ let
       # The template runs the repository's own script; the workflow runs
       # Worker's entry point for it from the pinned source, which runs that
       # script with the workflow caches.
-      task = "exec . pnpm run ${workflow}\n";
+      script = "exec . pnpm run ${workflow}\n";
       marker = lib.findFirst (value: lib.hasInfix value source) null (
         map (name: "      - name: ${name}\n        env:\n") [
           "Run checks"
@@ -399,10 +403,10 @@ let
     assert lib.assertMsg (
       nixcache.publicKey != "" && nixcache.signingSecret != "" && (namespaceNix -> nixcache.tenant != "")
     ) "Sign needs nixcache.publicKey and signingSecret, and the Namespace Nix cache its tenant";
-    assert lib.assertMsg (marker != null) "Workflow task environment changed";
+    assert lib.assertMsg (marker != null) "Workflow script environment changed";
     assert lib.assertMsg (
-      lib.length (lib.splitString task source) == 2
-    ) "Workflow task command changed";
+      lib.length (lib.splitString script source) == 2
+    ) "Workflow script command changed";
     assert lib.assertMsg (
       lib.length (lib.splitString timeout source) == 2
     ) "Workflow job timeout changed";
@@ -412,22 +416,22 @@ let
     builtins.replaceStrings
       [
         marker
-        task
+        script
         "          TURBO_CACHE: local:rw\n"
         timeout
       ]
       [
         (
-          lib.replaceStrings [ "        env:\n" ] [ "        id: task\n        env:\n" ] marker
+          lib.replaceStrings [ "        env:\n" ] [ "        id: script\n        env:\n" ] marker
           + "          QUANTILE_FACTORY_NIX_CACHE: ${cfg.nixCache}\n"
-          # Tasks read remote Turbo only with the key that verifies it.
+          # Scripts read remote Turbo only with the key that verifies it.
           + "          QUANTILE_FACTORY_PUBLIC_KEY: ${value nixcache.publicKey}\n"
           + "          QUANTILE_FACTORY_UNSIGNED_DIR: ${unsignedDir}\n"
         )
-        "exec . ${runStep signTools.node "${workflow}/index.ts" (if build then buildArgs else "")}"
+        "exec . ${runStep workflow (if build then buildArgs else "")}"
         ""
-        # On main, the code job passes Sign its unsigned file's SHA-256.
-        (timeout + "    outputs:\n      unsigned: \${{ steps.task.outputs.unsigned }}\n")
+        # On main, the job passes Sign its unsigned file's SHA-256.
+        (timeout + "    outputs:\n      unsigned: \${{ steps.script.outputs.unsigned }}\n")
       ]
       source
     + "\n"
@@ -440,15 +444,15 @@ in
       type = lib.types.path;
       default = builtins.toFile "audit.yaml" (
         # The template runs Audit from its checkout; the workflow checks out
-        # nothing and runs it from the pinned source with pinned Node.
+        # nothing and runs it from the pinned source with pinned Bun.
         builtins.replaceStrings
           [
             "      - name: Update the tracking issue\n"
-            "        run: node apps/worker/src/features/audit/index.ts code-quality\n"
+            "        run: bun apps/worker/src/index.ts audit code-quality\n"
           ]
           [
-            (indent 2 (installTools [ signTools.node ]) + "      - name: Update the tracking issue\n")
-            "        run: ${runStep signTools.node "audit/index.ts" "code-quality"}"
+            (indent 2 (installTools [ signTools.bun ]) + "      - name: Update the tracking issue\n")
+            "        run: ${runStep "audit" "code-quality"}"
           ]
           (builtins.readFile ../../../etc/github/workflows/audit.yaml)
       );
@@ -458,10 +462,10 @@ in
       type = lib.types.path;
       default = builtins.toFile "renovate.yaml" (
         # The template runs Renovate from its checkout; the workflow runs it
-        # from the pinned source with the pinned Node the cache step fetched.
+        # from the pinned source with the pinned Bun the cache step fetched.
         builtins.replaceStrings
-          [ "        run: node apps/worker/src/features/renovate/index.ts\n" ]
-          [ "        run: ${runStep signTools.node "renovate/index.ts" ""}" ]
+          [ "        run: bun apps/worker/src/index.ts renovate\n" ]
+          [ "        run: ${runStep "renovate" ""}" ]
           (checkVolume "renovate" (builtins.readFile ../../../etc/github/workflows/renovate.yaml))
       );
       description = "Scheduled Renovate workflow; it needs the flake's renovate package and .github/renovate.json, and runs as the workflow's job token on the factory-4x8 runner profile.";

@@ -23,9 +23,6 @@
       "dependsOn": ["^build"],
       "cache": false
     },
-    "fix": {
-      "cache": false
-    },
     "test": {
       "dependsOn": ["build"],
       "cache": false

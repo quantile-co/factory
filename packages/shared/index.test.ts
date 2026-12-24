@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 
-it("installs the packed library with no dependencies, its declarations and the brand assets", () => {
+it("installs the packed library with no dependencies, its declarations and the brand assets and skill", () => {
   const root = mkdtempSync(join(tmpdir(), "factory-packed-"));
   try {
     const archive = join(root, "transport.tgz");
@@ -69,21 +69,22 @@ it("installs the packed library with no dependencies, its declarations and the b
       ],
       { cwd: root },
     );
-    // Downstream CLIs import the tasks and Check squared's rule, and sites
-    // copy the committed brand assets.
+    // Downstream CLIs import the checks and Check squared's rule, sites copy
+    // the committed brand assets, and agents install the brand skill.
     const library = spawnSync(
       process.execPath,
       [
         "--input-type=module",
         "-e",
-        'const { check, fix, checkNames } = await import("@quantile-co/factory-shared/check"); const { isCheckSquaredFile } = await import("@quantile-co/factory-shared/check/squared"); if (typeof check !== "function" || typeof fix !== "function" || !checkNames.includes("semgrep") || !isCheckSquaredFile("package.json")) process.exit(1);',
+        'const { check, checkNames } = await import("@quantile-co/factory-shared/check"); const { isCheckSquaredFile } = await import("@quantile-co/factory-shared/check/squared"); if (typeof check !== "function" || !checkNames.includes("semgrep") || !isCheckSquaredFile("package.json")) process.exit(1);',
       ],
       { cwd: root, encoding: "utf8" },
     );
     expect(library.status, library.stderr).toBe(0);
-    expect(
-      execFileSync("tar", ["-tzf", archive], { encoding: "utf8" }),
-    ).toContain("package/brand/wordmark-light.svg");
+    const files = execFileSync("tar", ["-tzf", archive], { encoding: "utf8" });
+    expect(files).toContain("package/brand/wordmark-light.svg");
+    expect(files).toContain("package/skills/quantile-brand/SKILL.md");
+    expect(files).toContain("package/skills/quantile-brand/generate.ts");
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

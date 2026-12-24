@@ -28,4 +28,4 @@ jobs:
       - name: Update the tracking issue
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node apps/worker/src/features/audit/index.ts code-quality
+        run: bun apps/worker/src/index.ts audit code-quality

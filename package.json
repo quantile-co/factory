@@ -6,7 +6,6 @@
   "packageManager": "pnpm@12.29.0",
   "scripts": {
     "check": "pnpm run build && turbo run check && depcruise apps packages && factory-repo check",
-    "fix": "factory-repo fix",
     "test": "pnpm run check && turbo run test && vitest run nix apps/worker --exclude 'packages/**' --maxWorkers=4",
     "build": "turbo run build",
     "prepare": "husky",

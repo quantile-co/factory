@@ -15,13 +15,14 @@ import { expect, it } from "vitest";
 import { parse as parseWorkflow } from "yaml";
 
 const root = resolve(fileURLToPath(new URL("../../../", import.meta.url)));
-// Steps run a module of the pinned Factory source with a pinned Node, and
-// first fetch that source and require its exact store path.
-function expectStep(fetch: string, run: string, module: string, args = "") {
+// Steps run Worker's entry point for a workflow from the pinned Factory
+// source with a pinned Bun, and first fetch that source and require its
+// exact store path.
+function expectStep(fetch: string, run: string, workflow: string, args = "") {
   const match = run.match(
-    /^\/nix\/store\/[0-9a-z]{32}-nodejs(?:-slim)?-26[.0-9]*\/bin\/node (\/nix\/store\/[0-9a-z]{32}-source)\/apps\/worker\/src\/features\/([a-z]+\/index\.ts)(.*)$/,
+    /^\/nix\/store\/[0-9a-z]{32}-bun-[.0-9]+\/bin\/bun --no-env-file --config=\/dev\/null --no-install (\/nix\/store\/[0-9a-z]{32}-source)\/apps\/worker\/src\/index\.ts ([a-z]+)(.*)$/,
   );
-  expect(match?.slice(2)).toEqual([module, args]);
+  expect(match?.slice(2)).toEqual([workflow, args]);
   expect(fetch).toMatch(
     /builtins\.fetchTree \{ type = "tarball"; url = "https:\/\/github\.com\/quantile-co\/factory\/archive\/[0-9a-f]{40}\.tar\.gz"; narHash = "sha256-[A-Za-z0-9+/]{43}="; \}/,
   );
@@ -83,9 +84,9 @@ function namespaceWorkflows(
   );
 }
 
-// Every code job reads the Namespace Nix cache and leaves its writes to Sign,
+// Every job that runs repository code reads the Namespace Nix cache and leaves its writes to Sign,
 // so it gets neither the tenant nor the signing key's Vault object.
-function expectCacheTask(step: { env?: Record<string, string> }) {
+function expectCacheScript(step: { env?: Record<string, string> }) {
   expect(
     Object.keys(step.env ?? {}).filter((key) =>
       key.startsWith("QUANTILE_FACTORY_"),
@@ -102,7 +103,7 @@ function expectCacheTask(step: { env?: Record<string, string> }) {
 }
 
 // Sign mints the only OIDC token besides Build's Push jobs. It runs after the
-// code job on main, on a raw runner without the cache volume, and runs only
+// job that runs repository code on main, on a raw runner without the cache volume, and runs only
 // pinned tools: no checkout, no install and no repository scripts.
 function expectSign(
   data: {
@@ -148,7 +149,7 @@ function expectSign(
   expectStep(
     sign.steps[0].run ?? "",
     sign.steps[1].run ?? "",
-    `${workflowName}/index.ts`,
+    workflowName,
     " sign",
   );
   // Sign trusts only the unsigned file whose SHA-256 All passed it, and
@@ -157,7 +158,7 @@ function expectSign(
     `\${{ needs.${code}.outputs.unsigned }}`,
   );
   expect(all.outputs).toEqual({
-    unsigned: `\${{ steps.task.outputs.unsigned }}`,
+    unsigned: `\${{ steps.script.outputs.unsigned }}`,
   });
   expect(sign.concurrency).toEqual({
     group: "main",
@@ -195,7 +196,7 @@ function expectPushVcr(job: {
   expectStep(
     job.steps[0].run ?? "",
     job.steps[1].run ?? "",
-    "build/index.ts",
+    "build",
     " push vcr",
   );
 }
@@ -215,18 +216,18 @@ it("keeps Check and Test free of secrets, with an environment only on Sign, whil
       expect(steps[0].with["persist-credentials"]).toBe(false);
       expect(files[name]).not.toMatch(/secrets\.|^\s+TURBO_(?!TEAM: main$)/m);
       expect(Object.keys(data.on)).not.toContain("pull_request");
-      const task = steps.at(-1);
-      expect(task.id).toBe("task");
-      expectCacheTask(task);
+      const script = steps.at(-1);
+      expect(script.id).toBe("script");
+      expectCacheScript(script);
       expectStep(
         steps.find((step: { name: string }) => step.name === "Check the caches")
           .run,
-        task.run
+        script.run
           .trimEnd()
           .split("\n")
           .at(-1)
           .replace(/^(?:"\$direnv"|direnv) exec \. /, ""),
-        `${name}/index.ts`,
+        name,
       );
       if (name === "check") {
         expect(data.name).toBe("Check");
@@ -244,7 +245,7 @@ it("keeps Check and Test free of secrets, with an environment only on Sign, whil
   }
 });
 
-it("mounts the repository's volume in every code job on every branch, without stored signing secrets", () => {
+it("mounts the repository's volume in every job that runs repository code on every branch, without stored signing secrets", () => {
   const temporary = mkdtempSync(join(tmpdir(), "factory-namespace-workflow-"));
   try {
     const files = namespaceWorkflows();
@@ -308,7 +309,7 @@ it("mounts the repository's volume in every code job on every branch, without st
         expect(job.permissions ?? data.permissions).toEqual({
           contents: "read",
         });
-        const tasks = job.steps.filter(
+        const scripts = job.steps.filter(
           (step) => step.env?.QUANTILE_FACTORY_NIX_CACHE === "namespace",
         );
         // Runners need no job hook, tailnet enrollment or telemetry settings.
@@ -318,8 +319,8 @@ it("mounts the repository's volume in every code job on every branch, without st
         );
         expect(job.environment).toBeUndefined();
         expect(source).not.toMatch(/^\s+TURBO_(?!TEAM: main$)/m);
-        expect(tasks).toHaveLength(1);
-        expectCacheTask(tasks[0]);
+        expect(scripts).toHaveLength(1);
+        expectCacheScript(scripts[0]);
         if (ordinary) {
           expect(job.if).toBe(
             name === "check"
@@ -371,14 +372,14 @@ it("publishes Nix outputs to Cachix or Namespace, never both", () => {
           );
           expect(cachix?.with?.name).toBe(`\${{ github.repository_owner }}`);
           expect(cachix?.with?.authToken).toBeUndefined();
-          const tasks = job.steps.filter(
+          const scripts = job.steps.filter(
             (step) => step.env?.QUANTILE_FACTORY_NIX_CACHE !== undefined,
           );
-          expect(tasks).toHaveLength(1);
-          if (nixCache === "namespace") expectCacheTask(tasks[0]);
+          expect(scripts).toHaveLength(1);
+          if (nixCache === "namespace") expectCacheScript(scripts[0]);
           else
             expect(
-              Object.keys(tasks[0].env ?? {}).filter((key) =>
+              Object.keys(scripts[0].env ?? {}).filter((key) =>
                 key.startsWith("QUANTILE_FACTORY_"),
               ),
             ).toEqual([
@@ -386,7 +387,7 @@ it("publishes Nix outputs to Cachix or Namespace, never both", () => {
               "QUANTILE_FACTORY_PUBLIC_KEY",
               "QUANTILE_FACTORY_UNSIGNED_DIR",
             ]);
-          expect(tasks[0].env?.QUANTILE_FACTORY_UNSIGNED_DIR).toBe(
+          expect(scripts[0].env?.QUANTILE_FACTORY_UNSIGNED_DIR).toBe(
             `\${{ github.ref == 'refs/heads/main' && format('{0}/unsigned', runner.temp) || '' }}`,
           );
         }
@@ -397,8 +398,8 @@ it("publishes Nix outputs to Cachix or Namespace, never both", () => {
   }
 });
 
-it("runs the Build task at the repository root and forwards failures", () => {
-  const temporary = mkdtempSync(join(tmpdir(), "factory-workflow-task-"));
+it("runs the Build script at the repository root and forwards failures", () => {
+  const temporary = mkdtempSync(join(tmpdir(), "factory-workflow-script-"));
   try {
     const bin = join(temporary, "bin");
     mkdirSync(bin);
@@ -469,7 +470,7 @@ process.exit(Number(process.env.TEST_WORKFLOW_EXIT));
 });
 
 // Audit's jobs check out nothing, mount no volume and run only the pinned
-// Worker with pinned Node, with permissions on each job.
+// Worker with pinned Bun, with permissions on each job.
 it("runs Code Quality from pinned source without a checkout", () => {
   const temporary = mkdtempSync(join(tmpdir(), "factory-audit-workflow-"));
   try {
@@ -492,21 +493,16 @@ it("runs Code Quality from pinned source without a checkout", () => {
     });
     expect(job.steps.some((step: { uses?: string }) => step.uses)).toBe(false);
     expect(job.steps).toHaveLength(2);
-    expectStep(
-      job.steps[0].run,
-      job.steps[1].run,
-      "audit/index.ts",
-      " code-quality",
-    );
+    expectStep(job.steps[0].run, job.steps[1].run, "audit", " code-quality");
   } finally {
     rmSync(temporary, { recursive: true, force: true });
   }
 });
 
 // Every job that mounts the volume checks /nix with the pinned source's
-// Worker before installing Nix, running pinned Node from a store outside
+// Worker before installing Nix, running pinned Bun from a store outside
 // /nix with its own loader, then checks the other caches.
-it("checks the cache volume with pinned Node outside /nix", () => {
+it("checks the cache volume with pinned Bun outside /nix", () => {
   const steps = workflow(join(root, ".github/workflows/build.yaml")).jobs.build
     .steps;
   const names = steps.map((step: { name: string }) => step.name);
@@ -519,7 +515,7 @@ it("checks the cache volume with pinned Node outside /nix", () => {
   expectStep(
     caches.run,
     caches.run.trimEnd().split("\n").at(-1),
-    "build/index.ts",
+    "build",
     " volume",
   );
   const step = steps[names.indexOf("Check the cache volume")];
@@ -530,7 +526,7 @@ it("checks the cache volume with pinned Node outside /nix", () => {
     "quantile-co-cache-1:BTf3y3kWIqF9UNZxQa4DeLAnYLHqnHDKhTPPeKbo8bg=",
   ]);
   const lines: string[] = step.run.trimEnd().split("\n");
-  // Node and the source land in $RUNNER_TEMP/tools, never in /nix.
+  // Bun and the source land in $RUNNER_TEMP/tools, never in /nix.
   expect(
     lines.filter((line) => line.includes('"$RUNNER_TEMP/nix-static" ')),
   ).toEqual([
@@ -539,7 +535,7 @@ it("checks the cache volume with pinned Node outside /nix", () => {
   ]);
   const run = lines.slice(-3).join("\n");
   expect(run).toMatch(
-    /^LC_ALL=C "\$tools\/nix\/store\/[0-9a-z]{32}-glibc-[^/]+\/lib\/ld-linux-x86-64\.so\.2" --inhibit-cache --library-path "\$libraries" \\\n {2}"\$tools\/nix\/store\/[0-9a-z]{32}-nodejs-slim-26[.0-9]*\/bin\/node" --openssl-config=\/dev\/null \\\n {2}"\$tools\/nix\/store\/[0-9a-z]{32}-source\/apps\/worker\/src\/features\/build\/index\.ts" volume nix$/,
+    /^LC_ALL=C "\$tools\/nix\/store\/[0-9a-z]{32}-glibc-[^/]+\/lib\/ld-linux-x86-64\.so\.2" --inhibit-cache --library-path "\$libraries" \\\n {2}"\$tools\/nix\/store\/[0-9a-z]{32}-bun-[.0-9]+\/bin\/bun" --no-env-file --config=\/dev\/null --no-install \\\n {2}"\$tools\/nix\/store\/[0-9a-z]{32}-source\/apps\/worker\/src\/index\.ts" build volume nix$/,
   );
 });
 
@@ -600,7 +596,7 @@ it("pushes Factory's npm package from Sign's output with OIDC on a GitHub-hosted
     "push-ghcr",
   ]);
   expect(build.steps.at(-1).run).toMatch(
-    /\/apps\/worker\/src\/features\/build\/index\.ts --npm apps\/amp --npm apps\/cli --npm packages\/shared --npm apps\/worker --ghcr 'factory-web=\.#web-image'\n$/,
+    /\/apps\/worker\/src\/index\.ts build --npm apps\/amp --npm apps\/cli --npm packages\/shared --npm apps\/worker --ghcr 'factory-web=\.#web-image'\n$/,
   );
   expect(sign.outputs).toEqual({ push: `\${{ steps.sign.outputs.push }}` });
   expect(push.name).toBe("Push > npm");
@@ -627,7 +623,7 @@ it("pushes Factory's npm package from Sign's output with OIDC on a GitHub-hosted
     ]),
   });
   expect(push.steps).toHaveLength(2);
-  expectStep(push.steps[0].run, step.run, "build/index.ts", " push npm");
+  expectStep(push.steps[0].run, step.run, "build", " push npm");
 
   // Push > ghcr holds no OIDC token: only the job token, which may write
   // this repository's packages, and a check read for the signed commit.
@@ -647,10 +643,22 @@ it("pushes Factory's npm package from Sign's output with OIDC on a GitHub-hosted
     QUANTILE_FACTORY_PUSH_HASHES: `\${{ needs.sign.outputs.push }}`,
     GH_TOKEN: `\${{ github.token }}`,
   });
-  expectStep(
-    ghcr.steps[0].run,
-    ghcr.steps[1].run,
-    "build/index.ts",
-    " push ghcr",
+  expectStep(ghcr.steps[0].run, ghcr.steps[1].run, "build", " push ghcr");
+});
+
+it("passes Worker exactly the QUANTILE_FACTORY_ variables its index.ts reads", () => {
+  const names = (text: string) =>
+    new Set(text.match(/QUANTILE_FACTORY_[A-Z0-9_]+/g));
+  const read = names(
+    readFileSync(join(root, "apps/worker/src/index.ts"), "utf8"),
   );
+  const written = new Set<string>();
+  // The fixture sets no npm packages, so Factory's own Build adds Push > npm.
+  for (const file of [
+    ...Object.values(namespaceWorkflows("cachix")),
+    ...Object.values(namespaceWorkflows("namespace")),
+    readFileSync(join(root, ".github/workflows/build.yaml"), "utf8"),
+  ])
+    for (const name of names(file)) written.add(name);
+  expect([...written].sort()).toEqual([...read].sort());
 });

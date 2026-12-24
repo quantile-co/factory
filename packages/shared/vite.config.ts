@@ -14,7 +14,7 @@ export default defineConfig(({ command }) => ({
     minify: false,
     lib: {
       entry: {
-        check: "src/features/check/server/run.ts",
+        check: "src/features/check/server/checkRunner.ts",
         squared: "src/features/check/squared.ts",
         renovate: "src/features/renovate/types.ts",
       },

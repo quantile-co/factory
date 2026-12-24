@@ -35,7 +35,7 @@ it("tests selected Semgrep fixtures and scans source without modifying it", () =
       { recursive: true },
     );
     const repo = fileURLToPath(
-      new URL("../../apps/cli/src/main.ts", import.meta.url),
+      new URL("../../apps/cli/src/index.ts", import.meta.url),
     );
     const tsx = import.meta.resolve("tsx");
     const tsconfig = fileURLToPath(

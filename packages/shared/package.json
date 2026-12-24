@@ -2,7 +2,7 @@
   "name": "@quantile-co/factory-shared",
   "version": "0.8.0",
   "license": "MIT",
-  "description": "Factory's shared library: the repository check and fix tasks, Check squared's file rule, the factory app's Renovate contract and the Quantile brand assets.",
+  "description": "Factory's shared library: the repository checks, Check squared's file rule, the factory app's Renovate contract and the Quantile brand assets with the quantile-brand skill that generates them.",
   "type": "module",
   "engines": {
     "node": "26.x"
@@ -32,19 +32,20 @@
     }
   },
   "exports": {
-    "./check": "./src/features/check/server/run.ts",
+    "./check": "./src/features/check/server/checkRunner.ts",
     "./check/squared": "./src/features/check/squared.ts",
     "./renovate": "./src/features/renovate/types.ts",
     "./brand/*": "./brand/*"
   },
   "files": [
     "dist",
-    "brand"
+    "brand",
+    "skills"
   ],
   "scripts": {
     "build": "vite build",
-    "brand": "node src/features/brand/generate.ts",
-    "check": "tsc -p tsconfig.json --noEmit && node src/features/brand/generate.ts --check",
+    "brand": "node skills/quantile-brand/generate.ts brand",
+    "check": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run --maxWorkers=4"
   },
   "devDependencies": {

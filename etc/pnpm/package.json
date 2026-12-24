@@ -6,7 +6,6 @@
   "scripts": {
     "dev": "turbo run dev",
     "check": "turbo run check && factory check",
-    "fix": "factory fix",
     "test": "pnpm run check && turbo run test",
     "build": "turbo run build",
     "prepare": "husky"

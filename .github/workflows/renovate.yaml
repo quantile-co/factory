@@ -61,13 +61,13 @@ jobs:
           NIX_CONFIG="experimental-features = nix-command" "$RUNNER_TEMP/nix-static" --store "local?root=$tools" build --no-link \
             --option substituters 'https://cache.nixos.org https://quantile-co.cachix.org' \
             --option trusted-public-keys 'cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY= quantile-co.cachix.org-1:OM+kQzUqP3Ija8QQMUxvQNs97u6PB5/s83ZJe7c9WIQ=' \
-            --option require-sigs true /nix/store/gqfqbn5pp0id15zz4954m6bwypk2zcgq-nodejs-slim-26.13.1
+            --option require-sigs true /nix/store/0gk371kgjyv7s0az07hxjrl8g9k0pf3m-bun-1.4.4
           test "$(NIX_CONFIG="experimental-features = nix-command flakes" "$RUNNER_TEMP/nix-static" --store "local?root=$tools" eval --raw --expr \
             '(builtins.fetchTree { type = "tarball"; url = "https://github.com/quantile-co/factory/archive/7c95b71260be7b55ce60bc73e38b6dbc382bc2b0.tar.gz"; narHash = "sha256-U3fZxMtt3cL1z3NjENZX/J/QK0EpfqheNNKOeu7NPfM="; }).outPath')" = /nix/store/81d09d42l2amgm07rkln226rkl8ccyiw-source
-          # Node must load every library from this store, never through its
-          # RUNPATH from the volume, so a failed listing fails the step.
+          # Bun must load every library from this store, never from the volume, so
+          # a failed listing fails the step.
           NIX_CONFIG="experimental-features = nix-command" "$nix" --store "local?root=$tools" \
-            path-info --recursive /nix/store/gqfqbn5pp0id15zz4954m6bwypk2zcgq-nodejs-slim-26.13.1 > "$tools.closure"
+            path-info --recursive /nix/store/0gk371kgjyv7s0az07hxjrl8g9k0pf3m-bun-1.4.4 > "$tools.closure"
           libraries=
           while read -r path; do
             libraries="$libraries$tools$path/lib:$tools$path/lib64:"
@@ -78,8 +78,8 @@ jobs:
             rm -rf /nix/store /nix/var
           fi
           LC_ALL=C "$tools/nix/store/r3hvhzl5fxhrgn0rfy5g7rda17702pj4-glibc-2.44-57/lib/ld-linux-x86-64.so.2" --inhibit-cache --library-path "$libraries" \
-            "$tools/nix/store/gqfqbn5pp0id15zz4954m6bwypk2zcgq-nodejs-slim-26.13.1/bin/node" --openssl-config=/dev/null \
-            "$tools/nix/store/81d09d42l2amgm07rkln226rkl8ccyiw-source/apps/worker/src/features/renovate/index.ts" volume nix
+            "$tools/nix/store/0gk371kgjyv7s0az07hxjrl8g9k0pf3m-bun-1.4.4/bin/bun" --no-env-file --config=/dev/null --no-install \
+            "$tools/nix/store/81d09d42l2amgm07rkln226rkl8ccyiw-source/apps/worker/src/index.ts" renovate volume nix
 
       - name: Check the caches
         env:
@@ -93,10 +93,10 @@ jobs:
           NIX_CONFIG="experimental-features = nix-command" "$RUNNER_TEMP/nix-static" build --no-link \
             --option substituters 'https://cache.nixos.org https://quantile-co.cachix.org' \
             --option trusted-public-keys 'cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY= quantile-co.cachix.org-1:OM+kQzUqP3Ija8QQMUxvQNs97u6PB5/s83ZJe7c9WIQ=' \
-            --option require-sigs true /nix/store/gqfqbn5pp0id15zz4954m6bwypk2zcgq-nodejs-slim-26.13.1 /nix/store/whn036b911g1mdbmjvwy1i2jis1kyq3x-namespace-cli-0.0.595
+            --option require-sigs true /nix/store/0gk371kgjyv7s0az07hxjrl8g9k0pf3m-bun-1.4.4 /nix/store/whn036b911g1mdbmjvwy1i2jis1kyq3x-namespace-cli-0.0.595
           test "$(NIX_CONFIG="experimental-features = nix-command flakes" "$RUNNER_TEMP/nix-static" eval --raw --expr \
             '(builtins.fetchTree { type = "tarball"; url = "https://github.com/quantile-co/factory/archive/7c95b71260be7b55ce60bc73e38b6dbc382bc2b0.tar.gz"; narHash = "sha256-U3fZxMtt3cL1z3NjENZX/J/QK0EpfqheNNKOeu7NPfM="; }).outPath')" = /nix/store/81d09d42l2amgm07rkln226rkl8ccyiw-source
-          /nix/store/gqfqbn5pp0id15zz4954m6bwypk2zcgq-nodejs-slim-26.13.1/bin/node /nix/store/81d09d42l2amgm07rkln226rkl8ccyiw-source/apps/worker/src/features/renovate/index.ts volume
+          /nix/store/0gk371kgjyv7s0az07hxjrl8g9k0pf3m-bun-1.4.4/bin/bun --no-env-file --config=/dev/null --no-install /nix/store/81d09d42l2amgm07rkln226rkl8ccyiw-source/apps/worker/src/index.ts renovate volume
 
       - name: Install Nix
         uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31.11.5
@@ -132,4 +132,4 @@ jobs:
           LOG_FILE_LEVEL: info
           GH_TOKEN: ${{ github.token }}
         shell: direnv exec . bash -euo pipefail {0}
-        run: /nix/store/gqfqbn5pp0id15zz4954m6bwypk2zcgq-nodejs-slim-26.13.1/bin/node /nix/store/81d09d42l2amgm07rkln226rkl8ccyiw-source/apps/worker/src/features/renovate/index.ts
+        run: /nix/store/0gk371kgjyv7s0az07hxjrl8g9k0pf3m-bun-1.4.4/bin/bun --no-env-file --config=/dev/null --no-install /nix/store/81d09d42l2amgm07rkln226rkl8ccyiw-source/apps/worker/src/index.ts renovate
