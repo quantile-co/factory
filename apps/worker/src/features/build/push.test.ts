@@ -32,6 +32,7 @@ async function push(
   signed: Record<string, Buffer>,
   hashes: Record<string, string>,
   github: { verified?: boolean; passed?: boolean } = {},
+  packages: readonly string[] = ["@quantile-co/factory"],
 ) {
   const root = mkdtempSync(join(tmpdir(), "factory-push-"));
   roots.push(root);
@@ -119,7 +120,7 @@ if (at >= 0) require("node:fs").writeFileSync(args[at + 1], "sha256:${"b".repeat
         QUANTILE_FACTORY_NSC: join(bin, "nsc"),
         QUANTILE_FACTORY_NPM: join(bin, "npm"),
         QUANTILE_FACTORY_SKOPEO: join(bin, "skopeo"),
-        QUANTILE_FACTORY_NPM_PACKAGE: "@quantile-co/factory",
+        QUANTILE_FACTORY_NPM_PACKAGES: JSON.stringify(packages),
         QUANTILE_FACTORY_NAMESPACE_TENANT: "tenant_fixture",
         QUANTILE_FACTORY_VERCEL_TEAM_ID: "team_fixture",
         QUANTILE_FACTORY_VERCEL_TEAM_SLUG: "acme",
@@ -214,6 +215,55 @@ it("stages the tarball Sign handed over with only the job's OIDC identity", asyn
   expect(existsSync(calls[2].args.at(-1))).toBe(false);
 });
 
+it("stages every package's tarball, and none if one is wrong", async () => {
+  const shared = tarball("@quantile-co/factory-shared", "0.8.0");
+  const cli = tarball("@quantile-co/factory-cli", "0.8.0");
+  const names = ["@quantile-co/factory-shared", "@quantile-co/factory-cli"];
+  const signed = {
+    [`factory/push/${sha}/npm/factory-shared-0.8.0.tgz`]: shared,
+    [`factory/push/${sha}/npm/factory-cli-0.8.0.tgz`]: cli,
+  };
+  const hashes = {
+    "npm/factory-shared-0.8.0.tgz": digest(shared),
+    "npm/factory-cli-0.8.0.tgz": digest(cli),
+  };
+  const staged = await push("npm", signed, hashes, {}, names);
+  expect(staged.status, staged.output).toBe(0);
+  expect(
+    staged.calls
+      .filter(({ program }) => program === "npm")
+      .map(({ args }) => args.at(-1).split("/").at(-1)),
+  ).toEqual(
+    expect.arrayContaining([
+      "factory-cli-0.8.0.tgz",
+      "factory-shared-0.8.0.tgz",
+    ]),
+  );
+  expect(staged.calls.filter(({ program }) => program === "npm")).toHaveLength(
+    2,
+  );
+
+  // Two versions of one package and none of the other: each tarball is
+  // well formed, but the second package would not be staged.
+  const older = tarball("@quantile-co/factory-shared", "0.7.9");
+  const twice = await push(
+    "npm",
+    {
+      [`factory/push/${sha}/npm/factory-shared-0.8.0.tgz`]: shared,
+      [`factory/push/${sha}/npm/factory-shared-0.7.9.tgz`]: older,
+    },
+    {
+      "npm/factory-shared-0.8.0.tgz": digest(shared),
+      "npm/factory-shared-0.7.9.tgz": digest(older),
+    },
+    {},
+    names,
+  );
+  expect(twice.status, twice.output).toBe(1);
+  expect(twice.output).toContain("two tarballs of one package");
+  expect(twice.calls.some(({ program }) => program === "npm")).toBe(false);
+});
+
 it.each([
   [
     "a tarball a branch replaced in the signed namespace",
@@ -226,7 +276,7 @@ it.each([
       bytes: tarball("@quantile-co/factory-other", "9.8.7"),
       hashed: true,
     },
-    "holds @quantile-co/factory-other@9.8.7",
+    "holds @quantile-co/factory-other@9.8.7, not one of @quantile-co/factory",
   ],
   [
     "another version under the expected name",
@@ -243,7 +293,11 @@ it.each([
     { github: { passed: false } },
     "has not passed All",
   ],
-  ["more than one tarball", { extra: true }, "no single npm tarball"],
+  [
+    "a tarball for no package",
+    { extra: true },
+    "handed over 2 npm tarballs for 1 packages",
+  ],
 ] as const)(
   "refuses %s before staging",
   async (

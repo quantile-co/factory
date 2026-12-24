@@ -23,8 +23,8 @@ const execute =
     calls.push(`${program} ${args[0]}`);
     if (fail === program) throw new Error(`${program} failed`);
     if (program === "pnpm") {
-      expect(execution?.cwd).toBe(join(root, "packages/site"));
-      writeFileSync(args[2], "packed bytes");
+      expect(execution?.cwd?.startsWith(join(root, "packages/"))).toBe(true);
+      writeFileSync(args[2], `packed ${execution?.cwd?.split("/").at(-1)}`);
       return "";
     }
     if (program === "nix") {
@@ -42,7 +42,7 @@ const run = async (overrides: Partial<BuildOptions> = {}, fail?: string) => {
     {
       root,
       output: join(root, "dist/build"),
-      npm: "packages/site",
+      npm: ["packages/site"],
       daemons: [],
       ...overrides,
     },
@@ -69,13 +69,30 @@ it("packs the npm package under its short name and version", async () => {
   expect(readdirSync(join(root, "dist/build/npm"))).toEqual(["site-1.2.3.tgz"]);
   expect(
     readFileSync(join(root, "dist/build/npm/site-1.2.3.tgz"), "utf8"),
-  ).toBe("packed bytes");
+  ).toBe("packed site");
   expect(calls).toEqual(["pnpm pack", "git diff"]);
+});
+
+it("packs every npm package directory it is given", async () => {
+  mkdirSync(join(root, "packages/cli"));
+  writeFileSync(
+    join(root, "packages/cli/package.json"),
+    JSON.stringify({ name: "@acme/cli", version: "4.5.6" }),
+  );
+  await run({ npm: ["packages/site", "packages/cli"] });
+  expect(readdirSync(join(root, "dist/build/npm")).sort()).toEqual([
+    "cli-4.5.6.tgz",
+    "site-1.2.3.tgz",
+  ]);
+  expect(readFileSync(join(root, "dist/build/npm/cli-4.5.6.tgz"), "utf8")).toBe(
+    "packed cli",
+  );
+  expect(calls).toEqual(["pnpm pack", "pnpm pack", "git diff"]);
 });
 
 it("builds each daemon image for the registry job without packing", async () => {
   await run({
-    npm: undefined,
+    npm: [],
     daemons: [
       { name: "worker", installable: ".#worker-image" },
       { name: "mailer", installable: ".#mailer-image" },

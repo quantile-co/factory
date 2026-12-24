@@ -2,7 +2,7 @@
 // source. Build runs the tests, then writes what the Push jobs push. It holds
 // no OIDC token: on main the output goes into the unsigned file Sign checks,
 // signs and hands to the Push jobs; elsewhere it stays in dist/build.
-//   index.ts [--npm <directory>] [--daemon <name>=<installable>]... [--ghcr <name>=<installable>]...
+//   index.ts [--npm <directory>]... [--daemon <name>=<installable>]... [--ghcr <name>=<installable>]...
 //   index.ts volume nix | volume | sign
 //   index.ts push npm | push vcr | push ghcr
 import { copyFileSync, mkdirSync, readFileSync, rmSync } from "node:fs";
@@ -43,8 +43,8 @@ export interface BuildOptions {
   readonly root: string;
   /** Directory for what the Push jobs push: `npm/` and `vcr/`. */
   readonly output: string;
-  /** Package directory to pack for `Push > npm`, relative to the root. */
-  readonly npm?: string;
+  /** Package directories to pack for `Push > npm`, relative to the root. */
+  readonly npm?: readonly string[];
   /** Daemon images to build for `Push > VCR`. */
   readonly daemons: readonly Daemon[];
   /** Public images to build for `Push > ghcr`. */
@@ -52,7 +52,7 @@ export interface BuildOptions {
   readonly signal?: AbortSignal;
 }
 
-// Write what each Push job pushes into the output directory: the packed npm
+// Write what each Push job pushes into the output directory: each packed npm
 // tarball as `npm/<name>-<version>.tgz`, each daemon's Nix image archive as
 // `vcr/<name>.image` and each public image's as `ghcr/<name>.image`. Build runs this without an OIDC token. On main the
 // output goes into the unsigned file Sign checks; Sign hands the Push jobs these
@@ -75,8 +75,8 @@ export async function build(
   )
     throw new Error("Invalid build options");
   rmSync(output, { recursive: true, force: true });
-  if (options.npm !== undefined) {
-    const directory = join(root, options.npm);
+  for (const relative of options.npm ?? []) {
+    const directory = join(root, relative);
     // A package manifest has a name and a version.
     const { name, version } = JSON.parse(
       readFileSync(join(directory, "package.json"), "utf8"),
@@ -159,14 +159,14 @@ export async function main(
       args: [...args],
       allowPositionals: true,
       options: {
-        npm: { type: "string" },
+        npm: { type: "string", multiple: true, default: [] },
         daemon: { type: "string", multiple: true, default: [] },
         ghcr: { type: "string", multiple: true, default: [] },
       },
     });
     if (positionals.length > 0)
       throw new Error(
-        "Usage: index.ts [--npm <directory>] [--daemon <name>=<installable>]... [--ghcr <name>=<installable>]... | volume [nix] | sign | push npm|vcr|ghcr",
+        "Usage: index.ts [--npm <directory>]... [--daemon <name>=<installable>]... [--ghcr <name>=<installable>]... | volume [nix] | sign | push npm|vcr|ghcr",
       );
     await withNixCache(
       async (environment) => {

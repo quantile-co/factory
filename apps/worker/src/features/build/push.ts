@@ -1,7 +1,7 @@
 // Build's Push jobs: push what Sign handed over to an outside registry. Sign
 // copied each file into the signed area, which only Sign writes, and passed
 // its SHA-256 as a job output; this checks every download against that hash.
-//   node push.ts npm   stage the tarball on npm for a maintainer to approve
+//   node push.ts npm   stage each tarball on npm for a maintainer to approve
 //   node push.ts vcr   push each daemon image to Vercel Container Registry
 //   node push.ts ghcr  push each public image to GitHub Container Registry
 // It runs with pinned tools and never checks out or runs repository code, so
@@ -99,21 +99,35 @@ export async function pushNpm(
   work: string,
 ): Promise<void> {
   const npm = required(env, "QUANTILE_FACTORY_NPM");
-  const name = required(env, "QUANTILE_FACTORY_NPM_PACKAGE");
+  // The workflow generator writes this job variable as a JSON list of names.
+  const names = JSON.parse(
+    required(env, "QUANTILE_FACTORY_NPM_PACKAGES"),
+  ) as string[];
   const sha = required(env, "GITHUB_SHA");
-  const [entry, ...rest] = handed(env, "npm");
-  if (entry === undefined || rest.length > 0)
-    throw new Error("Sign handed over no single npm tarball");
+  const entries = handed(env, "npm");
+  if (entries.length !== names.length)
+    throw new Error(
+      `Sign handed over ${entries.length} npm tarballs for ${names.length} packages`,
+    );
   await host.requireSignedCommit(sha);
   // The trust relationship lets this token only read Sign's npm output.
   const reader = await runner.login("namespace-push-npm");
-  const file = fetchSigned(reader, env, work, "npm", entry);
-  const packed = packedManifest(readFileSync(file));
-  const short = name.split("/").at(-1) ?? "";
-  if (packed.name !== name || entry.name !== `${short}-${packed.version}.tgz`)
-    throw new Error(
-      `${entry.name} holds ${packed.name}@${packed.version}, not ${name}`,
-    );
+  // Check every tarball before staging any, so a bad one stages nothing.
+  const files = entries.map((entry) => {
+    const file = fetchSigned(reader, env, work, "npm", entry);
+    const packed = packedManifest(readFileSync(file));
+    const short = packed.name.split("/").at(-1) ?? "";
+    if (
+      !names.includes(packed.name) ||
+      entry.name !== `${short}-${packed.version}.tgz`
+    )
+      throw new Error(
+        `${entry.name} holds ${packed.name}@${packed.version}, not one of ${names.join(", ")}`,
+      );
+    return { file, packed, entry };
+  });
+  if (new Set(files.map(({ packed }) => packed.name)).size !== names.length)
+    throw new Error("Sign handed over two tarballs of one package");
   // An empty user config leaves npm only the job's OIDC identity: no stored
   // token and no fallback. npm refuses unless the package trusts this
   // workflow, and a stage-only trust refuses anything but staging.
@@ -125,14 +139,16 @@ export async function pushNpm(
   };
   for (const variable of ["GH_TOKEN", "NPM_TOKEN", "NODE_AUTH_TOKEN"])
     delete environment[variable];
-  console.log(
-    `Staging ${name}@${packed.version} (sha256 ${entry.sha256}) from ${sha}`,
-  );
-  execFileSync(npm, ["stage", "publish", "--ignore-scripts", file], {
-    cwd: work,
-    env: environment,
-    stdio: "inherit",
-  });
+  for (const { file, packed, entry } of files) {
+    console.log(
+      `Staging ${packed.name}@${packed.version} (sha256 ${entry.sha256}) from ${sha}`,
+    );
+    execFileSync(npm, ["stage", "publish", "--ignore-scripts", file], {
+      cwd: work,
+      env: environment,
+      stdio: "inherit",
+    });
+  }
 }
 
 // Copy each image archive to its target tag with skopeo, logged in to

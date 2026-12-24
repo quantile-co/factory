@@ -119,7 +119,7 @@ jobs:
           direnv="$(nix build --no-link --print-out-paths '.#direnv')/bin/direnv"
           "$direnv" allow .
           "$direnv" exec . pnpm install --frozen-lockfile
-          "$direnv" exec . /nix/store/gqfqbn5pp0id15zz4954m6bwypk2zcgq-nodejs-slim-26.13.1/bin/node /nix/store/z8z9zcs690hacf2xami8hagmr2hm41j8-source/apps/worker/src/features/build/index.ts --npm packages/shared --ghcr 'factory-web=.#web-image'
+          "$direnv" exec . /nix/store/gqfqbn5pp0id15zz4954m6bwypk2zcgq-nodejs-slim-26.13.1/bin/node /nix/store/z8z9zcs690hacf2xami8hagmr2hm41j8-source/apps/worker/src/features/build/index.ts --npm apps/amp --npm apps/cli --npm packages/shared --npm apps/worker --ghcr 'factory-web=.#web-image'
 
   # It runs no repository code: it fetches pinned tools by hash, then
   # fetches the code job's unsigned file from Namespace, checks it against
@@ -219,7 +219,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           QUANTILE_FACTORY_NSC: /nix/store/whn036b911g1mdbmjvwy1i2jis1kyq3x-namespace-cli-0.0.595/bin/nsc
           QUANTILE_FACTORY_NPM: /nix/store/d9i3p0ykvcz4f3jnpgjxmr7xa5yikibc-nodejs-26.13.1/bin/npm
-          QUANTILE_FACTORY_NPM_PACKAGE: "@quantile-co/factory"
+          QUANTILE_FACTORY_NPM_PACKAGES: "[\"@quantile-co/factory-amp\",\"@quantile-co/factory-cli\",\"@quantile-co/factory-shared\",\"@quantile-co/factory-worker\"]"
           QUANTILE_FACTORY_NAMESPACE_TENANT: "tenant_0e7ev46jjuep2"
         run: /nix/store/d9i3p0ykvcz4f3jnpgjxmr7xa5yikibc-nodejs-26.13.1/bin/node /nix/store/z8z9zcs690hacf2xami8hagmr2hm41j8-source/apps/worker/src/features/build/index.ts push npm
 

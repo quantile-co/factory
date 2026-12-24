@@ -1,11 +1,31 @@
 {
   "name": "@quantile-co/factory-worker",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.8.0",
   "license": "MIT",
   "description": "Factory's workflow worker, compiled with Bun into one Linux binary, factory-worker.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/quantile-co/factory.git",
+    "directory": "apps/worker"
+  },
+  "bin": {
+    "factory-worker": "dist/factory-worker"
+  },
+  "files": [
+    "dist"
+  ],
+  "os": [
+    "linux"
+  ],
+  "cpu": [
+    "x64"
+  ],
   "type": "module",
   "scripts": {
     "build": "bun build --compile --compile-executable-path=\"$QUANTILE_FACTORY_BUN_RUNTIME\" --no-compile-autoload-dotenv --no-compile-autoload-bunfig --target=bun-linux-x64 src/main.ts --outfile dist/factory-worker"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
   }
 }

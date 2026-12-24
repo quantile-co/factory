@@ -49,9 +49,11 @@
 
             github.workflows = {
               source = inputs.factory;
-              build.npm = {
-                package = "@quantile-co/factory";
-                directory = "packages/shared";
+              build.npm.packages = {
+                "@quantile-co/factory-shared" = "packages/shared";
+                "@quantile-co/factory-cli" = "apps/cli";
+                "@quantile-co/factory-worker" = "apps/worker";
+                "@quantile-co/factory-amp" = "apps/amp";
               };
               build.ghcr.factory-web = ".#web-image";
             };

@@ -600,7 +600,7 @@ it("pushes Factory's npm package from Sign's output with OIDC on a GitHub-hosted
     "push-ghcr",
   ]);
   expect(build.steps.at(-1).run).toMatch(
-    /\/apps\/worker\/src\/features\/build\/index\.ts --npm packages\/shared --ghcr 'factory-web=\.#web-image'\n$/,
+    /\/apps\/worker\/src\/features\/build\/index\.ts --npm apps\/amp --npm apps\/cli --npm packages\/shared --npm apps\/worker --ghcr 'factory-web=\.#web-image'\n$/,
   );
   expect(sign.outputs).toEqual({ push: `\${{ steps.sign.outputs.push }}` });
   expect(push.name).toBe("Push > npm");
@@ -619,7 +619,12 @@ it("pushes Factory's npm package from Sign's output with OIDC on a GitHub-hosted
   const step = push.steps[1];
   expect(step.env).toMatchObject({
     QUANTILE_FACTORY_PUSH_HASHES: `\${{ needs.sign.outputs.push }}`,
-    QUANTILE_FACTORY_NPM_PACKAGE: "@quantile-co/factory",
+    QUANTILE_FACTORY_NPM_PACKAGES: JSON.stringify([
+      "@quantile-co/factory-amp",
+      "@quantile-co/factory-cli",
+      "@quantile-co/factory-shared",
+      "@quantile-co/factory-worker",
+    ]),
   });
   expect(push.steps).toHaveLength(2);
   expectStep(push.steps[0].run, step.run, "build/index.ts", " push npm");

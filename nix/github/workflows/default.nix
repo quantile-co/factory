@@ -260,7 +260,7 @@ let
             QUANTILE_FACTORY_PUSH_HASHES: ''${{ needs.sign.outputs.push }}
     ${indent 8 env}      run: ${runStep signTools.npm "build/index.ts" "push ${target}"}'';
   pushJobs =
-    lib.optionalString (cfg.build.npm.package != null) (
+    lib.optionalString (cfg.build.npm.packages != { }) (
       "\n"
       + indent 2 ''
         # npm trusted publishing accepts only GitHub-hosted runners. Namespace
@@ -288,7 +288,7 @@ let
           GH_TOKEN: ''${{ github.token }}
           QUANTILE_FACTORY_NSC: ${signTools.nsc}/bin/nsc
           QUANTILE_FACTORY_NPM: ${signTools.npm}/bin/npm
-          QUANTILE_FACTORY_NPM_PACKAGE: ${value cfg.build.npm.package}
+          QUANTILE_FACTORY_NPM_PACKAGES: ${value (value (lib.attrNames cfg.build.npm.packages))}
           QUANTILE_FACTORY_NAMESPACE_TENANT: ${value nixcache.tenant}
         ''}''
     )
@@ -360,10 +360,10 @@ let
   value = builtins.toJSON;
   # What Build packs for its Push jobs.
   buildArgs = lib.concatStringsSep " " (
-    lib.optionals (cfg.build.npm.directory != null) [
+    lib.concatMap (directory: [
       "--npm"
-      (lib.escapeShellArg cfg.build.npm.directory)
-    ]
+      (lib.escapeShellArg directory)
+    ]) (lib.attrValues cfg.build.npm.packages)
     ++ lib.concatLists (
       lib.mapAttrsToList (name: installable: [
         "--daemon"
@@ -504,17 +504,13 @@ in
       description = "Test workflow.";
     };
     build = {
-      npm.package = lib.mkOption {
-        type = lib.types.nullOr lib.types.str;
-        default = null;
-        example = "@quantile-co/factory";
-        description = "npm package Build's Push > npm stages with `npm stage publish` through trusted publishing, for a package maintainer to approve with 2FA. Build packs it from npm.directory.";
-      };
-      npm.directory = lib.mkOption {
-        type = lib.types.nullOr lib.types.str;
-        default = null;
-        example = "packages/shared";
-        description = "Directory, relative to the repository root, of the package Build packs for Push > npm.";
+      npm.packages = lib.mkOption {
+        type = lib.types.attrsOf lib.types.nonEmptyStr;
+        default = { };
+        example = {
+          "@quantile-co/factory-shared" = "packages/shared";
+        };
+        description = "npm packages Build's Push > npm stages with `npm stage publish` through trusted publishing, for a package maintainer to approve with 2FA: each package name mapped to the directory, relative to the repository root, Build packs it from.";
       };
       vcr = lib.mkOption {
         type = lib.types.nullOr (
