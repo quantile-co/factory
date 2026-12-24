@@ -14,7 +14,7 @@ import type {
   ThreadToolResultBlock,
   ToolResultEvent,
 } from "@ampcode/plugin";
-import { version } from "../../package.json" with { type: "json" };
+import { version } from "../package.json" with { type: "json" };
 
 const host = "us.cloud.langfuse.com";
 const api = `https://${host}/api/public`;
@@ -860,7 +860,7 @@ async function send(headers: Headers, spans: readonly Span[]): Promise<void> {
       resourceSpans: [
         {
           resource: { attributes: attributes({ "service.name": "amp" }) },
-          scopeSpans: [{ scope: { name: "@quantile-co/factory/amp" }, spans }],
+          scopeSpans: [{ scope: { name: "@quantile-co/factory-amp" }, spans }],
         },
       ],
     }),

@@ -13,9 +13,11 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, expect, it } from "vitest";
 
-const bin = fileURLToPath(new URL("../../../cli/index.ts", import.meta.url));
-// The test runs from a temporary repository, which cannot resolve tsx itself.
+const bin = fileURLToPath(new URL("main.ts", import.meta.url));
+// The test runs from a temporary repository, which cannot resolve tsx or
+// find the tsconfig that maps #shared/* itself.
 const tsx = import.meta.resolve("tsx");
+const tsconfig = fileURLToPath(new URL("../tsconfig.json", import.meta.url));
 let root: string;
 let tools: string;
 let log: string;
@@ -53,6 +55,7 @@ function repo(
       ...env,
       PATH: path,
       REPO_LOG: log,
+      TSX_TSCONFIG_PATH: tsconfig,
     },
   });
   const calls = readFileSync(log, "utf8")

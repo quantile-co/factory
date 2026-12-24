@@ -10,11 +10,12 @@
     "test": "pnpm run check && turbo run test && vitest run nix apps/worker --exclude 'packages/**' --maxWorkers=4",
     "build": "turbo run build",
     "prepare": "husky",
-    "brand": "node apps/brand/cli.ts"
+    "brand": "pnpm --filter @quantile-co/factory-shared run brand"
   },
   "devDependencies": {
     "@oxlint/plugins": "1.97.0",
     "@quantile-co/factory": "0.7.1",
+    "@quantile-co/factory-amp": "workspace:*",
     "@types/node": "26.6.12",
     "dependency-cruiser": "18.9.1",
     "husky": "9.1.7",

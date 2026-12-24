@@ -14,3 +14,6 @@ result-*
 .next/
 next-env.d.ts
 *.tsbuildinfo
+
+# Bun build scratch files left by an interrupted compile.
+*.bun-build

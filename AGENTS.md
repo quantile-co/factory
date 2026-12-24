@@ -11,13 +11,13 @@ repository guides rather than copying their contents.
 
 - [README.md](README.md): usage and development entry points.
 - [flake.nix](flake.nix) and [.envrc](.envrc): pinned shell and direnv entry.
-- [apps/](apps/): Brand, Web (the factory app) and Worker.
-- [packages/](packages/): Shared, the one package published to npm.
+- [apps/](apps/): Factory's distributed apps: Amp (the plugin), CLI (`factory`), Web (the factory app) and Worker.
+- [packages/](packages/): Shared, the library every app bundles.
 - [nix/amp/](nix/amp/) and [etc/amp/](etc/amp/): shared Amp orb hooks, copied to `.agents/`.
 - [nix/](nix/): reusable Nix modules and executables.
 - [nix/files/](nix/files/): generic manifest and cold-bootstrap command module.
 - [apps/worker/](apps/worker/): the code behind Check, Test, Build, Renovate and Audit, run from pinned source.
-- [packages/shared/](packages/shared/): the published `@quantile-co/factory` package: the `factory` CLI, Amp plugin and Nix helpers.
+- [packages/shared/](packages/shared/): `@quantile-co/factory-shared`: Check, Check squared, Nix helpers, and the Brand generator with its assets.
 - [nix/flake/](nix/flake/): per-system output module and consumer-bootstrap tests.
 - [etc/](etc/): reusable native-format configuration assets.
 - [etc/flake/](etc/flake/): native downstream flake starter.

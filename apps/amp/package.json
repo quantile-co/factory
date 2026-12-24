@@ -1,0 +1,23 @@
+{
+  "name": "@quantile-co/factory-amp",
+  "version": "0.8.0",
+  "private": true,
+  "license": "MIT",
+  "description": "Factory's Amp plugin, bundled into one file, dist/factory.js, with no dependencies.",
+  "type": "module",
+  "scripts": {
+    "build": "bun build --target=bun --external @ampcode/plugin src/index.ts --outfile dist/factory.js",
+    "test": "vitest run --maxWorkers=4"
+  },
+  "devDependencies": {
+    "@ampcode/plugin": "0.0.0-20261217001202-gded3075"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "publishConfig": {
+    "exports": {
+      ".": "./dist/factory.js"
+    }
+  }
+}

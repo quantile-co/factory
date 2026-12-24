@@ -59,6 +59,8 @@
             # configs downstream repositories copy, and the code their checks run.
             check-squared.protectedPaths = [
               "etc/**"
+              "apps/amp/**"
+              "apps/cli/**"
               "apps/web/**"
               "apps/worker/**"
               "packages/shared/**"
@@ -245,7 +247,11 @@
                     module = "ESNext";
                     moduleResolution = "Bundler";
                     allowImportingTsExtensions = true;
+                    resolveJsonModule = true;
                     types = [ "node" ];
+                    # The Bun apps bundle Shared's source; each app's own
+                    # tsconfig repeats this map, since Bun reads only that one.
+                    paths."#shared/*" = [ "./packages/shared/src/*" ];
                   };
                   include = [
                     "*.test.ts"

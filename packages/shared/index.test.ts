@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 
-it("installs the packed package with no dependencies, its declarations and a working factory command", () => {
+it("installs the packed library with no dependencies, its declarations and the brand assets", () => {
   const root = mkdtempSync(join(tmpdir(), "factory-packed-"));
   try {
     const archive = join(root, "transport.tgz");
@@ -29,7 +29,7 @@ it("installs the packed package with no dependencies, its declarations and a wor
       join(root, "package.json"),
       JSON.stringify({
         private: true,
-        dependencies: { "@quantile-co/factory": "file:transport.tgz" },
+        dependencies: { "@quantile-co/factory-shared": "file:transport.tgz" },
       }),
     );
     execFileSync(
@@ -45,7 +45,7 @@ it("installs the packed package with no dependencies, its declarations and a wor
     writeFileSync(
       join(root, "consumer.mts"),
       `
-      import { check, type RepoOptions } from "@quantile-co/factory/repo";
+      import { check, type RepoOptions } from "@quantile-co/factory-shared/check";
       export function run(options: RepoOptions): void {
         check(options);
       }
@@ -69,36 +69,21 @@ it("installs the packed package with no dependencies, its declarations and a wor
       ],
       { cwd: root },
     );
-    // Repositories run checks through the bin; light CLIs import the library.
-    const repoHelp = spawnSync(
-      join(root, "node_modules/.bin/factory"),
-      ["check", "--help"],
-      { cwd: root, encoding: "utf8" },
-    );
-    expect(repoHelp.status, repoHelp.stderr).toBe(0);
-    expect(repoHelp.stdout).toContain("--skip");
-    const repo = spawnSync(
+    // Downstream CLIs import the tasks and Check squared's rule, and sites
+    // copy the committed brand assets.
+    const library = spawnSync(
       process.execPath,
       [
         "--input-type=module",
         "-e",
-        'const { check, fix, checkNames } = await import("@quantile-co/factory/repo"); if (typeof check !== "function" || typeof fix !== "function" || !checkNames.includes("semgrep")) process.exit(1);',
+        'const { check, fix, checkNames } = await import("@quantile-co/factory-shared/check"); const { isCheckSquaredFile } = await import("@quantile-co/factory-shared/check/squared"); if (typeof check !== "function" || typeof fix !== "function" || !checkNames.includes("semgrep") || !isCheckSquaredFile("package.json")) process.exit(1);',
       ],
       { cwd: root, encoding: "utf8" },
     );
-    expect(repo.status, repo.stderr).toBe(0);
-    // Each repository's .amp/plugins/factory.ts re-exports the plugin; Amp
-    // runs it with Bun, but the bundle must load under plain Node too.
-    const plugin = spawnSync(
-      process.execPath,
-      [
-        "--input-type=module",
-        "-e",
-        'const { default: plugin, description } = await import("@quantile-co/factory/amp"); if (typeof plugin !== "function" || typeof description !== "string") process.exit(1);',
-      ],
-      { cwd: root, encoding: "utf8" },
-    );
-    expect(plugin.status, plugin.stderr).toBe(0);
+    expect(library.status, library.stderr).toBe(0);
+    expect(
+      execFileSync("tar", ["-tzf", archive], { encoding: "utf8" }),
+    ).toContain("package/brand/wordmark-light.svg");
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

@@ -35,14 +35,22 @@ it("tests selected Semgrep fixtures and scans source without modifying it", () =
       { recursive: true },
     );
     const repo = fileURLToPath(
-      new URL("../../packages/shared/src/cli/index.ts", import.meta.url),
+      new URL("../../apps/cli/src/main.ts", import.meta.url),
     );
     const tsx = import.meta.resolve("tsx");
+    const tsconfig = fileURLToPath(
+      new URL("../../apps/cli/tsconfig.json", import.meta.url),
+    );
     const run = (task: string, args: string[] = []) => {
       const result = spawnSync(
         process.execPath,
         ["--import", tsx, repo, "check", "--only", task, ...args],
-        { cwd: work, encoding: "utf8", timeout: 120_000 },
+        {
+          cwd: work,
+          encoding: "utf8",
+          env: { ...process.env, TSX_TSCONFIG_PATH: tsconfig },
+          timeout: 120_000,
+        },
       );
       if (result.error) throw result.error;
       return { status: result.status, output: result.stdout + result.stderr };

@@ -300,10 +300,10 @@ it("initializes the native downstream starter and preserves repository-owned wor
     // The seeded scripts call Factory's bins from the npm package.
     expect(manifest.scripts.check).toContain("factory check");
     expect(Object.keys(manifest.scripts)).not.toContain("github:test");
-    expect(manifest.devDependencies["@quantile-co/factory"]).toBe(
+    expect(manifest.devDependencies["@quantile-co/factory-cli"]).toBe(
       JSON.parse(
         readFileSync(
-          new URL("../../packages/shared/package.json", import.meta.url),
+          new URL("../../apps/cli/package.json", import.meta.url),
           "utf8",
         ),
       ).version,

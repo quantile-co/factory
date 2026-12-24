@@ -23,7 +23,7 @@ in
     pluginFile = lib.mkOption {
       type = lib.types.path;
       default = ../../etc/amp/plugin.ts;
-      description = "Amp factory plugin entry that re-exports @quantile-co/factory/amp; copy to .amp/plugins/factory.ts and depend on @quantile-co/factory.";
+      description = "Amp factory plugin entry that re-exports @quantile-co/factory-amp; copy to .amp/plugins/factory.ts and depend on @quantile-co/factory-amp.";
     };
     nixcache = {
       audience = lib.mkOption {

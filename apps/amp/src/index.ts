@@ -1,5 +1,5 @@
-// The Amp factory plugin, published as @quantile-co/factory/amp. Each
-// repository's .amp/plugins/factory.ts re-exports it from node_modules.
+// The Amp factory plugin, published as @quantile-co/factory-amp: one bundled
+// file Amp runs from each repository's .amp/plugins/factory.ts.
 import { readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import type { PluginAPI } from "@ampcode/plugin";
@@ -7,7 +7,7 @@ import {
   checkConfigFile,
   isCheckSquaredFile,
   parseProtectedPaths,
-} from "../features/check/squared.ts";
+} from "#shared/features/check/squared.ts";
 import { memory } from "./memory.ts";
 
 export const description =

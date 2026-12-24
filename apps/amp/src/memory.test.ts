@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { PluginAPI } from "@ampcode/plugin";
 import { afterEach, expect, it, vi } from "vitest";
-import { version } from "../../package.json" with { type: "json" };
+import { version } from "../package.json" with { type: "json" };
 import {
   formatMatches,
   formatSession,

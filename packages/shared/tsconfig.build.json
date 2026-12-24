@@ -7,6 +7,6 @@
     "rootDir": ".",
     "rewriteRelativeImportExtensions": true
   },
-  "include": ["src/**/*.ts"],
+  "include": ["src/features/check/**/*.ts"],
   "exclude": ["**/*.test.ts"]
 }

@@ -191,6 +191,9 @@ importers:
       '@quantile-co/factory':
         specifier: 0.7.1
         version: 0.7.1
+      '@quantile-co/factory-amp':
+        specifier: workspace:*
+        version: link:apps/amp
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
@@ -231,24 +234,17 @@ importers:
         specifier: 2.9.1
         version: 2.9.1
 
-  apps/brand:
-    dependencies:
-      '@fontsource/prompt':
-        specifier: 5.3.1
-        version: 5.3.1
-      fontkit:
-        specifier: 2.0.4
-        version: 2.0.4
-      png-to-ico:
-        specifier: 3.0.2
-        version: 3.0.2
-      sharp:
-        specifier: 0.35.6
-        version: 0.35.6(@types/node@26.6.12)
+  apps/amp:
     devDependencies:
-      '@types/fontkit':
-        specifier: ^2.0.9
-        version: 2.0.9
+      '@ampcode/plugin':
+        specifier: 0.0.0-20261217001202-gded3075
+        version: 0.0.0-20261217001202-gded3075
+
+  apps/cli:
+    devDependencies:
+      commander:
+        specifier: 15.1.0
+        version: 15.1.0
 
   apps/web:
     dependencies:
@@ -288,12 +284,21 @@ importers:
 
   packages/shared:
     devDependencies:
-      '@ampcode/plugin':
-        specifier: 0.0.0-20261217001202-gded3075
-        version: 0.0.0-20261217001202-gded3075
-      commander:
-        specifier: 15.1.0
-        version: 15.1.0
+      '@fontsource/prompt':
+        specifier: 5.3.1
+        version: 5.3.1
+      '@types/fontkit':
+        specifier: ^2.0.9
+        version: 2.0.9
+      fontkit:
+        specifier: 2.0.4
+        version: 2.0.4
+      png-to-ico:
+        specifier: 3.0.2
+        version: 3.0.2
+      sharp:
+        specifier: 0.35.6
+        version: 0.35.6(@types/node@26.6.12)
 
 packages:
 

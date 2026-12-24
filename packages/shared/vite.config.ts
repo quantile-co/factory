@@ -1,11 +1,8 @@
 import { dts } from "rolldown-plugin-dts";
 import { defineConfig } from "vite";
 
-// The published package bundles everything it runs, Commander included, so
-// it has no runtime dependencies: the lockfile's integrity hash covers every
-// byte a pinned command runs. Each source module stays its own file, so the
-// CLI's module is the one Node runs and the only one where import.meta.main
-// holds.
+// The published library bundles nothing from npm: each source module stays
+// its own file, with its declarations, and the brand assets ship as files.
 export default defineConfig(({ command }) => ({
   oxc: { exclude: [/\.js$/, /\.d\.[cm]?ts$/] },
   plugins:
@@ -17,9 +14,8 @@ export default defineConfig(({ command }) => ({
     minify: false,
     lib: {
       entry: {
-        amp: "src/amp/plugin.ts",
-        "cli/index": "src/cli/index.ts",
-        repo: "src/features/check/server/run.ts",
+        check: "src/features/check/server/run.ts",
+        squared: "src/features/check/squared.ts",
       },
       formats: ["es"],
       fileName: (_format, name) => `${name}.js`,
@@ -30,8 +26,7 @@ export default defineConfig(({ command }) => ({
         preserveModules: true,
         preserveModulesRoot: ".",
       },
-      // Amp supplies its plugin types; the published declarations import them.
-      external: [/^node:/, "@ampcode/plugin"],
+      external: [/^node:/],
     },
   },
 }));

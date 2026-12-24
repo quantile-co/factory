@@ -44,6 +44,11 @@
       "dependsOn": ["^build"],
       "passThroughEnv": ["QUANTILE_FACTORY_BUN_RUNTIME"],
       "outputs": ["dist/**"]
+    },
+    "@quantile-co/factory-cli#build": {
+      "dependsOn": ["^build"],
+      "passThroughEnv": ["QUANTILE_FACTORY_BUN_RUNTIME"],
+      "outputs": ["dist/**"]
     }
   }
 }

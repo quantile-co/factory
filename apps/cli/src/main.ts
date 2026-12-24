@@ -1,9 +1,6 @@
-#!/usr/bin/env node
-// The factory command, published as @quantile-co/factory's bin: repository
-// checks and fixes. Commander is bundled into the published file, so the
-// package still installs with no dependencies.
+// The factory command, `factory check` and `factory fix`, compiled with Bun
+// into one binary that carries Commander and Shared's check tasks.
 import { Command, InvalidArgumentError } from "commander";
-import { version } from "../../package.json" with { type: "json" };
 import {
   CommandFailure,
   check,
@@ -11,7 +8,8 @@ import {
   fix,
   fixNames,
   type RepoOptions,
-} from "../features/check/server/run.ts";
+} from "#shared/features/check/server/run.ts";
+import { version } from "../package.json" with { type: "json" };
 
 function taskCommand(
   name: string,
