@@ -67,7 +67,7 @@ jobs:
           fi
           LC_ALL=C "$tools/nix/store/r3hvhzl5fxhrgn0rfy5g7rda17702pj4-glibc-2.44-57/lib/ld-linux-x86-64.so.2" --inhibit-cache --library-path "$libraries" \
             "$tools/nix/store/gqfqbn5pp0id15zz4954m6bwypk2zcgq-nodejs-slim-26.13.1/bin/node" --openssl-config=/dev/null \
-            "$tools/nix/store/77jrjsv5hk3i40ia7v5k94lksjjlfi0b-source/packages/github/src/cache.ts" nix
+            "$tools/nix/store/77jrjsv5hk3i40ia7v5k94lksjjlfi0b-source/apps/worker/src/features/check/index.ts" volume nix
 
       - name: Check the caches
         env:
@@ -84,7 +84,7 @@ jobs:
             --option require-sigs true /nix/store/gqfqbn5pp0id15zz4954m6bwypk2zcgq-nodejs-slim-26.13.1 /nix/store/whn036b911g1mdbmjvwy1i2jis1kyq3x-namespace-cli-0.0.595
           test "$(NIX_CONFIG="experimental-features = nix-command flakes" "$RUNNER_TEMP/nix-static" eval --raw --expr \
             '(builtins.fetchTree { type = "tarball"; url = "https://github.com/quantile-co/factory/archive/d71ae869bb6994382f6e4c6cdc1bdbae877c8424.tar.gz"; narHash = "sha256-Fk+bS2+WwUkj3aFYTiXaLg/gtYwpikdqQTHGQ4SagZE="; }).outPath')" = /nix/store/77jrjsv5hk3i40ia7v5k94lksjjlfi0b-source
-          /nix/store/gqfqbn5pp0id15zz4954m6bwypk2zcgq-nodejs-slim-26.13.1/bin/node /nix/store/77jrjsv5hk3i40ia7v5k94lksjjlfi0b-source/packages/github/src/cache.ts
+          /nix/store/gqfqbn5pp0id15zz4954m6bwypk2zcgq-nodejs-slim-26.13.1/bin/node /nix/store/77jrjsv5hk3i40ia7v5k94lksjjlfi0b-source/apps/worker/src/features/check/index.ts volume
 
       - name: Install Nix
         uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31.11.5
@@ -118,7 +118,7 @@ jobs:
           QUANTILE_FACTORY_PUBLIC_KEY: "quantile-co-cache-1:BTf3y3kWIqF9UNZxQa4DeLAnYLHqnHDKhTPPeKbo8bg="
           QUANTILE_FACTORY_UNSIGNED_DIR: ${{ github.ref == 'refs/heads/main' && format('{0}/unsigned', runner.temp) || '' }}
         run: |
-          direnv exec . pnpm run github:check
+          direnv exec . /nix/store/gqfqbn5pp0id15zz4954m6bwypk2zcgq-nodejs-slim-26.13.1/bin/node /nix/store/77jrjsv5hk3i40ia7v5k94lksjjlfi0b-source/apps/worker/src/features/check/index.ts
 
   # It runs no repository code: it fetches pinned tools by hash, then
   # fetches the code job's unsigned file from Namespace, checks it against
@@ -176,4 +176,4 @@ jobs:
           QUANTILE_FACTORY_NAMESPACE_TENANT: "tenant_0e7ev46jjuep2"
           QUANTILE_FACTORY_CACHIX_CACHE: ${{ github.repository_owner }}
           QUANTILE_FACTORY_CACHIX_VAULT_OBJECT: sec_b5pvt4t10o
-        run: /nix/store/gqfqbn5pp0id15zz4954m6bwypk2zcgq-nodejs-slim-26.13.1/bin/node /nix/store/77jrjsv5hk3i40ia7v5k94lksjjlfi0b-source/packages/github/src/sign.ts
+        run: /nix/store/gqfqbn5pp0id15zz4954m6bwypk2zcgq-nodejs-slim-26.13.1/bin/node /nix/store/77jrjsv5hk3i40ia7v5k94lksjjlfi0b-source/apps/worker/src/features/check/index.ts sign

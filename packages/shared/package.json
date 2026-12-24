@@ -1,18 +1,48 @@
 {
-  "name": "@quantile-co/factory-shared",
-  "version": "0.0.0",
-  "private": true,
+  "name": "@quantile-co/factory",
+  "version": "0.8.0",
   "license": "MIT",
-  "description": "Shared Factory code: Check squared's file rule, which the factory GitHub App enforces and the Amp plugin in @quantile-co/factory uses to warn.",
+  "description": "Factory's shared package: the factory command for repository checks and fixes, the Amp plugin and Check squared's file rule.",
   "type": "module",
   "engines": {
     "node": "26.x"
   },
-  "exports": {
-    "./check": "./src/check.ts"
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/quantile-co/factory.git",
+    "directory": "packages/shared"
   },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/",
+    "exports": {
+      "./amp": {
+        "types": "./dist/amp.d.ts",
+        "default": "./dist/amp.js"
+      },
+      "./repo": {
+        "types": "./dist/repo.d.ts",
+        "default": "./dist/repo.js"
+      }
+    }
+  },
+  "exports": {
+    "./amp": "./src/amp/plugin.ts",
+    "./repo": "./src/features/check/server/run.ts"
+  },
+  "bin": {
+    "factory": "./dist/cli/index.js"
+  },
+  "files": [
+    "dist"
+  ],
   "scripts": {
+    "build": "vite build",
     "check": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run --maxWorkers=4"
+  },
+  "devDependencies": {
+    "@ampcode/plugin": "0.0.0-20261217001202-gded3075",
+    "commander": "15.1.0"
   }
 }

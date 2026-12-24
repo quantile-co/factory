@@ -98,14 +98,14 @@ let
     echo "${staticNix.sha256}  $nix" | sha256sum --check --strict
     chmod +x "$nix"
   '';
-  # Any branch can write the cache volume's /nix, so cache.ts checks it with
+  # Any branch can write the cache volume's /nix, so Worker checks it with
   # the pinned Node and source in a store under $RUNNER_TEMP, run through
   # that store's own loader and libraries. The loader still reads its cache
   # file from glibc's path under /nix, which the real glibc doesn't have, so
   # a planted one means a planted /nix. Its tunables load no code, but the
   # step clears /nix rather than run with them.
   glibc = builtins.unsafeDiscardStringContext "${x86.nodejs-slim_26.stdenv.cc.libc}";
-  checkVolumeScript = ''
+  checkVolumeScript = workflow: ''
     tools="$RUNNER_TEMP/tools"
     ${
       substituteTools [ signTools.node ] "--store \"local?root=$tools\" "
@@ -124,10 +124,10 @@ let
     fi
     LC_ALL=C "$tools${glibc}/lib/ld-linux-x86-64.so.2" --inhibit-cache --library-path "$libraries" \
       "$tools${signTools.node}/bin/node" --openssl-config=/dev/null \
-      "$tools${source}/packages/github/src/cache.ts" nix
+      "$tools${source}/apps/worker/src/features/${workflow}/index.ts" volume nix
   '';
   install = "      - name: Install Nix\n";
-  # Steps run packages/github from the Factory revision the repository pins,
+  # Steps run Worker from the Factory revision the repository pins,
   # never from its checkout: the static nix fetches that revision from GitHub,
   # checks it against its narHash and must land on exactly this store path.
   source = builtins.unsafeDiscardStringContext cfg.source.outPath;
@@ -135,18 +135,19 @@ let
     test "$(NIX_CONFIG="experimental-features = nix-command flakes" "$RUNNER_TEMP/nix-static" ${store}eval --raw --expr \
       '(builtins.fetchTree { type = "tarball"; url = "https://github.com/quantile-co/factory/archive/${cfg.source.rev}.tar.gz"; narHash = "${cfg.source.narHash}"; }).outPath')" = ${source}
   '';
-  # Runs a module of packages/github from the pinned source with `node`.
+  # Runs a Worker entry point, `<workflow>/index.ts`, from the pinned source
+  # with `node`.
   runStep =
     node: entry: args:
-    "${node}/bin/node ${source}/packages/github/src/${entry}${
+    "${node}/bin/node ${source}/apps/worker/src/features/${entry}${
       lib.optionalString (args != "") " ${args}"
     }\n";
   # Every job that mounts the volume's /nix checks it before installing Nix.
   # Then it checks the pnpm, Turbo, Go and uv caches against main's signed
-  # list with pinned Node and nsc and the pinned source's cache.ts, before
-  # anything reads them.
+  # list with pinned Node and nsc and the pinned Worker, before anything
+  # reads them.
   checkVolume =
-    source:
+    workflow: source:
     if lib.hasInfix "nscloud-cache-action" source && lib.hasInfix "            /nix\n" source then
       assert lib.length (lib.splitString install source) == 2;
       builtins.replaceStrings
@@ -158,7 +159,7 @@ let
                 env:
                   QUANTILE_FACTORY_TRUSTED_KEYS: ${lib.concatStringsSep " " trustedKeys}
                 run: |
-              ${indent 4 (fetchStaticNix + checkVolumeScript)}
+              ${indent 4 (fetchStaticNix + checkVolumeScript workflow)}
               - name: Check the caches
                 env:
                   QUANTILE_FACTORY_PUBLIC_KEY: ${value nixcache.publicKey}
@@ -174,7 +175,7 @@ let
                     signTools.nsc
                   ] ""
                 )
-              }${indent 4 (fetchSource "")}${indent 4 (runStep signTools.node "cache.ts" "")}''
+              }${indent 4 (fetchSource "")}${indent 4 (runStep signTools.node "${workflow}/index.ts" "volume")}''
             + "\n"
             + install
           )
@@ -200,7 +201,7 @@ let
     ${indent 8 fetchStaticNix}        sudo install -d -o "$(id -u)" -g "$(id -g)" /nix /nix/var /nix/var/nix
     ${indent 8 (substituteTools tools "")}${indent 8 (fetchSource "")}'';
   signJob =
-    job:
+    workflow: job:
     indent 2 ''
       # It runs no repository code: it fetches pinned tools by hash, then
       # fetches the code job's unsigned file from Namespace, checks it against
@@ -250,14 +251,14 @@ let
               QUANTILE_FACTORY_NAMESPACE_TENANT: ${value nixcache.tenant}
               QUANTILE_FACTORY_CACHIX_CACHE: ''${{ github.repository_owner }}
               QUANTILE_FACTORY_CACHIX_VAULT_OBJECT: sec_b5pvt4t10o
-            run: ${runStep signTools.node "sign.ts" ""}'';
+            run: ${runStep signTools.node "${workflow}/index.ts" "sign"}'';
   # Build's Push jobs push what Sign handed over, in the push environment,
-  # with pinned tools and the pinned source's push.ts alone.
+  # with pinned tools and the pinned Worker's Build entry point alone.
   pushStep = target: env: ''
         - name: Push
           env:
             QUANTILE_FACTORY_PUSH_HASHES: ''${{ needs.sign.outputs.push }}
-    ${indent 8 env}      run: ${runStep signTools.npm "push.ts" target}'';
+    ${indent 8 env}      run: ${runStep signTools.npm "build/index.ts" "push ${target}"}'';
   pushJobs =
     lib.optionalString (cfg.build.npm.package != null) (
       "\n"
@@ -326,9 +327,26 @@ let
         ''}''
     );
   value = builtins.toJSON;
+  # What Build packs for its Push jobs.
+  buildArgs = lib.concatStringsSep " " (
+    lib.optionals (cfg.build.npm.directory != null) [
+      "--npm"
+      (lib.escapeShellArg cfg.build.npm.directory)
+    ]
+    ++ lib.concatLists (
+      lib.mapAttrsToList (name: installable: [
+        "--daemon"
+        (lib.escapeShellArg "${name}=${installable}")
+      ]) (if cfg.build.vcr == null then { } else cfg.build.vcr.daemons)
+    )
+  );
   cacheJob =
-    source:
+    workflow: source:
     let
+      # The template runs the repository's own script; the workflow runs
+      # Worker's entry point for it from the pinned source, which runs that
+      # script with the workflow caches.
+      task = "exec . pnpm run ${workflow}\n";
       marker = lib.findFirst (value: lib.hasInfix value source) null (
         map (name: "      - name: ${name}\n        env:\n") [
           "Run checks"
@@ -346,6 +364,9 @@ let
     ) "Sign needs nixcache.publicKey and signingSecret, and the Namespace Nix cache its tenant";
     assert lib.assertMsg (marker != null) "Workflow task environment changed";
     assert lib.assertMsg (
+      lib.length (lib.splitString task source) == 2
+    ) "Workflow task command changed";
+    assert lib.assertMsg (
       lib.length (lib.splitString timeout source) == 2
     ) "Workflow job timeout changed";
     # Every repository uses the Namespace Turbo cache: the wrapper issues a
@@ -354,7 +375,7 @@ let
     builtins.replaceStrings
       [
         marker
-        "direnv exec . pnpm run check\n"
+        task
         "          TURBO_CACHE: local:rw\n"
         timeout
       ]
@@ -366,34 +387,45 @@ let
           + "          QUANTILE_FACTORY_PUBLIC_KEY: ${value nixcache.publicKey}\n"
           + "          QUANTILE_FACTORY_UNSIGNED_DIR: ${unsignedDir}\n"
         )
-        "direnv exec . pnpm run github:check\n"
+        "exec . ${runStep signTools.node "${workflow}/index.ts" (if build then buildArgs else "")}"
         ""
         # On main, the code job passes Sign its unsigned file's SHA-256.
         (timeout + "    outputs:\n      unsigned: \${{ steps.task.outputs.unsigned }}\n")
       ]
       source
     + "\n"
-    + signJob (if build then "build" else "all")
+    + signJob workflow (if build then "build" else "all")
     + lib.optionalString build pushJobs;
 in
 {
   options.quantile-co.factory.github.workflows = {
-    github.configFile = lib.mkOption {
+    audit.configFile = lib.mkOption {
       type = lib.types.path;
-      default = builtins.toFile "github.yaml" (
-        checkVolume (builtins.readFile ../../../etc/github/workflows/github.yaml)
+      default = builtins.toFile "audit.yaml" (
+        # The template runs Audit from its checkout; the workflow checks out
+        # nothing and runs it from the pinned source with pinned Node.
+        builtins.replaceStrings
+          [
+            "      - name: Update the tracking issue\n"
+            "        run: node apps/worker/src/features/audit/index.ts code-quality\n"
+          ]
+          [
+            (indent 2 (installTools [ signTools.node ]) + "      - name: Update the tracking issue\n")
+            "        run: ${runStep signTools.node "audit/index.ts" "code-quality"}"
+          ]
+          (builtins.readFile ../../../etc/github/workflows/audit.yaml)
       );
-      description = "Scheduled GitHub workflow, one job per GitHub housekeeping task; Code Quality keeps one issue tracking open Standard findings.";
+      description = "Nightly Audit workflow, one job per audit; Code Quality keeps one issue tracking open Standard findings.";
     };
     renovate.configFile = lib.mkOption {
       type = lib.types.path;
       default = builtins.toFile "renovate.yaml" (
-        # The template runs renovate.ts from its checkout; the workflow runs
-        # it from the pinned source with the pinned Node the cache step fetched.
+        # The template runs Renovate from its checkout; the workflow runs it
+        # from the pinned source with the pinned Node the cache step fetched.
         builtins.replaceStrings
-          [ "        run: node packages/github/src/renovate.ts\n" ]
-          [ "        run: ${runStep signTools.node "renovate.ts" ""}" ]
-          (checkVolume (builtins.readFile ../../../etc/github/workflows/renovate.yaml))
+          [ "        run: node apps/worker/src/features/renovate/index.ts\n" ]
+          [ "        run: ${runStep signTools.node "renovate/index.ts" ""}" ]
+          (checkVolume "renovate" (builtins.readFile ../../../etc/github/workflows/renovate.yaml))
       );
       description = "Scheduled Renovate workflow; it needs the flake's renovate package and .github/renovate.json, and runs as the workflow's job token on the factory-4x8 runner profile.";
     };
@@ -408,7 +440,7 @@ in
     source = lib.mkOption {
       type = lib.types.attrs;
       example = lib.literalExpression "inputs.factory";
-      description = "The Factory flake input the repository pins, with its rev and narHash. Workflow steps fetch that revision and run its packages/github; Factory pins an earlier revision of itself the same way.";
+      description = "The Factory flake input the repository pins, with its rev and narHash. Workflow steps fetch that revision and run its Worker, apps/worker; Factory pins an earlier revision of itself the same way.";
     };
     goCaches = lib.mkOption {
       type = lib.types.bool;
@@ -422,12 +454,16 @@ in
     };
     check.configFile = lib.mkOption {
       type = lib.types.path;
-      default = builtins.toFile "check.yaml" (cacheJob (checkVolume (ordinaryWorkflow "check")));
+      default = builtins.toFile "check.yaml" (
+        cacheJob "check" (checkVolume "check" (ordinaryWorkflow "check"))
+      );
       description = "Check workflow.";
     };
     test.configFile = lib.mkOption {
       type = lib.types.path;
-      default = builtins.toFile "test.yaml" (cacheJob (checkVolume (ordinaryWorkflow "test")));
+      default = builtins.toFile "test.yaml" (
+        cacheJob "test" (checkVolume "test" (ordinaryWorkflow "test"))
+      );
       description = "Test workflow.";
     };
     build = {
@@ -435,7 +471,13 @@ in
         type = lib.types.nullOr lib.types.str;
         default = null;
         example = "@quantile-co/factory";
-        description = "npm package Build's Push > npm stages with `npm stage publish` through trusted publishing, for a package maintainer to approve with 2FA. The repository's github:build script packs it with `factory-github build --npm <directory>`.";
+        description = "npm package Build's Push > npm stages with `npm stage publish` through trusted publishing, for a package maintainer to approve with 2FA. Build packs it from npm.directory.";
+      };
+      npm.directory = lib.mkOption {
+        type = lib.types.nullOr lib.types.str;
+        default = null;
+        example = "packages/shared";
+        description = "Directory, relative to the repository root, of the package Build packs for Push > npm.";
       };
       vcr = lib.mkOption {
         type = lib.types.nullOr (
@@ -453,16 +495,24 @@ in
                 type = lib.types.strMatching "[a-z0-9]([a-z0-9-]{0,46}[a-z0-9])?";
                 description = "Vercel project whose registry receives the daemon images.";
               };
+              daemons = lib.mkOption {
+                type = lib.types.attrsOf lib.types.str;
+                default = { };
+                example = {
+                  worker = ".#worker-image";
+                };
+                description = "Daemon images Build builds for Push > VCR: image name under the project, mapped to the Nix installable that builds its archive.";
+              };
             };
           }
         );
         default = null;
-        description = "Vercel project Build's Push > VCR pushes daemon images to, tagged with the main revision, through registry-only OIDC. The repository's github:build script builds them with `factory-github build --daemon <name>=<installable>`. An owner releases by pushing the revision to `production`.";
+        description = "Vercel project Build's Push > VCR pushes daemon images to, tagged with the main revision, through registry-only OIDC. Build builds the images listed in daemons. An owner releases by pushing the revision to `production`.";
       };
       configFile = lib.mkOption {
         type = lib.types.path;
         default = builtins.toFile "build.yaml" (
-          cacheJob (checkVolume (builtins.readFile ../../../etc/github/workflows/build.yaml))
+          cacheJob "build" (checkVolume "build" (builtins.readFile ../../../etc/github/workflows/build.yaml))
         );
         description = "Build workflow: a build job without an OIDC token, then Sign, then one Push job per enabled registry.";
       };

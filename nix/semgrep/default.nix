@@ -19,7 +19,7 @@ let
       }
       ''
         node --input-type=module - ${inventory} ${rulesSource} "$out" <<'JS'
-        import { assemblePacks } from "${../../packages/nix/src/semgrep.ts}";
+        import { assemblePacks } from "${../../packages/shared/src/nix/semgrep.ts}";
         assemblePacks(...process.argv.slice(2));
         JS
       '';

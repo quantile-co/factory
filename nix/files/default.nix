@@ -60,7 +60,7 @@ in
         text = ''
           exec node --input-type=module - "$@" ${manifest} <<'JS'
           import { readFileSync } from "node:fs";
-          import { manageFiles } from "${../../packages/nix/src/files.ts}";
+          import { manageFiles } from "${../../packages/shared/src/nix/files.ts}";
 
           try {
             const [action, manifest] = process.argv.slice(2);

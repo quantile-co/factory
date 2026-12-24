@@ -79,7 +79,7 @@ jobs:
           fi
           LC_ALL=C "$tools/nix/store/r3hvhzl5fxhrgn0rfy5g7rda17702pj4-glibc-2.44-57/lib/ld-linux-x86-64.so.2" --inhibit-cache --library-path "$libraries" \
             "$tools/nix/store/gqfqbn5pp0id15zz4954m6bwypk2zcgq-nodejs-slim-26.13.1/bin/node" --openssl-config=/dev/null \
-            "$tools/nix/store/77jrjsv5hk3i40ia7v5k94lksjjlfi0b-source/packages/github/src/cache.ts" nix
+            "$tools/nix/store/77jrjsv5hk3i40ia7v5k94lksjjlfi0b-source/apps/worker/src/features/renovate/index.ts" volume nix
 
       - name: Check the caches
         env:
@@ -96,7 +96,7 @@ jobs:
             --option require-sigs true /nix/store/gqfqbn5pp0id15zz4954m6bwypk2zcgq-nodejs-slim-26.13.1 /nix/store/whn036b911g1mdbmjvwy1i2jis1kyq3x-namespace-cli-0.0.595
           test "$(NIX_CONFIG="experimental-features = nix-command flakes" "$RUNNER_TEMP/nix-static" eval --raw --expr \
             '(builtins.fetchTree { type = "tarball"; url = "https://github.com/quantile-co/factory/archive/d71ae869bb6994382f6e4c6cdc1bdbae877c8424.tar.gz"; narHash = "sha256-Fk+bS2+WwUkj3aFYTiXaLg/gtYwpikdqQTHGQ4SagZE="; }).outPath')" = /nix/store/77jrjsv5hk3i40ia7v5k94lksjjlfi0b-source
-          /nix/store/gqfqbn5pp0id15zz4954m6bwypk2zcgq-nodejs-slim-26.13.1/bin/node /nix/store/77jrjsv5hk3i40ia7v5k94lksjjlfi0b-source/packages/github/src/cache.ts
+          /nix/store/gqfqbn5pp0id15zz4954m6bwypk2zcgq-nodejs-slim-26.13.1/bin/node /nix/store/77jrjsv5hk3i40ia7v5k94lksjjlfi0b-source/apps/worker/src/features/renovate/index.ts volume
 
       - name: Install Nix
         uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31.11.5
@@ -115,7 +115,7 @@ jobs:
       - name: Build the pinned CLI
         run: nix build .#renovate --out-link "$RUNNER_TEMP/renovate"
 
-      # renovate.ts runs Renovate, has Check run on each update branch, and
+      # Worker runs Renovate, has Check run on each update branch, and
       # has the factory app fast-forward main to what passes (#213).
       - name: Run Renovate and merge what passes Check
         env:
@@ -132,4 +132,4 @@ jobs:
           LOG_FILE_LEVEL: info
           GH_TOKEN: ${{ github.token }}
         shell: direnv exec . bash -euo pipefail {0}
-        run: /nix/store/gqfqbn5pp0id15zz4954m6bwypk2zcgq-nodejs-slim-26.13.1/bin/node /nix/store/77jrjsv5hk3i40ia7v5k94lksjjlfi0b-source/packages/github/src/renovate.ts
+        run: /nix/store/gqfqbn5pp0id15zz4954m6bwypk2zcgq-nodejs-slim-26.13.1/bin/node /nix/store/77jrjsv5hk3i40ia7v5k94lksjjlfi0b-source/apps/worker/src/features/renovate/index.ts

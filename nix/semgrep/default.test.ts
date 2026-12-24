@@ -28,14 +28,14 @@ it("tests selected Semgrep fixtures and scans source without modifying it", () =
       ),
       join(work, ".semgrepignore"),
     );
-    // factory-repo reads .semgrep and .semgrep/tests from the repository root.
+    // factory reads .semgrep and .semgrep/tests from the repository root.
     cpSync(
       fileURLToPath(new URL("./fixtures", import.meta.url)),
       join(work, ".semgrep/tests"),
       { recursive: true },
     );
     const repo = fileURLToPath(
-      new URL("../../packages/factory/src/repo.ts", import.meta.url),
+      new URL("../../packages/shared/src/cli/index.ts", import.meta.url),
     );
     const tsx = import.meta.resolve("tsx");
     const run = (task: string, args: string[] = []) => {

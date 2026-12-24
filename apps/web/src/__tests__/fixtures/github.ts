@@ -2,7 +2,7 @@ import { createHmac, generateKeyPairSync } from "node:crypto";
 import {
   type Commit,
   githubActionsBot,
-} from "@quantile-co/factory-shared/check";
+} from "#shared/features/check/squared.ts";
 
 // A fake GitHub REST API and webhook deliveries for the factory app's tests.
 

@@ -4,7 +4,7 @@ self-hosted-runner:
     - namespace-profile-factory-8x16
     - nscloud-ubuntu-24.04-amd64-2x4
 paths:
-  .github/workflows/github.yaml:
+  .github/workflows/audit.yaml:
     ignore:
       # Actionlint 1.7.12 predates this documented Actions permission.
       - '^unknown permission scope "code-quality"\.'

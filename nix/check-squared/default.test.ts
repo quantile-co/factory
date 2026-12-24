@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { parseProtectedPaths } from "../../packages/shared/src/check.ts";
+import { parseProtectedPaths } from "../../packages/shared/src/features/check/squared.ts";
 
 it("generates a config Check squared accepts, with only the repository's additions", () => {
   const generate = (protectedPaths: string) => {

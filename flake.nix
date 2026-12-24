@@ -9,7 +9,7 @@
       url = "github:semgrep/semgrep-rules/develop";
       flake = false;
     };
-    # Workflow steps run packages/github from this earlier revision of
+    # Workflow steps run Worker, apps/worker, from this earlier revision of
     # Factory, the way downstream repositories run the revision they pin.
     factory = {
       url = "github:quantile-co/factory/d71ae869bb6994382f6e4c6cdc1bdbae877c8424";
@@ -49,7 +49,10 @@
 
             github.workflows = {
               source = inputs.factory;
-              build.npm.package = "@quantile-co/factory";
+              build.npm = {
+                package = "@quantile-co/factory";
+                directory = "packages/shared";
+              };
             };
 
             # Check squared also protects the factory app and this rule, the
@@ -57,10 +60,8 @@
             check-squared.protectedPaths = [
               "etc/**"
               "apps/web/**"
+              "apps/worker/**"
               "packages/shared/**"
-              "packages/factory/**"
-              "packages/github/**"
-              "packages/nix/**"
             ];
 
             # Public package outputs.
@@ -256,7 +257,7 @@
               ".github/actionlint.yaml" = copy factory.actionlint.configFile;
               ".github/check-squared.json" = copy factory.check-squared.configFile;
               ".github/workflows/check.yaml" = copy factory.github.workflows.check.configFile;
-              ".github/workflows/github.yaml" = copy factory.github.workflows.github.configFile;
+              ".github/workflows/audit.yaml" = copy factory.github.workflows.audit.configFile;
               ".github/workflows/test.yaml" = copy factory.github.workflows.test.configFile;
               ".github/workflows/build.yaml" = copy factory.github.workflows.build.configFile;
               ".github/renovate.json" = copy factory.renovate.configFile;

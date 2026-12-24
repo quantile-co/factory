@@ -3,7 +3,7 @@ import {
   type Commit,
   isDependencyFile,
   isJobTokenCommit,
-} from "@quantile-co/factory-shared/check";
+} from "#shared/features/check/squared.ts";
 import {
   appJwt,
   checkName,

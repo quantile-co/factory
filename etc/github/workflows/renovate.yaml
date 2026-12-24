@@ -63,7 +63,7 @@ jobs:
       - name: Build the pinned CLI
         run: nix build .#renovate --out-link "$RUNNER_TEMP/renovate"
 
-      # renovate.ts runs Renovate, has Check run on each update branch, and
+      # Worker runs Renovate, has Check run on each update branch, and
       # has the factory app fast-forward main to what passes (#213).
       - name: Run Renovate and merge what passes Check
         env:
@@ -80,4 +80,4 @@ jobs:
           LOG_FILE_LEVEL: info
           GH_TOKEN: ${{ github.token }}
         shell: direnv exec . bash -euo pipefail {0}
-        run: node packages/github/src/renovate.ts
+        run: node apps/worker/src/features/renovate/index.ts

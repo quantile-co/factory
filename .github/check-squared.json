@@ -2,9 +2,7 @@
   "protectedPaths": [
     "etc/**",
     "apps/web/**",
-    "packages/shared/**",
-    "packages/factory/**",
-    "packages/github/**",
-    "packages/nix/**"
+    "apps/worker/**",
+    "packages/shared/**"
   ]
 }

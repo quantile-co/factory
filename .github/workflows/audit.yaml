@@ -1,0 +1,47 @@
+name: Audit
+
+# One job per audit, all on one nightly schedule. Each job runs Worker's
+# Audit entry point from the Factory revision the repository pins, with no
+# checkout, cache volume or install.
+on:
+  schedule:
+    - cron: '23 8 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  code-quality:
+    name: Code Quality
+    if: github.ref == 'refs/heads/main'
+    concurrency:
+      group: audit-code-quality
+      cancel-in-progress: false
+    # A raw runner, so it mounts no shared cache volume.
+    runs-on: nscloud-ubuntu-24.04-amd64-2x4
+    permissions:
+      contents: read
+      code-quality: read
+      issues: write
+    timeout-minutes: 10
+    steps:
+      - name: Install pinned tools
+        run: |
+          nix="$RUNNER_TEMP/nix-static"
+          curl -fsSL --retry 3 https://cache.nixos.org/nar/1pk5cis2zf32vj15w07lb7sjcr2rlyb0sfm3yzyf464j0fbyn1n8.nar.zst -o "$nix.nar.zst"
+          echo "81d37bc383753956b78fd8b415bd8bd650f3f99d85c3c9305bf2bc975044820a  $nix.nar.zst" | sha256sum --check --strict
+          zstd -dc "$nix.nar.zst" | tail -c +401 | head -c 38282248 > "$nix"
+          echo "56279d3f133cd7175da9913fbbffffdc6895a9d2a24b91544f8f690f25cb764f  $nix" | sha256sum --check --strict
+          chmod +x "$nix"
+          sudo install -d -o "$(id -u)" -g "$(id -g)" /nix /nix/var /nix/var/nix
+          # shellcheck disable=SC2086 # The tools are a list of store paths.
+          NIX_CONFIG="experimental-features = nix-command" "$RUNNER_TEMP/nix-static" build --no-link \
+            --option substituters 'https://cache.nixos.org https://quantile-co.cachix.org' \
+            --option trusted-public-keys 'cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY= quantile-co.cachix.org-1:OM+kQzUqP3Ija8QQMUxvQNs97u6PB5/s83ZJe7c9WIQ=' \
+            --option require-sigs true /nix/store/gqfqbn5pp0id15zz4954m6bwypk2zcgq-nodejs-slim-26.13.1
+          test "$(NIX_CONFIG="experimental-features = nix-command flakes" "$RUNNER_TEMP/nix-static" eval --raw --expr \
+            '(builtins.fetchTree { type = "tarball"; url = "https://github.com/quantile-co/factory/archive/d71ae869bb6994382f6e4c6cdc1bdbae877c8424.tar.gz"; narHash = "sha256-Fk+bS2+WwUkj3aFYTiXaLg/gtYwpikdqQTHGQ4SagZE="; }).outPath')" = /nix/store/77jrjsv5hk3i40ia7v5k94lksjjlfi0b-source
+      - name: Update the tracking issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: /nix/store/gqfqbn5pp0id15zz4954m6bwypk2zcgq-nodejs-slim-26.13.1/bin/node /nix/store/77jrjsv5hk3i40ia7v5k94lksjjlfi0b-source/apps/worker/src/features/audit/index.ts code-quality

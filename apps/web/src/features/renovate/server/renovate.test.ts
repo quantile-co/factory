@@ -163,7 +163,7 @@ it("marks only commits that change nothing but dependency files", async () => {
   for (const [files, marked] of [
     [["package.json", "apps/web/package.json", "pnpm-lock.yaml"], true],
     [["pnpm-workspace.yaml", "flake.lock"], true],
-    [["pnpm-lock.yaml", "packages/github/src/sign.ts"], false],
+    [["pnpm-lock.yaml", "apps/worker/src/steps/sign.ts"], false],
     [["nix/github/workflows/default.nix"], false],
     [["package.json.bak"], false],
     [[], false],

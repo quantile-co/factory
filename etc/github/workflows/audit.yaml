@@ -1,0 +1,31 @@
+name: Audit
+
+# One job per audit, all on one nightly schedule. Each job runs Worker's
+# Audit entry point from the Factory revision the repository pins, with no
+# checkout, cache volume or install.
+on:
+  schedule:
+    - cron: '23 8 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  code-quality:
+    name: Code Quality
+    if: github.ref == 'refs/heads/main'
+    concurrency:
+      group: audit-code-quality
+      cancel-in-progress: false
+    # A raw runner, so it mounts no shared cache volume.
+    runs-on: nscloud-ubuntu-24.04-amd64-2x4
+    permissions:
+      contents: read
+      code-quality: read
+      issues: write
+    timeout-minutes: 10
+    steps:
+      - name: Update the tracking issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node apps/worker/src/features/audit/index.ts code-quality

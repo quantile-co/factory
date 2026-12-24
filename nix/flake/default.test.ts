@@ -298,12 +298,12 @@ it("initializes the native downstream starter and preserves repository-owned wor
     expect(manifest.packageManager).toBe(`pnpm@${version}`);
     expect(manifest.private).toBe(true);
     // The seeded scripts call Factory's bins from the npm package.
-    expect(manifest.scripts.check).toContain("factory-repo check");
-    expect(manifest.scripts["github:test"]).toBe("factory-github test");
+    expect(manifest.scripts.check).toContain("factory check");
+    expect(Object.keys(manifest.scripts)).not.toContain("github:test");
     expect(manifest.devDependencies["@quantile-co/factory"]).toBe(
       JSON.parse(
         readFileSync(
-          new URL("../../packages/factory/package.json", import.meta.url),
+          new URL("../../packages/shared/package.json", import.meta.url),
           "utf8",
         ),
       ).version,
