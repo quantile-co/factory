@@ -60,6 +60,20 @@ if (args[0] === "artifact" && args[1] === "download") {
   writeFileSync(join(bin, "npm"), `#!${process.execPath}\n${record}\n`, {
     mode: 0o755,
   });
+  // skopeo writes the pushed digest where --digestfile names.
+  writeFileSync(
+    join(bin, "skopeo"),
+    `#!${process.execPath}
+${record}
+const args = process.argv.slice(2);
+const fs = require("node:fs");
+const auth = args.indexOf("--authfile");
+if (args[0] === "login") fs.writeFileSync(args[auth + 1], "{}");
+const at = args.indexOf("--digestfile");
+if (at >= 0) require("node:fs").writeFileSync(args[at + 1], "sha256:${"b".repeat(64)}");
+`,
+    { mode: 0o755 },
+  );
   const server = createServer((request, response) => {
     const url = request.url ?? "";
     const json = (body: unknown) => response.end(JSON.stringify(body));
@@ -93,6 +107,8 @@ if (args[0] === "artifact" && args[1] === "download") {
         RUNNER_TEMP: root,
         GITHUB_SHA: sha,
         GITHUB_REPOSITORY: "quantile-co/factory",
+        GITHUB_REPOSITORY_OWNER: "quantile-co",
+        GITHUB_STEP_SUMMARY: join(root, "summary.md"),
         GITHUB_API_URL: origin,
         GH_TOKEN: "fixture-github-token",
         NPM_TOKEN: "fixture-npm-token",
@@ -270,3 +286,58 @@ it("refuses an image a branch replaced before asking Vercel for a token", async 
   expect(output).toContain("does not match the SHA-256 Sign passed");
   expect(calls.map(({ program }) => program)).toEqual(["nsc"]);
 });
+
+it("pushes each public image Sign handed over to ghcr.io under the revision and latest", async () => {
+  const image = Buffer.from("image bytes");
+  const { status, output, calls } = await push(
+    "ghcr",
+    { [`factory/push/${sha}/ghcr/factory-web.image`]: image },
+    { "ghcr/factory-web.image": digest(image) },
+  );
+  expect(status, output).toBe(0);
+  expect(output).not.toMatch(/fixture-(github|npm|node)-token/);
+  const skopeo = calls
+    .filter(({ program }) => program === "skopeo")
+    .map(({ args }) => args);
+  // The job token logs in as the repository owner, read from stdin.
+  expect(skopeo[0]).toEqual([
+    "login",
+    "--authfile",
+    expect.stringMatching(/auth\.json$/),
+    "--username",
+    "quantile-co",
+    "--password-stdin",
+    "ghcr.io",
+  ]);
+  expect(
+    skopeo
+      .filter(([, , command]) => command === "copy")
+      .map((args) => args.at(-1)),
+  ).toEqual([
+    `docker://ghcr.io/quantile-co/factory-web:${sha}`,
+    "docker://ghcr.io/quantile-co/factory-web:latest",
+  ]);
+});
+
+it.each([
+  [
+    "an unsigned commit",
+    { verified: false },
+    "is not a verified signed commit",
+  ],
+  ["a commit that hasn't passed All", { passed: false }, "has not passed All"],
+] as const)(
+  "refuses %s before pushing an image",
+  async (_case, github, reason) => {
+    const image = Buffer.from("image bytes");
+    const { status, output, calls } = await push(
+      "ghcr",
+      { [`factory/push/${sha}/ghcr/factory-web.image`]: image },
+      { "ghcr/factory-web.image": digest(image) },
+      github,
+    );
+    expect(status, output).toBe(1);
+    expect(output).toContain(reason);
+    expect(calls).toEqual([]);
+  },
+);

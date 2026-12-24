@@ -257,8 +257,8 @@ function signList(
   console.log(`Signed the ${workflow} section of the cache list.`);
 }
 
-// Build's code job leaves what the Push jobs push under push/: npm/<file>.tgz
-// and vcr/<daemon>.image. Copy each into the signed area, which only Sign
+// Build's code job leaves what the Push jobs push under push/: npm/<file>.tgz,
+// vcr/<daemon>.image and ghcr/<image>.image. Copy each into the signed area, which only Sign
 // writes, under <repository>/push/<commit>/, and pass the Push jobs each
 // file's SHA-256 as a job output; they check every download against it.
 function signPush(
@@ -268,7 +268,7 @@ function signPush(
 ): void {
   const directory = join(unsigned, "push");
   const hashes: Record<string, string> = {};
-  for (const kind of ["npm", "vcr"])
+  for (const kind of ["npm", "vcr", "ghcr"])
     for (const name of names(join(directory, kind))) {
       const file = join(directory, kind, name);
       hashes[`${kind}/${name}`] = sha256(readFileSync(file));

@@ -593,9 +593,14 @@ it("pushes Factory's npm package from Sign's output with OIDC on a GitHub-hosted
   const { build, sign } = data.jobs;
   const push = data.jobs["push-npm"];
   // Factory has no daemon images, so it gets no Push > VCR.
-  expect(Object.keys(data.jobs)).toEqual(["build", "sign", "push-npm"]);
+  expect(Object.keys(data.jobs)).toEqual([
+    "build",
+    "sign",
+    "push-npm",
+    "push-ghcr",
+  ]);
   expect(build.steps.at(-1).run).toMatch(
-    /\/apps\/worker\/src\/features\/build\/index\.ts --npm packages\/shared\n$/,
+    /\/apps\/worker\/src\/features\/build\/index\.ts --npm packages\/shared --ghcr 'factory-web=\.#web-image'\n$/,
   );
   expect(sign.outputs).toEqual({ push: `\${{ steps.sign.outputs.push }}` });
   expect(push.name).toBe("Push > npm");
@@ -618,4 +623,29 @@ it("pushes Factory's npm package from Sign's output with OIDC on a GitHub-hosted
   });
   expect(push.steps).toHaveLength(2);
   expectStep(push.steps[0].run, step.run, "build/index.ts", " push npm");
+
+  // Push > ghcr holds no OIDC token: only the job token, which may write
+  // this repository's packages, and a check read for the signed commit.
+  const ghcr = data.jobs["push-ghcr"];
+  expect(ghcr.name).toBe("Push > ghcr");
+  expect(ghcr.needs).toBe("sign");
+  expect(ghcr.if).toBe("github.ref == 'refs/heads/main'");
+  expect(ghcr.environment).toEqual({ name: "push", deployment: false });
+  expect(ghcr.permissions).toEqual({
+    contents: "read",
+    checks: "read",
+    packages: "write",
+  });
+  expect(ghcr.steps.some((step: { uses?: string }) => step.uses)).toBe(false);
+  expect(ghcr.steps).toHaveLength(2);
+  expect(ghcr.steps[1].env).toMatchObject({
+    QUANTILE_FACTORY_PUSH_HASHES: `\${{ needs.sign.outputs.push }}`,
+    GH_TOKEN: `\${{ github.token }}`,
+  });
+  expectStep(
+    ghcr.steps[0].run,
+    ghcr.steps[1].run,
+    "build/index.ts",
+    " push ghcr",
+  );
 });

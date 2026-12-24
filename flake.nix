@@ -53,6 +53,7 @@
                 package = "@quantile-co/factory";
                 directory = "packages/shared";
               };
+              build.ghcr.factory-web = ".#web-image";
             };
 
             # Check squared also protects the factory app and this rule, the
@@ -117,6 +118,7 @@
               container-structure-test = pkgs.container-structure-test;
               docker-client = pkgs.docker-client;
               skopeo = pkgs.skopeo;
+              web-image = factory.web.image;
               k9s = pkgs.k9s;
               kubernetes-helm = pkgs.kubernetes-helm;
               kustomize = pkgs.kustomize;
@@ -368,6 +370,7 @@
         vale = ./nix/vale;
         wabt = ./nix/wabt;
         wasm-tools = ./nix/wasm-tools;
+        web = ./nix/web;
         yamllint = ./nix/yamllint;
       };
 

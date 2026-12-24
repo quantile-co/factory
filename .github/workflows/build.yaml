@@ -119,7 +119,7 @@ jobs:
           direnv="$(nix build --no-link --print-out-paths '.#direnv')/bin/direnv"
           "$direnv" allow .
           "$direnv" exec . pnpm install --frozen-lockfile
-          "$direnv" exec . /nix/store/gqfqbn5pp0id15zz4954m6bwypk2zcgq-nodejs-slim-26.13.1/bin/node /nix/store/z8z9zcs690hacf2xami8hagmr2hm41j8-source/apps/worker/src/features/build/index.ts --npm packages/shared
+          "$direnv" exec . /nix/store/gqfqbn5pp0id15zz4954m6bwypk2zcgq-nodejs-slim-26.13.1/bin/node /nix/store/z8z9zcs690hacf2xami8hagmr2hm41j8-source/apps/worker/src/features/build/index.ts --npm packages/shared --ghcr 'factory-web=.#web-image'
 
   # It runs no repository code: it fetches pinned tools by hash, then
   # fetches the code job's unsigned file from Namespace, checks it against
@@ -222,3 +222,45 @@ jobs:
           QUANTILE_FACTORY_NPM_PACKAGE: "@quantile-co/factory"
           QUANTILE_FACTORY_NAMESPACE_TENANT: "tenant_0e7ev46jjuep2"
         run: /nix/store/d9i3p0ykvcz4f3jnpgjxmr7xa5yikibc-nodejs-26.13.1/bin/node /nix/store/z8z9zcs690hacf2xami8hagmr2hm41j8-source/apps/worker/src/features/build/index.ts push npm
+
+  # Mounts no volume: the runner's Namespace identity reads Sign's
+  # output, and the job token, which may write only this repository's
+  # packages, pushes it to ghcr.io.
+  push-ghcr:
+    name: Push > ghcr
+    needs: sign
+    if: github.ref == 'refs/heads/main'
+    environment:
+      name: push
+      deployment: false
+    runs-on: namespace-profile-factory-4x8
+    permissions:
+      contents: read
+      checks: read
+      packages: write # Pushes the public images to ghcr.io.
+    timeout-minutes: 20
+    steps:
+      - name: Install pinned tools
+        run: |
+          nix="$RUNNER_TEMP/nix-static"
+          curl -fsSL --retry 3 https://cache.nixos.org/nar/1pk5cis2zf32vj15w07lb7sjcr2rlyb0sfm3yzyf464j0fbyn1n8.nar.zst -o "$nix.nar.zst"
+          echo "81d37bc383753956b78fd8b415bd8bd650f3f99d85c3c9305bf2bc975044820a  $nix.nar.zst" | sha256sum --check --strict
+          zstd -dc "$nix.nar.zst" | tail -c +401 | head -c 38282248 > "$nix"
+          echo "56279d3f133cd7175da9913fbbffffdc6895a9d2a24b91544f8f690f25cb764f  $nix" | sha256sum --check --strict
+          chmod +x "$nix"
+          sudo install -d -o "$(id -u)" -g "$(id -g)" /nix /nix/var /nix/var/nix
+          # shellcheck disable=SC2086 # The tools are a list of store paths.
+          NIX_CONFIG="experimental-features = nix-command" "$RUNNER_TEMP/nix-static" build --no-link \
+            --option substituters 'https://cache.nixos.org https://quantile-co.cachix.org' \
+            --option trusted-public-keys 'cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY= quantile-co.cachix.org-1:OM+kQzUqP3Ija8QQMUxvQNs97u6PB5/s83ZJe7c9WIQ=' \
+            --option require-sigs true /nix/store/d9i3p0ykvcz4f3jnpgjxmr7xa5yikibc-nodejs-26.13.1 /nix/store/whn036b911g1mdbmjvwy1i2jis1kyq3x-namespace-cli-0.0.595 /nix/store/hh7gy1mj5704z88gdv4j1z5axnnwbjiq-skopeo-1.25.1
+          test "$(NIX_CONFIG="experimental-features = nix-command flakes" "$RUNNER_TEMP/nix-static" eval --raw --expr \
+            '(builtins.fetchTree { type = "tarball"; url = "https://github.com/quantile-co/factory/archive/c18bd15d37e121ee11bd54c1a555cd416c1ad049.tar.gz"; narHash = "sha256-aEPjPX50Kincdt3/QpI9yGo1oXckFKTkS4BmqQ/6Ma8="; }).outPath')" = /nix/store/z8z9zcs690hacf2xami8hagmr2hm41j8-source
+
+      - name: Push
+        env:
+          QUANTILE_FACTORY_PUSH_HASHES: ${{ needs.sign.outputs.push }}
+          GH_TOKEN: ${{ github.token }}
+          QUANTILE_FACTORY_NSC: /nix/store/whn036b911g1mdbmjvwy1i2jis1kyq3x-namespace-cli-0.0.595/bin/nsc
+          QUANTILE_FACTORY_SKOPEO: /nix/store/hh7gy1mj5704z88gdv4j1z5axnnwbjiq-skopeo-1.25.1/bin/skopeo
+        run: /nix/store/d9i3p0ykvcz4f3jnpgjxmr7xa5yikibc-nodejs-26.13.1/bin/node /nix/store/z8z9zcs690hacf2xami8hagmr2hm41j8-source/apps/worker/src/features/build/index.ts push ghcr

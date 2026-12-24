@@ -325,6 +325,37 @@ let
           QUANTILE_FACTORY_VERCEL_TEAM_SLUG: ${cfg.build.vcr.teamSlug}
           QUANTILE_FACTORY_VERCEL_PROJECT: ${cfg.build.vcr.project}
         ''}''
+    )
+    + lib.optionalString (cfg.build.ghcr != { }) (
+      "\n"
+      + indent 2 ''
+        # Mounts no volume: the runner's Namespace identity reads Sign's
+        # output, and the job token, which may write only this repository's
+        # packages, pushes it to ghcr.io.
+        push-ghcr:
+          name: Push > ghcr
+          needs: sign
+          if: github.ref == 'refs/heads/main'
+          environment:
+            name: push
+            deployment: false
+          runs-on: namespace-profile-factory-4x8
+          permissions:
+            contents: read
+            checks: read
+            packages: write # Pushes the public images to ghcr.io.
+          timeout-minutes: 20
+          steps:
+        ${installTools [
+          signTools.npm
+          signTools.nsc
+          signTools.skopeo
+        ]}
+        ${pushStep "ghcr" ''
+          GH_TOKEN: ''${{ github.token }}
+          QUANTILE_FACTORY_NSC: ${signTools.nsc}/bin/nsc
+          QUANTILE_FACTORY_SKOPEO: ${signTools.skopeo}/bin/skopeo
+        ''}''
     );
   value = builtins.toJSON;
   # What Build packs for its Push jobs.
@@ -338,6 +369,12 @@ let
         "--daemon"
         (lib.escapeShellArg "${name}=${installable}")
       ]) (if cfg.build.vcr == null then { } else cfg.build.vcr.daemons)
+    )
+    ++ lib.concatLists (
+      lib.mapAttrsToList (name: file: [
+        "--ghcr"
+        (lib.escapeShellArg "${name}=${file}")
+      ]) cfg.build.ghcr
     )
   );
   cacheJob =
@@ -508,6 +545,14 @@ in
         );
         default = null;
         description = "Vercel project Build's Push > VCR pushes daemon images to, tagged with the main revision, through registry-only OIDC. Build builds the images listed in daemons. An owner releases by pushing the revision to `production`.";
+      };
+      ghcr = lib.mkOption {
+        type = lib.types.attrsOf lib.types.nonEmptyStr;
+        default = { };
+        example = {
+          factory-web = ".#web-image";
+        };
+        description = "Public images Build's Push > ghcr pushes to ghcr.io under the repository owner, tagged with the main revision and latest: package name mapped to the Nix installable that builds its archive, such as `.#web-image`. An owner makes each package public once, after its first push.";
       };
       configFile = lib.mkOption {
         type = lib.types.path;

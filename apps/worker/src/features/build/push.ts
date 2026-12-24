@@ -3,6 +3,7 @@
 // its SHA-256 as a job output; this checks every download against that hash.
 //   node push.ts npm   stage the tarball on npm for a maintainer to approve
 //   node push.ts vcr   push each daemon image to Vercel Container Registry
+//   node push.ts ghcr  push each public image to GitHub Container Registry
 // It runs with pinned tools and never checks out or runs repository code, so
 // it imports only Node built-ins and this package.
 import { execFileSync } from "node:child_process";
@@ -134,6 +135,90 @@ export async function pushNpm(
   });
 }
 
+// Copy each image archive to its target tag with skopeo, logged in to
+// `registry` with `token`, and return each pushed image by digest. The
+// archives are Sign's checked output, so no signature policy applies.
+function copyImages(
+  skopeo: string,
+  env: NodeJS.ProcessEnv,
+  work: string,
+  registry: string,
+  username: string,
+  token: string,
+  images: ReadonlyArray<{ readonly target: string; readonly file: string }>,
+): string[] {
+  const run = (args: readonly string[], input?: string): string =>
+    execFileSync(skopeo, args, {
+      encoding: "utf8",
+      env: { ...env, XDG_CONFIG_HOME: work, TMPDIR: work },
+      input,
+      stdio: [input === undefined ? "ignore" : "pipe", "pipe", "inherit"],
+    }).trim();
+  const authfile = join(work, "auth.json");
+  const policy = join(work, "policy.json");
+  writeFileSync(
+    policy,
+    JSON.stringify({ default: [{ type: "insecureAcceptAnything" }] }),
+  );
+  run(
+    [
+      "login",
+      "--authfile",
+      authfile,
+      "--username",
+      username,
+      "--password-stdin",
+      registry,
+    ],
+    token,
+  );
+  chmodSync(authfile, 0o600);
+  return images.map(({ target, file }, index) => {
+    const digestfile = join(work, `${index}.digest`);
+    run([
+      "--policy",
+      policy,
+      "copy",
+      "--authfile",
+      authfile,
+      "--digestfile",
+      digestfile,
+      "--format",
+      "oci",
+      "--dest-compress-format",
+      "zstd",
+      `docker-archive:${file}`,
+      `docker://${target}`,
+    ]);
+    const digest = readFileSync(digestfile, "utf8").trim();
+    if (!/^sha256:[0-9a-f]{64}$/.test(digest))
+      throw new Error("Invalid pushed image digest");
+    const repository = target.replace(/:[^:/]+$/, "");
+    run([
+      "inspect",
+      "--authfile",
+      authfile,
+      "--raw",
+      `docker://${repository}@${digest}`,
+    ]);
+    return `${repository}@${digest}`;
+  });
+}
+
+function summarize(
+  env: NodeJS.ProcessEnv,
+  sha: string,
+  pushed: readonly string[],
+  next: string,
+): void {
+  const tick = "`";
+  writeFileSync(
+    required(env, "GITHUB_STEP_SUMMARY"),
+    `Pushed for ${tick}${sha}${tick}:${pushed.map((image) => `\n- ${tick}${image}${tick}`).join("")}\n\n${next}\n`,
+    { flag: "a" },
+  );
+}
+
 // Vercel's built-in Container Registry app; the team's OIDC policy limits it
 // to the registry.
 const vcrClient = "cl_inrfNy8noLlhRrGbPEm0z47woXNcJVZ0";
@@ -166,13 +251,6 @@ export async function pushVcr(
     // The runner's own identity reads the signed area.
     return { daemon, file: fetchSigned(runner, env, work, "vcr", entry) };
   });
-  const run = (args: readonly string[], input?: string): string =>
-    execFileSync(skopeo, args, {
-      encoding: "utf8",
-      env: { ...env, XDG_CONFIG_HOME: work, TMPDIR: work },
-      input,
-      stdio: [input === undefined ? "ignore" : "pipe", "pipe", "inherit"],
-    }).trim();
   if (images.length === 0) throw new Error("Sign handed over no images");
   const exchange = await fetch("https://api.vercel.com/login/oauth/token", {
     method: "POST",
@@ -195,62 +273,24 @@ export async function pushVcr(
       `Vercel registry token exchange failed (HTTP ${exchange.status}); check the team's VCR OIDC policy`,
     );
   try {
-    const authfile = join(work, "auth.json");
-    // The images are Sign's checked output, so no signature policy applies.
-    const policy = join(work, "policy.json");
-    writeFileSync(
-      policy,
-      JSON.stringify({ default: [{ type: "insecureAcceptAnything" }] }),
-    );
-    run(
-      [
-        "login",
-        "--authfile",
-        authfile,
-        "--username",
-        team.id,
-        "--password-stdin",
-        registry,
-      ],
+    const pushed = copyImages(
+      skopeo,
+      env,
+      work,
+      registry,
+      team.id,
       token,
+      images.map(({ daemon, file }) => ({
+        target: `${registry}/${team.slug}/${project}/${daemon}:${sha}`,
+        file,
+      })),
     );
-    chmodSync(authfile, 0o600);
-    const pushed: string[] = [];
-    for (const { daemon, file } of images) {
-      const target = `${registry}/${team.slug}/${project}/${daemon}`;
-      const digestfile = join(work, `${daemon}.digest`);
-      run([
-        "--policy",
-        policy,
-        "copy",
-        "--authfile",
-        authfile,
-        "--digestfile",
-        digestfile,
-        "--format",
-        "oci",
-        "--dest-compress-format",
-        "zstd",
-        `docker-archive:${file}`,
-        `docker://${target}:${sha}`,
-      ]);
-      const digest = readFileSync(digestfile, "utf8").trim();
-      if (!/^sha256:[0-9a-f]{64}$/.test(digest))
-        throw new Error("Invalid pushed image digest");
-      run([
-        "inspect",
-        "--authfile",
-        authfile,
-        "--raw",
-        `docker://${target}@${digest}`,
-      ]);
-      pushed.push(`${target}@${digest}`);
-    }
     const tick = "`";
-    writeFileSync(
-      required(env, "GITHUB_STEP_SUMMARY"),
-      `Pushed for ${tick}${sha}${tick}:${pushed.map((image) => `\n- ${tick}${image}${tick}`).join("")}\n\nAn owner releases by pushing ${tick}${sha}${tick} to ${tick}production${tick}.\n`,
-      { flag: "a" },
+    summarize(
+      env,
+      sha,
+      pushed,
+      `An owner releases by pushing ${tick}${sha}${tick} to ${tick}production${tick}.`,
     );
   } finally {
     await fetch("https://api.vercel.com/login/oauth/token/revoke", {
@@ -263,4 +303,55 @@ export async function pushVcr(
       }),
     }).catch(() => console.error("Vercel registry token revocation failed."));
   }
+}
+
+// Push > ghcr: GitHub's registry takes the job token with packages: write,
+// and each image is tagged with the revision and, being from main, latest.
+// The image's source label links its package to this repository.
+const ghcrRegistry = "ghcr.io";
+
+export async function pushGhcr(
+  runner: Runner,
+  host: Host,
+  env: NodeJS.ProcessEnv,
+  work: string,
+): Promise<void> {
+  const skopeo = required(env, "QUANTILE_FACTORY_SKOPEO");
+  const sha = required(env, "GITHUB_SHA");
+  const token = required(env, "GH_TOKEN");
+  const owner = required(env, "GITHUB_REPOSITORY_OWNER");
+  if (!slug.test(owner)) throw new Error("Invalid GITHUB_REPOSITORY_OWNER");
+  const images = handed(env, "ghcr").map((entry) => {
+    const name = entry.name.replace(/\.image$/, "");
+    if (!entry.name.endsWith(".image") || !slug.test(name))
+      throw new Error(`Invalid image name ${entry.name}`);
+    return { name, entry };
+  });
+  if (images.length === 0) throw new Error("Sign handed over no images");
+  await host.requireSignedCommit(sha);
+  const files = images.map(({ name, entry }) => ({
+    name,
+    // The runner's own identity reads the signed area.
+    file: fetchSigned(runner, env, work, "ghcr", entry),
+  }));
+  const pushed = copyImages(
+    skopeo,
+    env,
+    work,
+    ghcrRegistry,
+    owner,
+    token,
+    files.flatMap(({ name, file }) =>
+      [sha, "latest"].map((tag) => ({
+        target: `${ghcrRegistry}/${owner}/${name}:${tag}`,
+        file,
+      })),
+    ),
+  );
+  summarize(
+    env,
+    sha,
+    [...new Set(pushed)],
+    "Anyone can pull these once each package is public.",
+  );
 }

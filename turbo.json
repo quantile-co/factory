@@ -37,7 +37,7 @@
     },
     "@quantile-co/factory-web#build": {
       "dependsOn": ["^build"],
-      "passThroughEnv": ["OTEL_*", "QUANTILE_FACTORY_GITHUB_*"],
+      "passThroughEnv": ["OTEL_*", "QUANTILE_FACTORY_GITHUB_*", "VERCEL"],
       "outputs": [".next/**", "!.next/cache/**"]
     },
     "@quantile-co/factory-worker#build": {

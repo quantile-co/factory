@@ -2,9 +2,9 @@
 // source. Build runs the tests, then writes what the Push jobs push. It holds
 // no OIDC token: on main the output goes into the unsigned file Sign checks,
 // signs and hands to the Push jobs; elsewhere it stays in dist/build.
-//   index.ts [--npm <directory>] [--daemon <name>=<installable>]...
+//   index.ts [--npm <directory>] [--daemon <name>=<installable>]... [--ghcr <name>=<installable>]...
 //   index.ts volume nix | volume | sign
-//   index.ts push npm | push vcr
+//   index.ts push npm | push vcr | push ghcr
 import { copyFileSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { basename, isAbsolute, join } from "node:path";
 import { parseArgs } from "node:util";
@@ -20,7 +20,7 @@ import { sign } from "../../steps/sign.ts";
 import { processRunner, runTask, withNixCache } from "../../steps/task.ts";
 import { checkVolume } from "../../steps/volume.ts";
 import type { Execute } from "../../types.ts";
-import { pushNpm, pushVcr } from "./push.ts";
+import { pushGhcr, pushNpm, pushVcr } from "./push.ts";
 
 const slug = /^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$/;
 
@@ -28,6 +28,13 @@ export interface Daemon {
   /** Image name under the Vercel project in the registry, such as `worker`. */
   readonly name: string;
   /** Nix installable that builds the image archive, such as `.#worker-image`. */
+  readonly installable: string;
+}
+
+export interface Image {
+  /** Package name under the owner on ghcr.io, such as `factory-web`. */
+  readonly name: string;
+  /** Nix installable that builds the image archive, such as `.#web-image`. */
   readonly installable: string;
 }
 
@@ -40,12 +47,14 @@ export interface BuildOptions {
   readonly npm?: string;
   /** Daemon images to build for `Push > VCR`. */
   readonly daemons: readonly Daemon[];
+  /** Public images to build for `Push > ghcr`. */
+  readonly images?: readonly Image[];
   readonly signal?: AbortSignal;
 }
 
 // Write what each Push job pushes into the output directory: the packed npm
-// tarball as `npm/<name>-<version>.tgz` and each daemon's Nix image archive
-// as `vcr/<name>.image`. Build runs this without an OIDC token. On main the
+// tarball as `npm/<name>-<version>.tgz`, each daemon's Nix image archive as
+// `vcr/<name>.image` and each public image's as `ghcr/<name>.image`. Build runs this without an OIDC token. On main the
 // output goes into the unsigned file Sign checks; Sign hands the Push jobs these
 // files and their SHA-256s, and they run no repository code.
 export async function build(
@@ -53,14 +62,16 @@ export async function build(
   execute: Execute,
 ): Promise<void> {
   const { root, output, signal } = options;
+  const images = options.images ?? [];
   if (
     !isAbsolute(root) ||
     !isAbsolute(output) ||
-    !options.daemons.every(
-      ({ name, installable }) => slug.test(name) && installable !== "",
-    ) ||
-    new Set(options.daemons.map(({ name }) => name)).size !==
-      options.daemons.length
+    ![options.daemons, images].every(
+      (list) =>
+        list.every(
+          ({ name, installable }) => slug.test(name) && installable !== "",
+        ) && new Set(list.map(({ name }) => name)).size === list.length,
+    )
   )
     throw new Error("Invalid build options");
   rmSync(output, { recursive: true, force: true });
@@ -80,19 +91,23 @@ export async function build(
     });
     console.log(`Packed ${file}`);
   }
-  if (options.daemons.length > 0) {
-    const vcr = join(output, "vcr");
-    mkdirSync(vcr, { recursive: true });
-    for (const daemon of options.daemons) {
+  for (const [kind, list] of [
+    ["vcr", options.daemons],
+    ["ghcr", images],
+  ] as const) {
+    if (list.length === 0) continue;
+    const directory = join(output, kind);
+    mkdirSync(directory, { recursive: true });
+    for (const { name, installable } of list) {
       const archive = await execute(
         "nix",
-        ["build", daemon.installable, "--no-link", "--print-out-paths"],
+        ["build", installable, "--no-link", "--print-out-paths"],
         { signal, inheritStderr: true, cwd: root },
       );
       if (!isAbsolute(archive) || /\s/.test(archive))
         throw new Error("Expected one Nix image output");
-      copyFileSync(archive, join(vcr, `${daemon.name}.image`));
-      console.log(`Built ${daemon.name} from ${archive}`);
+      copyFileSync(archive, join(directory, `${name}.image`));
+      console.log(`Built ${name} from ${archive}`);
     }
   }
   // Packing and building must leave the checkout as committed.
@@ -123,13 +138,21 @@ export async function main(
     await withWork(env, (work) => checkVolume(runner(work), env));
   else if (command === "sign")
     await withWork(env, async (work) => sign(runner(work), env, work));
-  else if (command === "push npm" || command === "push vcr") {
+  else if (
+    command === "push npm" ||
+    command === "push vcr" ||
+    command === "push ghcr"
+  ) {
+    const push = {
+      "push npm": pushNpm,
+      "push vcr": pushVcr,
+      "push ghcr": pushGhcr,
+    }[command];
     const host = {
       identity,
       requireSignedCommit: async (sha: string) =>
         requireSignedCommit(env, env.GITHUB_REPOSITORY ?? "", sha),
     };
-    const push = command === "push npm" ? pushNpm : pushVcr;
     await withWork(env, async (work) => push(runner(work), host, env, work));
   } else {
     const { positionals, values } = parseArgs({
@@ -138,11 +161,12 @@ export async function main(
       options: {
         npm: { type: "string" },
         daemon: { type: "string", multiple: true, default: [] },
+        ghcr: { type: "string", multiple: true, default: [] },
       },
     });
     if (positionals.length > 0)
       throw new Error(
-        "Usage: index.ts [--npm <directory>] [--daemon <name>=<installable>]... | volume [nix] | sign | push npm|vcr",
+        "Usage: index.ts [--npm <directory>] [--daemon <name>=<installable>]... [--ghcr <name>=<installable>]... | volume [nix] | sign | push npm|vcr|ghcr",
       );
     await withNixCache(
       async (environment) => {
@@ -156,6 +180,10 @@ export async function main(
             output: unsigned === "" ? `${root}/dist/build` : `${unsigned}/push`,
             npm: values.npm,
             daemons: values.daemon.map((value) => {
+              const [name = "", installable = ""] = value.split(/=(.*)/s);
+              return { name, installable };
+            }),
+            images: values.ghcr.map((value) => {
               const [name = "", installable = ""] = value.split(/=(.*)/s);
               return { name, installable };
             }),

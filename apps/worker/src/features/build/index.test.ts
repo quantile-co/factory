@@ -28,7 +28,7 @@ const execute =
       return "";
     }
     if (program === "nix") {
-      const image = join(root, `${args[1].slice(2)}.tar.gz`);
+      const image = join(root, `${args[1].replace(/\W/g, "-")}.tar.gz`);
       writeFileSync(image, `image ${args[1]}`);
       return image;
     }
@@ -92,6 +92,20 @@ it("builds each daemon image for the registry job without packing", async () => 
   expect(calls).toEqual(["nix build", "nix build", "git diff"]);
 });
 
+it("builds each public image after the npm package", async () => {
+  await run({
+    images: [{ name: "factory-web", installable: ".#web-image" }],
+  });
+  expect(readdirSync(join(root, "dist/build")).sort()).toEqual(["ghcr", "npm"]);
+  expect(readdirSync(join(root, "dist/build/ghcr"))).toEqual([
+    "factory-web.image",
+  ]);
+  expect(
+    readFileSync(join(root, "dist/build/ghcr/factory-web.image"), "utf8"),
+  ).toBe("image .#web-image");
+  expect(calls).toEqual(["pnpm pack", "nix build", "git diff"]);
+});
+
 it("fails when packing changes the checkout", async () => {
   await expect(run({}, "git")).rejects.toThrow("git failed");
 });
@@ -101,6 +115,14 @@ it("refuses invalid options before running anything", async () => {
     { root: "relative" },
     { daemons: [{ name: "Worker", installable: ".#worker-image" }] },
     { daemons: [{ name: "worker", installable: "" }] },
+    { images: [{ name: "Web", installable: ".#web-image" }] },
+    { images: [{ name: "web", installable: "" }] },
+    {
+      images: [
+        { name: "web", installable: ".#a" },
+        { name: "web", installable: ".#b" },
+      ],
+    },
     {
       daemons: [
         { name: "worker", installable: ".#a" },

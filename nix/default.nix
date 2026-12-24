@@ -60,6 +60,7 @@
     ./vale
     ./wabt
     ./wasm-tools
+    ./web
     ./yamllint
   ];
   _module.args = {
