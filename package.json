@@ -9,12 +9,14 @@
     "test": "pnpm run check && turbo run test && vitest run nix apps/worker --exclude 'packages/**' --maxWorkers=4",
     "build": "turbo run build",
     "prepare": "husky",
-    "brand": "pnpm --filter @quantile-co/factory-shared run brand"
+    "brand": "pnpm --filter @quantile-co/factory-shared run brand",
+    "skills:sync": "skills sync --agent amp --copy --yes --no-telemetry --no-frozen-lockfile --no-gitignore --no-remote --include '@quantile-co/factory-*'"
   },
   "devDependencies": {
     "@oxlint/plugins": "1.97.0",
     "@quantile-co/factory": "0.7.1",
     "@quantile-co/factory-amp": "workspace:*",
+    "@quantile-co/factory-shared": "workspace:*",
     "@types/node": "26.6.12",
     "dependency-cruiser": "18.9.1",
     "husky": "9.1.7",
@@ -22,6 +24,7 @@
     "oxlint": "1.97.0",
     "oxlint-tsgolint": "7.1.2000",
     "rolldown-plugin-dts": "0.31.0",
+    "skills": "1.12.2",
     "tsx": "4.23.15",
     "turbo": "2.11.14",
     "typescript": "7.1.2",

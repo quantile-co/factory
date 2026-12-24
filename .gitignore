@@ -17,3 +17,7 @@ next-env.d.ts
 
 # Bun build scratch files left by an interrupted compile.
 *.bun-build
+
+# Skills that orb setup copies from Factory's packages, and the lockfile it writes.
+/.agents/skills/quantile-brand/
+/skills-lock.json

@@ -8,17 +8,20 @@
     "check": "turbo run check && factory check",
     "test": "pnpm run check && turbo run test",
     "build": "turbo run build",
-    "prepare": "husky"
+    "prepare": "husky",
+    "skills:sync": "skills sync --agent amp --copy --yes --no-telemetry --no-frozen-lockfile --no-gitignore --no-remote --include '@quantile-co/factory-*'"
   },
   "devDependencies": {
     "@oxlint/plugins": "1.97.0",
     "@quantile-co/factory-amp": "0.8.0",
     "@quantile-co/factory-cli": "0.8.0",
+    "@quantile-co/factory-shared": "0.8.0",
     "@types/node": "26.6.12",
     "husky": "9.1.7",
     "oxfmt": "0.82.0",
     "oxlint": "1.97.0",
     "oxlint-tsgolint": "7.1.2000",
+    "skills": "1.12.2",
     "tsx": "4.23.15",
     "turbo": "2.11.14",
     "typescript": "7.1.2",
