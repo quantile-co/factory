@@ -1,8 +1,8 @@
 {
   "name": "@quantile-co/factory-amp",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "license": "MIT",
-  "description": "Factory's Amp plugin, bundled into one file, dist/factory.js, with no dependencies.",
+  "description": "Factory's Amp plugin, bundled into one file, dist/factory.js, with no dependencies, and its declarations in dist/factory.d.ts.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/quantile-co/factory.git",
@@ -13,7 +13,7 @@
   ],
   "type": "module",
   "scripts": {
-    "build": "bun build --target=bun --external @ampcode/plugin src/index.ts --outfile dist/factory.js",
+    "build": "bun build --target=bun --external @ampcode/plugin src/index.ts --outfile dist/factory.js && vite build",
     "test": "vitest run --maxWorkers=4"
   },
   "devDependencies": {
@@ -26,7 +26,10 @@
     "access": "public",
     "registry": "https://registry.npmjs.org/",
     "exports": {
-      ".": "./dist/factory.js"
+      ".": {
+        "types": "./dist/factory.d.ts",
+        "default": "./dist/factory.js"
+      }
     }
   }
 }

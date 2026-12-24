@@ -1,6 +1,6 @@
 {
   "name": "@quantile-co/factory-shared",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "license": "MIT",
   "description": "Factory's shared library: the repository checks, Check squared's file rule, the factory app's Renovate contract and the Quantile brand assets with the quantile-brand skill that generates them.",
   "type": "module",

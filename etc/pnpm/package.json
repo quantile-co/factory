@@ -13,9 +13,9 @@
   },
   "devDependencies": {
     "@oxlint/plugins": "1.97.0",
-    "@quantile-co/factory-amp": "0.8.0",
-    "@quantile-co/factory-cli": "0.8.0",
-    "@quantile-co/factory-shared": "0.8.0",
+    "@quantile-co/factory-amp": "0.8.1",
+    "@quantile-co/factory-cli": "0.8.1",
+    "@quantile-co/factory-shared": "0.8.1",
     "@types/node": "26.6.12",
     "husky": "9.1.7",
     "oxfmt": "0.82.0",
