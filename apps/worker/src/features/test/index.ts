@@ -17,11 +17,13 @@ import { sign } from "../../steps/sign.ts";
 import { runTask, withNixCache } from "../../steps/task.ts";
 import { checkVolume } from "../../steps/volume.ts";
 
-const env = process.env;
-const runner = (work: string) => namespace(env, work, githubIdentity(env));
-
-await runEntryPoint(async (signal) => {
-  const command = process.argv.slice(2).join(" ");
+export async function main(
+  args: readonly string[],
+  signal: AbortSignal,
+): Promise<void> {
+  const env = process.env;
+  const runner = (work: string) => namespace(env, work, githubIdentity(env));
+  const command = args.join(" ");
   if (command === "volume nix")
     console.log(
       checkNix(
@@ -42,4 +44,7 @@ await runEntryPoint(async (signal) => {
       signal,
     );
   else throw new Error("Usage: index.ts [volume [nix] | sign]");
-});
+}
+
+if (import.meta.main)
+  await runEntryPoint(async (signal) => main(process.argv.slice(2), signal));

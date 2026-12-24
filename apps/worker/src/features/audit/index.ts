@@ -4,10 +4,9 @@
 import { runEntryPoint } from "../../adapters/github.ts";
 import { syncCodeQuality } from "./quality.ts";
 
-const env = process.env;
-
-await runEntryPoint(async () => {
-  const command = process.argv.slice(2).join(" ");
+export async function main(args: readonly string[]): Promise<void> {
+  const env = process.env;
+  const command = args.join(" ");
   if (command !== "code-quality")
     throw new Error("Usage: index.ts code-quality");
   const result = await syncCodeQuality({
@@ -17,4 +16,7 @@ await runEntryPoint(async () => {
     serverUrl: env.GITHUB_SERVER_URL,
   });
   console.log(`Code Quality tracking issue: ${result}`);
-});
+}
+
+if (import.meta.main)
+  await runEntryPoint(async () => main(process.argv.slice(2)));

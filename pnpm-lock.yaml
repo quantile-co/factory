@@ -284,6 +284,8 @@ importers:
         specifier: 5.1.2
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.1)(tsx@4.23.15)(yaml@2.9.1))
 
+  apps/worker: {}
+
   packages/shared:
     devDependencies:
       '@ampcode/plugin':

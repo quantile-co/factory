@@ -137,6 +137,14 @@
                 factory.files.shellHook
                 factory.uv.shellHook
                 factory.turbo.shellHook
+                # Worker compiles with the pinned Bun's unpatched release
+                # runtime, which loads the system's /lib64 loader, so the
+                # binary runs on any glibc Linux, not only on Nix.
+                "export QUANTILE_FACTORY_BUN_RUNTIME=${
+                  pkgs.runCommand "bun-runtime" { nativeBuildInputs = [ pkgs.unzip ]; } ''
+                    unzip -j ${pkgs.bun.src} '*/bun' -d $out
+                  ''
+                }/bun"
               ];
               packages = [
                 pkgs.bash
@@ -153,6 +161,7 @@
                 factory.nixcache.package
                 factory.amp.nixcache.package
                 pkgs.nodejs_26
+                pkgs.bun
                 pkgs.pnpm
                 pkgs.gh
                 pkgs.gitleaks

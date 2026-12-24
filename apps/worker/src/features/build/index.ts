@@ -103,7 +103,10 @@ export async function build(
   });
 }
 
-async function main(args: readonly string[], signal: AbortSignal) {
+export async function main(
+  args: readonly string[],
+  signal: AbortSignal,
+): Promise<void> {
   const env = process.env;
   const identity = githubIdentity(env);
   const runner = (work: string) => namespace(env, work, identity);

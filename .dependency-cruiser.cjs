@@ -29,7 +29,7 @@ module.exports = {
     {
       name: "entry-points-are-not-imported",
       severity: "error",
-      from: { pathNot: tests },
+      from: { pathNot: [tests, `${worker}main\\.ts$`] },
       to: { path: `${worker}features/[^/]+/index\\.ts$` },
     },
     {
@@ -64,8 +64,8 @@ module.exports = {
     doNotFollow: { path: "node_modules" },
     exclude: { path: ["/dist/", "/\\.next/", "node_modules", "\\.d\\.ts$"] },
     tsPreCompilationDeps: true,
-    // Web maps #shared/* and @/* through its tsconfig paths; Worker's
-    // #shared/* comes from the root package.json imports map.
+    // Web and Worker map #shared/* through their tsconfig paths, which
+    // Next and Bun bundle; Web also maps @/*.
     tsConfig: { fileName: "apps/web/tsconfig.json" },
     enhancedResolveOptions: {
       exportsFields: ["exports"],

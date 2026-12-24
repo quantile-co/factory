@@ -478,7 +478,7 @@ async function renovate(
   return failed ? 1 : 0;
 }
 
-async function main(args: readonly string[]): Promise<void> {
+export async function main(args: readonly string[]): Promise<void> {
   const env = process.env;
   const identity = githubIdentity(env);
   const command = args.join(" ");
