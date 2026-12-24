@@ -37,17 +37,17 @@
     "factory": {
       "flake": false,
       "locked": {
-        "lastModified": 1797981711,
-        "narHash": "sha256-Fk+bS2+WwUkj3aFYTiXaLg/gtYwpikdqQTHGQ4SagZE=",
+        "lastModified": 1798074903,
+        "narHash": "sha256-aEPjPX50Kincdt3/QpI9yGo1oXckFKTkS4BmqQ/6Ma8=",
         "owner": "quantile-co",
         "repo": "factory",
-        "rev": "d71ae869bb6994382f6e4c6cdc1bdbae877c8424",
+        "rev": "c18bd15d37e121ee11bd54c1a555cd416c1ad049",
         "type": "github"
       },
       "original": {
         "owner": "quantile-co",
         "repo": "factory",
-        "rev": "d71ae869bb6994382f6e4c6cdc1bdbae877c8424",
+        "rev": "c18bd15d37e121ee11bd54c1a555cd416c1ad049",
         "type": "github"
       }
     },

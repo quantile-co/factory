@@ -40,8 +40,8 @@ jobs:
             --option trusted-public-keys 'cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY= quantile-co.cachix.org-1:OM+kQzUqP3Ija8QQMUxvQNs97u6PB5/s83ZJe7c9WIQ=' \
             --option require-sigs true /nix/store/gqfqbn5pp0id15zz4954m6bwypk2zcgq-nodejs-slim-26.13.1
           test "$(NIX_CONFIG="experimental-features = nix-command flakes" "$RUNNER_TEMP/nix-static" eval --raw --expr \
-            '(builtins.fetchTree { type = "tarball"; url = "https://github.com/quantile-co/factory/archive/d71ae869bb6994382f6e4c6cdc1bdbae877c8424.tar.gz"; narHash = "sha256-Fk+bS2+WwUkj3aFYTiXaLg/gtYwpikdqQTHGQ4SagZE="; }).outPath')" = /nix/store/77jrjsv5hk3i40ia7v5k94lksjjlfi0b-source
+            '(builtins.fetchTree { type = "tarball"; url = "https://github.com/quantile-co/factory/archive/c18bd15d37e121ee11bd54c1a555cd416c1ad049.tar.gz"; narHash = "sha256-aEPjPX50Kincdt3/QpI9yGo1oXckFKTkS4BmqQ/6Ma8="; }).outPath')" = /nix/store/z8z9zcs690hacf2xami8hagmr2hm41j8-source
       - name: Update the tracking issue
         env:
           GH_TOKEN: ${{ github.token }}
-        run: /nix/store/gqfqbn5pp0id15zz4954m6bwypk2zcgq-nodejs-slim-26.13.1/bin/node /nix/store/77jrjsv5hk3i40ia7v5k94lksjjlfi0b-source/apps/worker/src/features/audit/index.ts code-quality
+        run: /nix/store/gqfqbn5pp0id15zz4954m6bwypk2zcgq-nodejs-slim-26.13.1/bin/node /nix/store/z8z9zcs690hacf2xami8hagmr2hm41j8-source/apps/worker/src/features/audit/index.ts code-quality
