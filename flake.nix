@@ -12,7 +12,7 @@
     # Workflow steps run Worker, apps/worker, from this earlier revision of
     # Factory, the way downstream repositories run the revision they pin.
     factory = {
-      url = "github:quantile-co/factory/c18bd15d37e121ee11bd54c1a555cd416c1ad049";
+      url = "github:quantile-co/factory/7c95b71260be7b55ce60bc73e38b6dbc382bc2b0";
       flake = false;
     };
   };

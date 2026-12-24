@@ -60,7 +60,7 @@ jobs:
             --option trusted-public-keys 'cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY= quantile-co.cachix.org-1:OM+kQzUqP3Ija8QQMUxvQNs97u6PB5/s83ZJe7c9WIQ=' \
             --option require-sigs true /nix/store/gqfqbn5pp0id15zz4954m6bwypk2zcgq-nodejs-slim-26.13.1
           test "$(NIX_CONFIG="experimental-features = nix-command flakes" "$RUNNER_TEMP/nix-static" --store "local?root=$tools" eval --raw --expr \
-            '(builtins.fetchTree { type = "tarball"; url = "https://github.com/quantile-co/factory/archive/c18bd15d37e121ee11bd54c1a555cd416c1ad049.tar.gz"; narHash = "sha256-aEPjPX50Kincdt3/QpI9yGo1oXckFKTkS4BmqQ/6Ma8="; }).outPath')" = /nix/store/z8z9zcs690hacf2xami8hagmr2hm41j8-source
+            '(builtins.fetchTree { type = "tarball"; url = "https://github.com/quantile-co/factory/archive/7c95b71260be7b55ce60bc73e38b6dbc382bc2b0.tar.gz"; narHash = "sha256-U3fZxMtt3cL1z3NjENZX/J/QK0EpfqheNNKOeu7NPfM="; }).outPath')" = /nix/store/81d09d42l2amgm07rkln226rkl8ccyiw-source
           # Node must load every library from this store, never through its
           # RUNPATH from the volume, so a failed listing fails the step.
           NIX_CONFIG="experimental-features = nix-command" "$nix" --store "local?root=$tools" \
@@ -76,7 +76,7 @@ jobs:
           fi
           LC_ALL=C "$tools/nix/store/r3hvhzl5fxhrgn0rfy5g7rda17702pj4-glibc-2.44-57/lib/ld-linux-x86-64.so.2" --inhibit-cache --library-path "$libraries" \
             "$tools/nix/store/gqfqbn5pp0id15zz4954m6bwypk2zcgq-nodejs-slim-26.13.1/bin/node" --openssl-config=/dev/null \
-            "$tools/nix/store/z8z9zcs690hacf2xami8hagmr2hm41j8-source/apps/worker/src/features/build/index.ts" volume nix
+            "$tools/nix/store/81d09d42l2amgm07rkln226rkl8ccyiw-source/apps/worker/src/features/build/index.ts" volume nix
 
       - name: Check the caches
         env:
@@ -92,8 +92,8 @@ jobs:
             --option trusted-public-keys 'cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY= quantile-co.cachix.org-1:OM+kQzUqP3Ija8QQMUxvQNs97u6PB5/s83ZJe7c9WIQ=' \
             --option require-sigs true /nix/store/gqfqbn5pp0id15zz4954m6bwypk2zcgq-nodejs-slim-26.13.1 /nix/store/whn036b911g1mdbmjvwy1i2jis1kyq3x-namespace-cli-0.0.595
           test "$(NIX_CONFIG="experimental-features = nix-command flakes" "$RUNNER_TEMP/nix-static" eval --raw --expr \
-            '(builtins.fetchTree { type = "tarball"; url = "https://github.com/quantile-co/factory/archive/c18bd15d37e121ee11bd54c1a555cd416c1ad049.tar.gz"; narHash = "sha256-aEPjPX50Kincdt3/QpI9yGo1oXckFKTkS4BmqQ/6Ma8="; }).outPath')" = /nix/store/z8z9zcs690hacf2xami8hagmr2hm41j8-source
-          /nix/store/gqfqbn5pp0id15zz4954m6bwypk2zcgq-nodejs-slim-26.13.1/bin/node /nix/store/z8z9zcs690hacf2xami8hagmr2hm41j8-source/apps/worker/src/features/build/index.ts volume
+            '(builtins.fetchTree { type = "tarball"; url = "https://github.com/quantile-co/factory/archive/7c95b71260be7b55ce60bc73e38b6dbc382bc2b0.tar.gz"; narHash = "sha256-U3fZxMtt3cL1z3NjENZX/J/QK0EpfqheNNKOeu7NPfM="; }).outPath')" = /nix/store/81d09d42l2amgm07rkln226rkl8ccyiw-source
+          /nix/store/gqfqbn5pp0id15zz4954m6bwypk2zcgq-nodejs-slim-26.13.1/bin/node /nix/store/81d09d42l2amgm07rkln226rkl8ccyiw-source/apps/worker/src/features/build/index.ts volume
 
       - name: Install Nix
         uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31.11.5
@@ -119,7 +119,7 @@ jobs:
           direnv="$(nix build --no-link --print-out-paths '.#direnv')/bin/direnv"
           "$direnv" allow .
           "$direnv" exec . pnpm install --frozen-lockfile
-          "$direnv" exec . /nix/store/gqfqbn5pp0id15zz4954m6bwypk2zcgq-nodejs-slim-26.13.1/bin/node /nix/store/z8z9zcs690hacf2xami8hagmr2hm41j8-source/apps/worker/src/features/build/index.ts --npm apps/amp --npm apps/cli --npm packages/shared --npm apps/worker --ghcr 'factory-web=.#web-image'
+          "$direnv" exec . /nix/store/gqfqbn5pp0id15zz4954m6bwypk2zcgq-nodejs-slim-26.13.1/bin/node /nix/store/81d09d42l2amgm07rkln226rkl8ccyiw-source/apps/worker/src/features/build/index.ts --npm apps/amp --npm apps/cli --npm packages/shared --npm apps/worker --ghcr 'factory-web=.#web-image'
 
   # It runs no repository code: it fetches pinned tools by hash, then
   # fetches the code job's unsigned file from Namespace, checks it against
@@ -163,7 +163,7 @@ jobs:
             --option trusted-public-keys 'cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY= quantile-co.cachix.org-1:OM+kQzUqP3Ija8QQMUxvQNs97u6PB5/s83ZJe7c9WIQ=' \
             --option require-sigs true /nix/store/gqfqbn5pp0id15zz4954m6bwypk2zcgq-nodejs-slim-26.13.1 /nix/store/whn036b911g1mdbmjvwy1i2jis1kyq3x-namespace-cli-0.0.595
           test "$(NIX_CONFIG="experimental-features = nix-command flakes" "$RUNNER_TEMP/nix-static" eval --raw --expr \
-            '(builtins.fetchTree { type = "tarball"; url = "https://github.com/quantile-co/factory/archive/c18bd15d37e121ee11bd54c1a555cd416c1ad049.tar.gz"; narHash = "sha256-aEPjPX50Kincdt3/QpI9yGo1oXckFKTkS4BmqQ/6Ma8="; }).outPath')" = /nix/store/z8z9zcs690hacf2xami8hagmr2hm41j8-source
+            '(builtins.fetchTree { type = "tarball"; url = "https://github.com/quantile-co/factory/archive/7c95b71260be7b55ce60bc73e38b6dbc382bc2b0.tar.gz"; narHash = "sha256-U3fZxMtt3cL1z3NjENZX/J/QK0EpfqheNNKOeu7NPfM="; }).outPath')" = /nix/store/81d09d42l2amgm07rkln226rkl8ccyiw-source
 
       - name: Sign and push
         id: sign
@@ -177,7 +177,7 @@ jobs:
           QUANTILE_FACTORY_NAMESPACE_TENANT: "tenant_0e7ev46jjuep2"
           QUANTILE_FACTORY_CACHIX_CACHE: ${{ github.repository_owner }}
           QUANTILE_FACTORY_CACHIX_VAULT_OBJECT: sec_b5pvt4t10o
-        run: /nix/store/gqfqbn5pp0id15zz4954m6bwypk2zcgq-nodejs-slim-26.13.1/bin/node /nix/store/z8z9zcs690hacf2xami8hagmr2hm41j8-source/apps/worker/src/features/build/index.ts sign
+        run: /nix/store/gqfqbn5pp0id15zz4954m6bwypk2zcgq-nodejs-slim-26.13.1/bin/node /nix/store/81d09d42l2amgm07rkln226rkl8ccyiw-source/apps/worker/src/features/build/index.ts sign
 
   # npm trusted publishing accepts only GitHub-hosted runners. Namespace
   # and npm accept this job's OIDC token only from the push environment,
@@ -211,7 +211,7 @@ jobs:
             --option trusted-public-keys 'cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY= quantile-co.cachix.org-1:OM+kQzUqP3Ija8QQMUxvQNs97u6PB5/s83ZJe7c9WIQ=' \
             --option require-sigs true /nix/store/d9i3p0ykvcz4f3jnpgjxmr7xa5yikibc-nodejs-26.13.1 /nix/store/whn036b911g1mdbmjvwy1i2jis1kyq3x-namespace-cli-0.0.595
           test "$(NIX_CONFIG="experimental-features = nix-command flakes" "$RUNNER_TEMP/nix-static" eval --raw --expr \
-            '(builtins.fetchTree { type = "tarball"; url = "https://github.com/quantile-co/factory/archive/c18bd15d37e121ee11bd54c1a555cd416c1ad049.tar.gz"; narHash = "sha256-aEPjPX50Kincdt3/QpI9yGo1oXckFKTkS4BmqQ/6Ma8="; }).outPath')" = /nix/store/z8z9zcs690hacf2xami8hagmr2hm41j8-source
+            '(builtins.fetchTree { type = "tarball"; url = "https://github.com/quantile-co/factory/archive/7c95b71260be7b55ce60bc73e38b6dbc382bc2b0.tar.gz"; narHash = "sha256-U3fZxMtt3cL1z3NjENZX/J/QK0EpfqheNNKOeu7NPfM="; }).outPath')" = /nix/store/81d09d42l2amgm07rkln226rkl8ccyiw-source
 
       - name: Push
         env:
@@ -221,7 +221,7 @@ jobs:
           QUANTILE_FACTORY_NPM: /nix/store/d9i3p0ykvcz4f3jnpgjxmr7xa5yikibc-nodejs-26.13.1/bin/npm
           QUANTILE_FACTORY_NPM_PACKAGES: "[\"@quantile-co/factory-amp\",\"@quantile-co/factory-cli\",\"@quantile-co/factory-shared\",\"@quantile-co/factory-worker\"]"
           QUANTILE_FACTORY_NAMESPACE_TENANT: "tenant_0e7ev46jjuep2"
-        run: /nix/store/d9i3p0ykvcz4f3jnpgjxmr7xa5yikibc-nodejs-26.13.1/bin/node /nix/store/z8z9zcs690hacf2xami8hagmr2hm41j8-source/apps/worker/src/features/build/index.ts push npm
+        run: /nix/store/d9i3p0ykvcz4f3jnpgjxmr7xa5yikibc-nodejs-26.13.1/bin/node /nix/store/81d09d42l2amgm07rkln226rkl8ccyiw-source/apps/worker/src/features/build/index.ts push npm
 
   # Mounts no volume: the runner's Namespace identity reads Sign's
   # output, and the job token, which may write only this repository's
@@ -255,7 +255,7 @@ jobs:
             --option trusted-public-keys 'cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY= quantile-co.cachix.org-1:OM+kQzUqP3Ija8QQMUxvQNs97u6PB5/s83ZJe7c9WIQ=' \
             --option require-sigs true /nix/store/d9i3p0ykvcz4f3jnpgjxmr7xa5yikibc-nodejs-26.13.1 /nix/store/whn036b911g1mdbmjvwy1i2jis1kyq3x-namespace-cli-0.0.595 /nix/store/hh7gy1mj5704z88gdv4j1z5axnnwbjiq-skopeo-1.25.1
           test "$(NIX_CONFIG="experimental-features = nix-command flakes" "$RUNNER_TEMP/nix-static" eval --raw --expr \
-            '(builtins.fetchTree { type = "tarball"; url = "https://github.com/quantile-co/factory/archive/c18bd15d37e121ee11bd54c1a555cd416c1ad049.tar.gz"; narHash = "sha256-aEPjPX50Kincdt3/QpI9yGo1oXckFKTkS4BmqQ/6Ma8="; }).outPath')" = /nix/store/z8z9zcs690hacf2xami8hagmr2hm41j8-source
+            '(builtins.fetchTree { type = "tarball"; url = "https://github.com/quantile-co/factory/archive/7c95b71260be7b55ce60bc73e38b6dbc382bc2b0.tar.gz"; narHash = "sha256-U3fZxMtt3cL1z3NjENZX/J/QK0EpfqheNNKOeu7NPfM="; }).outPath')" = /nix/store/81d09d42l2amgm07rkln226rkl8ccyiw-source
 
       - name: Push
         env:
@@ -263,4 +263,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           QUANTILE_FACTORY_NSC: /nix/store/whn036b911g1mdbmjvwy1i2jis1kyq3x-namespace-cli-0.0.595/bin/nsc
           QUANTILE_FACTORY_SKOPEO: /nix/store/hh7gy1mj5704z88gdv4j1z5axnnwbjiq-skopeo-1.25.1/bin/skopeo
-        run: /nix/store/d9i3p0ykvcz4f3jnpgjxmr7xa5yikibc-nodejs-26.13.1/bin/node /nix/store/z8z9zcs690hacf2xami8hagmr2hm41j8-source/apps/worker/src/features/build/index.ts push ghcr
+        run: /nix/store/d9i3p0ykvcz4f3jnpgjxmr7xa5yikibc-nodejs-26.13.1/bin/node /nix/store/81d09d42l2amgm07rkln226rkl8ccyiw-source/apps/worker/src/features/build/index.ts push ghcr
