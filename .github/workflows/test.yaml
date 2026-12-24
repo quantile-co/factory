@@ -55,7 +55,7 @@ jobs:
             --option trusted-public-keys 'cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY= quantile-co.cachix.org-1:OM+kQzUqP3Ija8QQMUxvQNs97u6PB5/s83ZJe7c9WIQ=' \
             --option require-sigs true /nix/store/0gk371kgjyv7s0az07hxjrl8g9k0pf3m-bun-1.4.4
           test "$(NIX_CONFIG="experimental-features = nix-command flakes" "$RUNNER_TEMP/nix-static" --store "local?root=$tools" eval --raw --expr \
-            '(builtins.fetchTree { type = "tarball"; url = "https://github.com/quantile-co/factory/archive/7c95b71260be7b55ce60bc73e38b6dbc382bc2b0.tar.gz"; narHash = "sha256-U3fZxMtt3cL1z3NjENZX/J/QK0EpfqheNNKOeu7NPfM="; }).outPath')" = /nix/store/81d09d42l2amgm07rkln226rkl8ccyiw-source
+            '(builtins.fetchTree { type = "tarball"; url = "https://github.com/quantile-co/factory/archive/966eefbda94ee853f91c498e45bcd5ef1864cc5b.tar.gz"; narHash = "sha256-vOrb62wK3RII+IGiQR9+gdljnMQevn0+OLG9ZQqg3+A="; }).outPath')" = /nix/store/8lj51d0fxzrn1a1lxhppih7blx1h29km-source
           # Bun must load every library from this store, never from the volume, so
           # a failed listing fails the step.
           NIX_CONFIG="experimental-features = nix-command" "$nix" --store "local?root=$tools" \
@@ -71,7 +71,7 @@ jobs:
           fi
           LC_ALL=C "$tools/nix/store/r3hvhzl5fxhrgn0rfy5g7rda17702pj4-glibc-2.44-57/lib/ld-linux-x86-64.so.2" --inhibit-cache --library-path "$libraries" \
             "$tools/nix/store/0gk371kgjyv7s0az07hxjrl8g9k0pf3m-bun-1.4.4/bin/bun" --no-env-file --config=/dev/null --no-install \
-            "$tools/nix/store/81d09d42l2amgm07rkln226rkl8ccyiw-source/apps/worker/src/index.ts" test volume nix
+            "$tools/nix/store/8lj51d0fxzrn1a1lxhppih7blx1h29km-source/apps/worker/src/index.ts" test volume nix
 
       - name: Check the caches
         env:
@@ -87,8 +87,8 @@ jobs:
             --option trusted-public-keys 'cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY= quantile-co.cachix.org-1:OM+kQzUqP3Ija8QQMUxvQNs97u6PB5/s83ZJe7c9WIQ=' \
             --option require-sigs true /nix/store/0gk371kgjyv7s0az07hxjrl8g9k0pf3m-bun-1.4.4 /nix/store/whn036b911g1mdbmjvwy1i2jis1kyq3x-namespace-cli-0.0.595
           test "$(NIX_CONFIG="experimental-features = nix-command flakes" "$RUNNER_TEMP/nix-static" eval --raw --expr \
-            '(builtins.fetchTree { type = "tarball"; url = "https://github.com/quantile-co/factory/archive/7c95b71260be7b55ce60bc73e38b6dbc382bc2b0.tar.gz"; narHash = "sha256-U3fZxMtt3cL1z3NjENZX/J/QK0EpfqheNNKOeu7NPfM="; }).outPath')" = /nix/store/81d09d42l2amgm07rkln226rkl8ccyiw-source
-          /nix/store/0gk371kgjyv7s0az07hxjrl8g9k0pf3m-bun-1.4.4/bin/bun --no-env-file --config=/dev/null --no-install /nix/store/81d09d42l2amgm07rkln226rkl8ccyiw-source/apps/worker/src/index.ts test volume
+            '(builtins.fetchTree { type = "tarball"; url = "https://github.com/quantile-co/factory/archive/966eefbda94ee853f91c498e45bcd5ef1864cc5b.tar.gz"; narHash = "sha256-vOrb62wK3RII+IGiQR9+gdljnMQevn0+OLG9ZQqg3+A="; }).outPath')" = /nix/store/8lj51d0fxzrn1a1lxhppih7blx1h29km-source
+          /nix/store/0gk371kgjyv7s0az07hxjrl8g9k0pf3m-bun-1.4.4/bin/bun --no-env-file --config=/dev/null --no-install /nix/store/8lj51d0fxzrn1a1lxhppih7blx1h29km-source/apps/worker/src/index.ts test volume
 
       - name: Install Nix
         uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31.11.5
@@ -114,7 +114,7 @@ jobs:
           direnv="$(nix build --no-link --print-out-paths '.#direnv')/bin/direnv"
           "$direnv" allow .
           "$direnv" exec . pnpm install --frozen-lockfile
-          "$direnv" exec . /nix/store/0gk371kgjyv7s0az07hxjrl8g9k0pf3m-bun-1.4.4/bin/bun --no-env-file --config=/dev/null --no-install /nix/store/81d09d42l2amgm07rkln226rkl8ccyiw-source/apps/worker/src/index.ts test
+          "$direnv" exec . /nix/store/0gk371kgjyv7s0az07hxjrl8g9k0pf3m-bun-1.4.4/bin/bun --no-env-file --config=/dev/null --no-install /nix/store/8lj51d0fxzrn1a1lxhppih7blx1h29km-source/apps/worker/src/index.ts test
 
   # It runs no repository code: it fetches pinned tools by hash, then
   # fetches the unsigned file the job before it left in Namespace, checks
@@ -158,7 +158,7 @@ jobs:
             --option trusted-public-keys 'cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY= quantile-co.cachix.org-1:OM+kQzUqP3Ija8QQMUxvQNs97u6PB5/s83ZJe7c9WIQ=' \
             --option require-sigs true /nix/store/0gk371kgjyv7s0az07hxjrl8g9k0pf3m-bun-1.4.4 /nix/store/whn036b911g1mdbmjvwy1i2jis1kyq3x-namespace-cli-0.0.595
           test "$(NIX_CONFIG="experimental-features = nix-command flakes" "$RUNNER_TEMP/nix-static" eval --raw --expr \
-            '(builtins.fetchTree { type = "tarball"; url = "https://github.com/quantile-co/factory/archive/7c95b71260be7b55ce60bc73e38b6dbc382bc2b0.tar.gz"; narHash = "sha256-U3fZxMtt3cL1z3NjENZX/J/QK0EpfqheNNKOeu7NPfM="; }).outPath')" = /nix/store/81d09d42l2amgm07rkln226rkl8ccyiw-source
+            '(builtins.fetchTree { type = "tarball"; url = "https://github.com/quantile-co/factory/archive/966eefbda94ee853f91c498e45bcd5ef1864cc5b.tar.gz"; narHash = "sha256-vOrb62wK3RII+IGiQR9+gdljnMQevn0+OLG9ZQqg3+A="; }).outPath')" = /nix/store/8lj51d0fxzrn1a1lxhppih7blx1h29km-source
 
       - name: Sign and push
         id: sign
@@ -172,4 +172,4 @@ jobs:
           QUANTILE_FACTORY_NAMESPACE_TENANT: "tenant_0e7ev46jjuep2"
           QUANTILE_FACTORY_CACHIX_CACHE: ${{ github.repository_owner }}
           QUANTILE_FACTORY_CACHIX_VAULT_OBJECT: sec_b5pvt4t10o
-        run: /nix/store/0gk371kgjyv7s0az07hxjrl8g9k0pf3m-bun-1.4.4/bin/bun --no-env-file --config=/dev/null --no-install /nix/store/81d09d42l2amgm07rkln226rkl8ccyiw-source/apps/worker/src/index.ts test sign
+        run: /nix/store/0gk371kgjyv7s0az07hxjrl8g9k0pf3m-bun-1.4.4/bin/bun --no-env-file --config=/dev/null --no-install /nix/store/8lj51d0fxzrn1a1lxhppih7blx1h29km-source/apps/worker/src/index.ts test sign
