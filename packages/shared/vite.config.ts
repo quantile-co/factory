@@ -5,10 +5,7 @@ import { defineConfig } from "vite";
 // its own file, with its declarations, and the brand assets ship as files.
 export default defineConfig(({ command }) => ({
   oxc: { exclude: [/\.js$/, /\.d\.[cm]?ts$/] },
-  plugins:
-    command === "build"
-      ? [dts({ generator: "tsgo", tsconfig: "tsconfig.build.json" })]
-      : [],
+  plugins: command === "build" ? [dts({ generator: "tsgo" })] : [],
   build: {
     target: "node26",
     minify: false,

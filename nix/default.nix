@@ -3,7 +3,6 @@
   imports = [
     ./actionlint
     ./amp
-    ./brand
     ./clang-format
     ./clang-tidy
     ./cli
@@ -13,7 +12,6 @@
     ./editorconfig
     ./emscripten
     ./experiential
-    ./files
     ./flake
     ./git
     ./github

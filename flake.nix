@@ -275,7 +275,6 @@
       nixModules = {
         default = ./nix;
         amp = ./nix/amp;
-        brand = ./nix/brand;
         actionlint = ./nix/actionlint;
         clang-format = ./nix/clang-format;
         clang-tidy = ./nix/clang-tidy;
@@ -285,7 +284,6 @@
         direnv = ./nix/direnv;
         editorconfig = ./nix/editorconfig;
         emscripten = ./nix/emscripten;
-        files = ./nix/files;
         flake = ./nix/flake;
         git = ./nix/git;
         github = ./nix/github;
