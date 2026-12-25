@@ -1,6 +1,3 @@
-# Never expose legacy local state from existing worktrees.
-.devenv/
-.devenv.flake.nix
 .direnv/
 node_modules/
 dist/

@@ -19,7 +19,6 @@ scan:
   scanners: [vuln, misconfig, secret]
   skip-dirs:
     - .git
-    - .devenv
     - .direnv
     - .semgrep
     - "**/node_modules"
