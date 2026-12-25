@@ -278,13 +278,15 @@ export async function postCheck(
   headSha: string,
   appId: string,
   github: GitHub,
+  allowedNow?: string,
 ): Promise<string> {
   const headMarks = await marks(repository, headSha, appId, github);
   const [state, verdict] = await Promise.all([
     ci(repository, headSha, github),
     changes(repository, headSha, appId, github, headMarks),
   ]);
-  const allowedBy = headMarks.get(allowedMark);
+  // GitHub can list a commit's check runs without the mark just posted.
+  const allowedBy = allowedNow ?? headMarks.get(allowedMark);
   const held = verdict.conclusion !== "success" && allowedBy === undefined;
   const ciSummary =
     state === "passed"

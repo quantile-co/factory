@@ -185,17 +185,20 @@ it("passes a marked Renovate commit without an owner, and not an unmarked job-to
   ]);
 });
 
+const allow = () =>
+  delivery("check_run", {
+    action: "requested_action",
+    requested_action: { identifier: "allow" },
+    check_run: { id: 55, name: checkName, head_sha: head, app: { id: 4242 } },
+  });
+
 it("marks a held commit allowed when an organization owner clicks Allow, and keeps it allowed", async () => {
-  const { calls, request, check } = github({ files: ["pnpm-lock.yaml"] });
-  const response = await githubWebhook(
-    delivery("check_run", {
-      action: "requested_action",
-      requested_action: { identifier: "allow" },
-      check_run: { id: 55, name: checkName, head_sha: head, app: { id: 4242 } },
-    }),
-    env,
-    request,
-  );
+  // GitHub often lists a commit's check runs without the mark just posted.
+  const { calls, request, check } = github({
+    files: ["pnpm-lock.yaml"],
+    lagging: true,
+  });
+  const response = await githubWebhook(allow(), env, request);
   expect(response.status).toBe(200);
   expect(calls[1].path).toBe("/orgs/quantile-co/memberships/aj-welch");
   expect(check()).toMatchObject([
@@ -223,6 +226,14 @@ it("marks a held commit allowed when an organization owner clicks Allow, and kee
   });
   await githubWebhook(pushed(), env, forged.request);
   expect(forged.check()[0]).toMatchObject({ conclusion: "failure" });
+
+  // Nor does the Allow click itself.
+  const clicked = github({
+    files: ["pnpm-lock.yaml"],
+    statuses: [{ context: "All" }],
+  });
+  await githubWebhook(allow(), env, clicked.request);
+  expect(clicked.check()[1]).toMatchObject({ conclusion: "failure" });
 });
 
 it("refuses Allow from a member who is not an owner, or from a non-member", async () => {

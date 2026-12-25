@@ -122,6 +122,7 @@ export async function githubWebhook(
         (await isOwner(owner, request_, token));
       if (!isOrgOwner)
         return plain(403, "Only an organization owner can allow");
+      const title = `Allowed by ${owner}`;
       await github(`/repos/${repository.full_name}/check-runs`, {
         method: "POST",
         body: JSON.stringify({
@@ -129,12 +130,12 @@ export async function githubWebhook(
           head_sha: allowed.head_sha,
           conclusion: "success",
           output: {
-            title: `Allowed by ${owner}`,
+            title,
             summary: `Organization owner @${owner} allowed the change to files that could game the checks.`,
           },
         }),
       });
-      await postCheck(repository, allowed.head_sha, appId, github);
+      await postCheck(repository, allowed.head_sha, appId, github, title);
       return plain(200, "Allowed");
     }
 

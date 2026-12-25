@@ -110,6 +110,7 @@ export function github({
   config,
   compared = "ahead",
   moved = false,
+  lagging = false,
 }: {
   readonly files?: readonly string[];
   readonly commits?: readonly Commit[];
@@ -127,6 +128,8 @@ export function github({
   readonly compared?: "ahead" | "identical" | "diverged";
   /** Main moved, so GitHub refuses to fast-forward it. */
   readonly moved?: boolean;
+  /** GitHub does not list the check runs the app posts yet. */
+  readonly lagging?: boolean;
 } = {}): FakeGitHub {
   const calls: { method: string; path: string; body: unknown }[] = [];
   const posted: Posted[] = marks.map(({ name, sha, title = "" }) => ({
@@ -174,7 +177,9 @@ export function github({
       return Response.json({
         check_runs:
           url.searchParams.get("app_id") === "4242"
-            ? posted.filter(({ head_sha }) => head_sha === commitPath[1])
+            ? (lagging ? posted.slice(0, marks.length) : posted).filter(
+                ({ head_sha }) => head_sha === commitPath[1],
+              )
             : [],
       });
     if (commitPath !== null) {
