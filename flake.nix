@@ -21,11 +21,8 @@
     inputs:
     let
       lib = inputs.nixpkgs.lib;
-      systems = [
-        "x86_64-linux"
-        "aarch64-linux"
-        "aarch64-darwin"
-      ];
+      # Linux x64 only for now, the one platform Factory's binaries target.
+      systems = [ "x86_64-linux" ];
 
       # This repository's selections, using the same modules exposed to consumers.
       project =
@@ -68,12 +65,7 @@
               ffmpeg = pkgs.ffmpeg;
               yt-dlp = pkgs.yt-dlp;
               marimo = pkgs.marimo;
-              # The CLI's Nixpkgs metadata omits its Chromium platform restriction.
-              google-lighthouse = pkgs.google-lighthouse.overrideAttrs (previous: {
-                meta = previous.meta // {
-                  inherit (pkgs.chromium.meta) platforms;
-                };
-              });
+              google-lighthouse = pkgs.google-lighthouse;
               xdg-utils = pkgs.xdg-utils;
               libsecret = pkgs.libsecret;
               direnv = pkgs.direnv;

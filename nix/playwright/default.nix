@@ -13,27 +13,13 @@ let
       hash = "sha256-lRkMpEapC7eRnq+o0PU9jK3HlVUTwuGasOhgQbNCxG4=";
       executable = "chrome-headless-shell-linux64/chrome-headless-shell";
     };
-    aarch64-linux = {
-      url = "https://cdn.playwright.dev/builds/cft/${browserVersion}/linux-arm64/chrome-headless-shell-linux-arm64.zip";
-      hash = "sha256-1U5j5zVs1KWU98bujt34CqlS6BrXXqP/RYdJMgyDj+U=";
-      executable = "chrome-headless-shell-linux-arm64/chrome-headless-shell";
-    };
-    aarch64-darwin = {
-      url = "https://cdn.playwright.dev/builds/cft/${browserVersion}/mac-arm64/chrome-headless-shell-mac-arm64.zip";
-      hash = "sha256-okHyrlc1TNC1PRRO7ooibPUEOH+JKGdh+X5NbY+oAv8=";
-      executable = "chrome-headless-shell-mac-arm64/chrome-headless-shell";
-    };
   };
   release = releases.${pkgs.stdenv.hostPlatform.system};
   src = pkgs.fetchzip {
     inherit (release) url hash;
     stripRoot = false;
   };
-  browser =
-    if pkgs.stdenv.hostPlatform.isLinux then
-      pkgs.playwright-driver.components.chromium-headless-shell.overrideAttrs { inherit src; }
-    else
-      src;
+  browser = pkgs.playwright-driver.components.chromium-headless-shell.overrideAttrs { inherit src; };
   fonts = pkgs.makeFontsConf { fontDirectories = [ pkgs.dejavu_fonts ]; };
 in
 {

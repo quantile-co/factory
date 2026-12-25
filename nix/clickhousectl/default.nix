@@ -5,14 +5,6 @@ let
       target = "x86_64-unknown-linux-musl";
       hash = "sha256-TBgqkFaTARPG1cZCrx7tQ5PkL4HozZd66CylOinKG5Q=";
     };
-    aarch64-linux = {
-      target = "aarch64-unknown-linux-musl";
-      hash = "sha256-/lZsopCCGDRGIcmWGsWtL5HOIORnf/cJQ19DmRYxmq8=";
-    };
-    aarch64-darwin = {
-      target = "aarch64-apple-darwin";
-      hash = "sha256-LSNWW0t3nJL2pC9JWj4qJFeS/g1aQ5H7dqxaWF7Sm6A=";
-    };
   };
 in
 {

@@ -28,12 +28,12 @@ in
           --find-links ${wheelhouse} 'experiential==${lock.version}'
         mkdir -p "$out/bin"
         makeWrapper "$out/libexec/exp/bin/exp" "$out/bin/exp" \
-          ${lib.optionalString pkgs.stdenv.isLinux "--prefix LD_LIBRARY_PATH : ${
+          --prefix LD_LIBRARY_PATH : ${
             lib.makeLibraryPath [
               pkgs.stdenv.cc.cc.lib
               pkgs.zlib
             ]
-          }"} \
+          } \
           --unset PYTHONPATH --unset PYTHONHOME --set PYTHONNOUSERSITE 1
         runHook postInstall
       '';

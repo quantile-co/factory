@@ -11,14 +11,6 @@ let
       target = "linux_amd64";
       hash = "sha256-j+C7yneYFfzRj9n4447bFQ834cQkg8IXmgGVotjohKY=";
     };
-    aarch64-linux = {
-      target = "linux_arm64";
-      hash = "sha256-RVRhdMdjQvKEZEgytlF/AX6hdYVnIhTh5ky/fANtC5U=";
-    };
-    aarch64-darwin = {
-      target = "darwin_arm64";
-      hash = "sha256-A/UEwCi4f3cU5JGy2haGPmpaMQGZmexvDHtUXyP/HVw=";
-    };
   };
 in
 {
@@ -59,16 +51,14 @@ in
           _factory_nixcache_setup() (
             set -euo pipefail
             export PATH=${
-              lib.makeBinPath (
-                [
-                  pkgs.namespace-cli
-                  pkgs.jq
-                  pkgs.curl
-                  pkgs.coreutils
-                  pkgs.diffutils
-                ]
-                ++ lib.optionals pkgs.stdenv.hostPlatform.isLinux [ pkgs.procps ]
-              )
+              lib.makeBinPath [
+                pkgs.namespace-cli
+                pkgs.jq
+                pkgs.curl
+                pkgs.coreutils
+                pkgs.diffutils
+                pkgs.procps
+              ]
             }:"$PATH"
             export NIXCACHE_BINARY=${lib.getExe cfg.package}
             workspace=$1
@@ -90,8 +80,6 @@ in
             if [[ ! $tenant =~ ^[A-Za-z0-9_-]+$ ]]; then exit 1; fi
             if [[ -n ''${XDG_CACHE_HOME:-} ]]; then
                 cache_root=$XDG_CACHE_HOME
-            elif [[ $OSTYPE == darwin* ]]; then
-                cache_root=$HOME/Library/Caches
             else
                 cache_root=$HOME/.cache
             fi

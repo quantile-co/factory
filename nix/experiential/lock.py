@@ -8,19 +8,15 @@ import tempfile
 import tomllib
 from urllib.parse import unquote, urlsplit
 
-from packaging.tags import compatible_tags, cpython_tags, mac_platforms
+from packaging.tags import compatible_tags, cpython_tags
 from packaging.utils import parse_wheel_filename
 
 
 def resolve(system, version, directory):
-    arch, os = system.split("-")
-    if os == "darwin":
-        target = "aarch64-apple-darwin"
-        platforms = list(mac_platforms((15, 0), "arm64"))
-    else:
-        target = f"{arch}-unknown-linux-gnu"
-        platforms = [f"manylinux_2_{minor}_{arch}" for minor in range(40, 16, -1)]
-        platforms += [f"manylinux2014_{arch}", f"linux_{arch}"]
+    arch = system.split("-")[0]
+    target = f"{arch}-unknown-linux-gnu"
+    platforms = [f"manylinux_2_{minor}_{arch}" for minor in range(40, 16, -1)]
+    platforms += [f"manylinux2014_{arch}", f"linux_{arch}"]
     tags = [*cpython_tags((3, 12), ["cp312"], platforms),
             *compatible_tags((3, 12), "cp312", platforms)]
     ranks = {tag: i for i, tag in enumerate(tags)}
@@ -48,7 +44,7 @@ if __name__ == "__main__":
     version = sys.argv[1]
     with tempfile.TemporaryDirectory() as tmp:
         resolved = {s: resolve(s, version, Path(tmp)) for s in
-                    ["x86_64-linux", "aarch64-linux", "aarch64-darwin"]}
+                    ["x86_64-linux"]}
     common = {k: v for k, v in next(iter(resolved.values())).items()
         if all(p.get(k) == v for p in resolved.values())}
     lock = {"version": version, "common": common,

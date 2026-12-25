@@ -64,28 +64,9 @@ it("wires explicit packages and local/generated files without repository policy"
       shell = map toString outputs.devShells.default.nativeBuildInputs;
       selected = [ (toString pkgs.hello) (toString outputs.packages.files) ];
       python = "\${pkgs.python3}/bin/python3";
-      libraries = pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux
-        (pkgs.lib.makeLibraryPath [ pkgs.stdenv.cc.cc.lib pkgs.zlib ] + ":");
-      darwinHook = (f.inputs.nixpkgs.lib.evalModules {
-        modules = [ f.nixModules.uv ];
-        specialArgs.pkgs = f.inputs.nixpkgs.legacyPackages.aarch64-darwin;
-      }).config.quantile-co.factory.uv.shellHook;
-      lighthouseLinuxOnly = builtins.hasAttr "google-lighthouse" f.packages.aarch64-linux
-        && !(builtins.hasAttr "google-lighthouse" f.packages.aarch64-darwin);
+      libraries = pkgs.lib.makeLibraryPath [ pkgs.stdenv.cc.cc.lib pkgs.zlib ] + ":";
     }`);
     expect(wiring.shell).toEqual(wiring.selected);
-    // Evaluate the generated Darwin hook without running a Darwin executable.
-    expect(
-      execFileSync(
-        "bash",
-        ["-c", `${wiring.darwinHook}\nprintf '%s' "$LD_LIBRARY_PATH"`],
-        {
-          env: { LD_LIBRARY_PATH: "/consumer/library" },
-          encoding: "utf8",
-        },
-      ),
-    ).toBe("/consumer/library");
-    expect(wiring.lighthouseLinuxOnly).toBe(true);
 
     const output = execFileSync(
       "nix",

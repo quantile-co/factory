@@ -10,11 +10,8 @@
     { factory, nixpkgs, ... }:
     let
       lib = nixpkgs.lib;
-      systems = [
-        "x86_64-linux"
-        "aarch64-linux"
-        "aarch64-darwin"
-      ];
+      # Linux x64 only for now, the one platform Factory's binaries target.
+      systems = [ "x86_64-linux" ];
       project =
         { config, pkgs, ... }:
         let

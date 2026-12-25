@@ -51,24 +51,15 @@ let
   nixcache = config.quantile-co.factory.nixcache;
   namespaceNix = cfg.nixCache == "namespace";
   unsignedDir = "\${{ github.ref == 'refs/heads/main' && format('{0}/unsigned', runner.temp) || '' }}";
-  # Runners are x86_64-linux, whatever system evaluates the flake.
-  x86 = import pkgs.path {
-    system = "x86_64-linux";
-    config.allowUnfree = true;
-  };
   # The workflow names their store paths, which Sign substitutes with
   # signature checks; it never evaluates or builds them.
   signTools = builtins.mapAttrs (_: builtins.unsafeDiscardStringContext) {
-    bun = "${x86.bun}";
+    bun = "${pkgs.bun}";
     # npm ships with Node; Push > npm stages with it.
-    npm = "${x86.nodejs_26}";
-    nsc = "${x86.namespace-cli}";
-    skopeo = "${x86.skopeo}";
-    nixcache = "${(lib.evalModules {
-      specialArgs.pkgs = x86;
-      modules = [ ../../nixcache ];
-    }).config.quantile-co.factory.nixcache.package
-    }";
+    npm = "${pkgs.nodejs_26}";
+    nsc = "${pkgs.namespace-cli}";
+    skopeo = "${pkgs.skopeo}";
+    nixcache = "${nixcache.package}";
   };
   # A statically linked Nix, so nothing on the runner decides what Sign runs.
   # cache.nixos.org serves it content-addressed: the NAR of
@@ -104,7 +95,7 @@ let
   # file from glibc's path under /nix, which the real glibc doesn't have, so
   # a planted one means a planted /nix. Its tunables load no code, but the
   # step clears /nix rather than run with them.
-  glibc = builtins.unsafeDiscardStringContext "${x86.stdenv.cc.libc}";
+  glibc = builtins.unsafeDiscardStringContext "${pkgs.stdenv.cc.libc}";
   checkVolumeScript = workflow: ''
     tools="$RUNNER_TEMP/tools"
     ${

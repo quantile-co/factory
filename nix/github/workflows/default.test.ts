@@ -47,7 +47,7 @@ function namespaceWorkflows(
         "--expr",
         `let
       flake = builtins.getFlake ${JSON.stringify(`git+file://${root}`)};
-      pkgs = import flake.inputs.nixpkgs { system = "aarch64-linux"; };
+      pkgs = import flake.inputs.nixpkgs { system = "x86_64-linux"; config.allowUnfree = true; };
       workflows = (pkgs.lib.evalModules {
         specialArgs = { inherit pkgs; };
         modules = [
