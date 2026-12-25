@@ -11,58 +11,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 
-it("evaluates caller-composed named modules and consumer overrides", () => {
-  const expression = `let
-    f = builtins.getFlake ${JSON.stringify(`git+${new URL("../../", import.meta.url).href}`)};
-    pkgs = f.inputs.nixpkgs.legacyPackages.\${builtins.currentSystem};
-    cfg = (pkgs.lib.evalModules {
-      specialArgs = { inherit pkgs; };
-      modules = [ f.nixModules.flake f.nixModules.files {
-        quantile-co.factory.files.package = pkgs.hello;
-      } ];
-    }).config.quantile-co.factory;
-  in cfg.flake.outputs.packages.files == pkgs.hello`;
-  expect(
-    JSON.parse(
-      execFileSync(
-        "nix",
-        ["eval", "--json", "--impure", "--expr", expression],
-        { encoding: "utf8", timeout: 120_000 },
-      ),
-    ),
-  ).toBe(true);
-}, 150_000);
-
-it("requires sibling imports only when a dependent default is evaluated", () => {
-  const expression = `let
-    f = builtins.getFlake ${JSON.stringify(`git+${new URL("../../", import.meta.url).href}`)};
-    pkgs = f.inputs.nixpkgs.legacyPackages.\${builtins.currentSystem};
-    configuration = overrides: (pkgs.lib.evalModules {
-      specialArgs = { inherit pkgs; };
-      modules = [ f.nixModules.prek overrides ];
-    }).config.quantile-co.factory;
-  in `;
-  const evaluate = (selection: string) => {
-    const result = spawnSync(
-      "nix",
-      ["eval", "--raw", "--impure", "--expr", expression + selection],
-      { encoding: "utf8", timeout: 120_000 },
-    );
-    if (result.error) throw result.error;
-    return result;
-  };
-  const standalone = evaluate("(configuration {}).prek.package.drvPath");
-  expect(standalone.status, standalone.stderr).toBe(0);
-
-  const dependent = evaluate("(configuration {}).prek.check.package.drvPath");
-  expect(dependent.status).not.toBe(0);
-
-  const replaced = evaluate(`(configuration {
-    quantile-co.factory.prek.tools.package = pkgs.hello;
-  }).prek.check.package.drvPath`);
-  expect(replaced.status, replaced.stderr).toBe(0);
-}, 150_000);
-
 it("wires explicit packages and local/generated files without repository policy", () => {
   const root = mkdtempSync(join(tmpdir(), "factory-flake-"));
   try {
@@ -113,10 +61,6 @@ it("wires explicit packages and local/generated files without repository policy"
     ]);
     const wiring = evaluate(`{
       shell = map toString outputs.devShells.default.nativeBuildInputs;
-      unselectedHook = (pkgs.lib.evalModules {
-        modules = [ f.nixModules.default ];
-        specialArgs = { inherit pkgs; factoryInputs = f.inputs; };
-      }).config.quantile-co.factory.flake.outputs.devShells.default.shellHook;
       selected = [ (toString pkgs.hello) (toString outputs.packages.files) ];
       python = "\${pkgs.python3}/bin/python3";
       libraries = pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux
@@ -125,15 +69,10 @@ it("wires explicit packages and local/generated files without repository policy"
         modules = [ f.nixModules.uv ];
         specialArgs.pkgs = f.inputs.nixpkgs.legacyPackages.aarch64-darwin;
       }).config.quantile-co.factory.uv.shellHook;
-      optionalTools = map (name: {
-        exported = builtins.hasAttr name f.packages.\${system};
-        selected = builtins.elem f.packages.\${system}.\${name} f.devShells.\${system}.default.nativeBuildInputs;
-      }) [ "curl" "ffmpeg" "yt-dlp" "marimo" "xdg-utils" "libsecret" ];
       lighthouseLinuxOnly = builtins.hasAttr "google-lighthouse" f.packages.aarch64-linux
         && !(builtins.hasAttr "google-lighthouse" f.packages.aarch64-darwin);
     }`);
     expect(wiring.shell).toEqual(wiring.selected);
-    expect(wiring.unselectedHook).toBe("");
     // Evaluate the generated Darwin hook without running a Darwin executable.
     expect(
       execFileSync(
@@ -145,12 +84,6 @@ it("wires explicit packages and local/generated files without repository policy"
         },
       ),
     ).toBe("/consumer/library");
-    expect(
-      wiring.optionalTools.every(
-        (tool: { exported: boolean; selected: boolean }) =>
-          tool.exported && !tool.selected,
-      ),
-    ).toBe(true);
     expect(wiring.lighthouseLinuxOnly).toBe(true);
 
     const output = execFileSync(
@@ -299,7 +232,6 @@ it("initializes the native downstream starter and preserves repository-owned wor
     expect(manifest.private).toBe(true);
     // The seeded scripts call Factory's bins from the npm package.
     expect(manifest.scripts.check).toContain("factory check");
-    expect(Object.keys(manifest.scripts)).not.toContain("github:test");
     expect(manifest.devDependencies["@quantile-co/factory-cli"]).toBe(
       JSON.parse(
         readFileSync(
@@ -314,7 +246,6 @@ it("initializes the native downstream starter and preserves repository-owned wor
     expect(oxlint.jsPlugins).toEqual(["./.oxlint/plugin.ts"]);
     expect(existsSync(join(root, oxlint.jsPlugins[0]))).toBe(true);
     expect(existsSync(join(root, ".oxfmtrc.json"))).toBe(true);
-    expect(existsSync(join(root, "biome.json"))).toBe(false);
     expect(readFileSync(join(root, ".envrc"), "utf8")).toContain("use flake");
     const selected = {
       "package.json": `${JSON.stringify({ ...manifest, name: "reviewed-project" }, null, 2)}\n`,

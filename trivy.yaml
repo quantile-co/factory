@@ -8,8 +8,6 @@ misconfiguration:
     - azure-arm
     - cloudformation
     - dockerfile
-    - helm
-    - kubernetes
     - terraform
     - ansible
 pkg:
@@ -30,11 +28,6 @@ scan:
     - "**/target"
     - "**/.next"
     - result
-  # Semgrep rule fixtures deliberately contain insecure manifests.
-  skip-files:
-    - nix/semgrep/fixtures/k8s/docker-socket-hostpath.test.yaml
-    - nix/semgrep/fixtures/k8s/host-namespaces.test.yaml
-    - nix/semgrep/fixtures/k8s/privileged-container.test.yaml
   skip-version-check: true
 severity: [HIGH, CRITICAL]
 exit-code: 1

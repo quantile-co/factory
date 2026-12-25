@@ -1,7 +1,7 @@
 # Prek template; copying it does not install hooks.
 # quantile.prek.withPrePush enables selected manual checks at pre-push.
-# Kubeconform needs local schemas, OPA/Conftest need policy arguments,
-# and Prettier needs a selected CLI and pathspecs.
+# Most hooks run one factory check; `factory check` itself runs every check
+# whose config exists, so they stay manual. Conftest takes workload pathspecs.
 default_stages: [pre-push]
 repos:
   - repo: local
@@ -31,31 +31,30 @@ repos:
         entry: destroyed-symlinks
         language: system
         types: [file]
-      - id: check-vcs-permalinks
+      - id: permalinks
         name: Check GitHub permalinks
-        entry: check-github-permalinks
+        entry: factory check --only permalinks
         language: system
-        args:
-          - >-
-            github\.com/[^/[:space:]<>"'`]+/[^/[:space:]<>"'`]+/(blob|tree)/[^/[:space:]?#<>"'`()]+
-        # Copied Semgrep packs retain upstream documentation links.
-        exclude: '(^\.gitignore$|^\.semgrep/packs/)'
+        stages: [manual]
+        pass_filenames: false
+        always_run: true
       - id: gitleaks
         name: Full-history and working-tree secret scanning
-        entry: check-gitleaks
+        entry: factory check --only gitleaks
         language: system
+        stages: [manual]
         pass_filenames: false
         always_run: true
       - id: clang-format
         name: Check C/C++ formatting
-        entry: check-clang-format
+        entry: factory check --only clang-format
         language: system
         stages: [manual]
         pass_filenames: false
         always_run: true
       - id: clang-tidy
         name: Analyze C/C++ translation units
-        entry: check-clang-tidy
+        entry: factory check --only clang-tidy
         language: system
         stages: [manual]
         pass_filenames: false
@@ -82,14 +81,14 @@ repos:
         always_run: true
       - id: wabt
         name: Validate WebAssembly text modules
-        entry: check-wabt
+        entry: factory check --only wabt
         language: system
         stages: [manual]
         pass_filenames: false
         always_run: true
       - id: wasm-tools
         name: Validate WebAssembly binary modules
-        entry: check-wasm-tools
+        entry: factory check --only wasm-tools
         language: system
         stages: [manual]
         pass_filenames: false
@@ -116,8 +115,8 @@ repos:
         pass_filenames: false
         always_run: true
       - id: typescript
-        name: Check selected TypeScript projects
-        entry: check-typescript
+        name: Type-check TypeScript
+        entry: factory check --only typescript
         language: system
         stages: [manual]
         pass_filenames: false
@@ -143,28 +142,20 @@ repos:
         stages: [manual]
         pass_filenames: false
         always_run: true
-      - id: check-json
+      - id: json
         name: Check strict JSON
-        entry: check-json
-        language: system
-        stages: [pre-push]
-        types: [json]
-        exclude: 'tsconfig\.json$'
-      - id: kubeconform
-        name: Kubernetes manifest validation
-        entry: check-k8s
+        entry: factory check --only json
         language: system
         stages: [manual]
-        types: [text]
-        files: '^k8s/.*\.(ya?ml|json)$'
-        # args: [-schema-location, LOCAL_SCHEMA_TEMPLATE]
+        pass_filenames: false
+        always_run: true
       - id: keep-sorted
         name: Check annotated blocks are sorted
-        entry: keep-sorted --mode lint
+        entry: factory check --only keep-sorted
         language: system
         stages: [manual]
-        types: [text]
-        exclude: '^$'
+        pass_filenames: false
+        always_run: true
       - id: markdown
         name: Markdown linting
         entry: factory check --only markdown
@@ -195,14 +186,15 @@ repos:
         always_run: true
       - id: conftest
         name: Check policy against selected workloads
-        entry: check-opa
+        entry: factory check --only conftest
         language: system
         stages: [manual]
         pass_filenames: false
         always_run: true
-      - id: opa-tests
+        # args: [WORKLOAD_PATHSPEC]
+      - id: opa
         name: Run policy unit tests
-        entry: test-opa
+        entry: factory check --only opa
         language: system
         stages: [manual]
         pass_filenames: false
@@ -222,37 +214,37 @@ repos:
         pass_filenames: false
         always_run: true
       - id: prettier
-        name: Check selected Prettier formats
-        entry: check-prettier
+        name: Check Prettier formatting
+        entry: factory check --only prettier
         language: system
         stages: [manual]
         pass_filenames: false
         always_run: true
       - id: ruff
         name: Check Python lint
-        entry: check-python-ruff
+        entry: factory check --only ruff
         language: system
         stages: [manual]
         pass_filenames: false
         always_run: true
       - id: ruff-format
         name: Check Python formatting
-        entry: check-python-format
+        entry: factory check --only ruff-format
         language: system
         stages: [manual]
         pass_filenames: false
         always_run: true
       - id: mypy
         name: Check Python types
-        entry: check-python-mypy
+        entry: factory check --only mypy
         language: system
         stages: [manual]
         pass_filenames: false
         always_run: true
       - id: commitizen
-        name: Check pushed Conventional Commits
-        entry: check-commitizen-push
+        name: Check unpushed Conventional Commits
+        entry: factory check --only commitizen
         language: system
-        stages: [pre-push]
+        stages: [manual]
         pass_filenames: false
         always_run: true

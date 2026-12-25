@@ -142,19 +142,6 @@
     "typescript.react.security.audit.react-unsanitized-property.react-unsanitized-property": "typescript/react/security/audit/react-unsanitized-property.yaml",
     "typescript.react.security.react-insecure-request.react-insecure-request": "typescript/react/security/react-insecure-request.yaml"
   },
-  "kubernetes": {
-    "yaml.kubernetes.security.allow-privilege-escalation.allow-privilege-escalation": "yaml/kubernetes/security/allow-privilege-escalation.yaml",
-    "yaml.kubernetes.security.exposing-docker-socket-hostpath.exposing-docker-socket-hostpath": "yaml/kubernetes/security/exposing-docker-socket-hostpath.yaml",
-    "yaml.kubernetes.security.hostipc-pod.hostipc-pod": "yaml/kubernetes/security/hostipc-pod.yaml",
-    "yaml.kubernetes.security.hostnetwork-pod.hostnetwork-pod": "yaml/kubernetes/security/hostnetwork-pod.yaml",
-    "yaml.kubernetes.security.hostpid-pod.hostpid-pod": "yaml/kubernetes/security/hostpid-pod.yaml",
-    "yaml.kubernetes.security.privileged-container.privileged-container": "yaml/kubernetes/security/privileged-container.yaml",
-    "yaml.kubernetes.security.run-as-non-root.run-as-non-root": "yaml/kubernetes/security/run-as-non-root.yaml",
-    "yaml.kubernetes.security.seccomp-confinement-disabled.seccomp-confinement-disabled": "yaml/kubernetes/security/seccomp-confinement-disabled.yaml",
-    "yaml.kubernetes.security.skip-tls-verify-cluster.skip-tls-verify-cluster": "yaml/kubernetes/security/skip-tls-verify-cluster.yaml",
-    "yaml.kubernetes.security.skip-tls-verify-service.skip-tls-verify-service": "yaml/kubernetes/security/skip-tls-verify-service.yaml",
-    "yaml.kubernetes.security.writable-filesystem-container.writable-filesystem-container": "yaml/kubernetes/security/writable-filesystem-container.yaml"
-  },
   "owasp-top-ten": {
     "bash.curl.security.curl-eval.curl-eval": "bash/curl/security/curl-eval.yaml",
     "clojure.lang.security.documentbuilderfactory-xxe.documentbuilderfactory-xxe": "clojure/lang/security/documentbuilderfactory-xxe.yaml",

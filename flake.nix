@@ -121,11 +121,6 @@
               docker-client = pkgs.docker-client;
               skopeo = pkgs.skopeo;
               web-image = factory.web.image;
-              k9s = pkgs.k9s;
-              kubernetes-helm = pkgs.kubernetes-helm;
-              kustomize = pkgs.kustomize;
-              minikube = pkgs.minikube;
-              tilt = pkgs.tilt;
               ngrok = pkgs.ngrok;
               nssTools = pkgs.nssTools;
               stripe-cli = pkgs.stripe-cli;
@@ -187,9 +182,10 @@
                 factory.experiential.package
                 factory.prek.package
                 factory.prek.tools.package
-                factory.nixfmt.package
-                factory.deadnix.package
-                factory.statix.package
+                pkgs.commitizen
+                pkgs.nixfmt
+                pkgs.deadnix
+                pkgs.statix
                 factory.editorconfig.checker.package
                 factory.markdownlint-cli2.package
               ];
@@ -321,8 +317,6 @@
         clang-tidy = ./nix/clang-tidy;
         clickhousectl = ./nix/clickhousectl;
         commitizen = ./nix/commitizen;
-        conftest = ./nix/conftest;
-        deadnix = ./nix/deadnix;
         direnv = ./nix/direnv;
         editorconfig = ./nix/editorconfig;
         emscripten = ./nix/emscripten;
@@ -331,21 +325,14 @@
         git = ./nix/git;
         github = ./nix/github;
         gitleaks = ./nix/gitleaks;
-        gofumpt = ./nix/gofumpt;
-        goimports = ./nix/goimports;
         golangci-lint = ./nix/golangci-lint;
         husky = ./nix/husky;
-        keep-sorted = ./nix/keep-sorted;
         knip = ./nix/knip;
-        kubeconform = ./nix/kubeconform;
-        kubectl = ./nix/kubectl;
         langfuse = ./nix/langfuse;
         license = ./nix/license;
         markdownlint-cli2 = ./nix/markdownlint-cli2;
         mypy = ./nix/mypy;
         nixcache = ./nix/nixcache;
-        nixfmt = ./nix/nixfmt;
-        opa = ./nix/opa;
         oxfmt = ./nix/oxfmt;
         oxlint = ./nix/oxlint;
         playwright = ./nix/playwright;
@@ -360,8 +347,6 @@
         ruff = ./nix/ruff;
         semgrep = ./nix/semgrep;
         shellcheck = ./nix/shellcheck;
-        shfmt = ./nix/shfmt;
-        statix = ./nix/statix;
         taplo = ./nix/taplo;
         trivy = ./nix/trivy;
         turbo = ./nix/turbo;
@@ -369,8 +354,6 @@
         typos = ./nix/typos;
         uv = ./nix/uv;
         vale = ./nix/vale;
-        wabt = ./nix/wabt;
-        wasm-tools = ./nix/wasm-tools;
         web = ./nix/web;
         yamllint = ./nix/yamllint;
       };

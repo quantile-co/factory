@@ -30,7 +30,13 @@ valid_name() {
     done
 }
 
-# Whether target holds exactly source's files and bytes, with no symlinks.
+# Executable regular files under path, relative to it, one per line.
+executables() {
+    find -L "$1" ! -type d -perm -u+x -printf '/%P\n' | LC_ALL=C sort
+}
+
+# Whether target holds exactly source's files, bytes and executable bits,
+# with no symlinks.
 matches() {
     local source=$1 target=$2
     [[ -e $target && -z $(find "$target" -type l -print -quit) ]] || return 1
@@ -39,13 +45,14 @@ matches() {
     else
         [[ -f $source && -f $target ]] || return 1
     fi
-    diff -rq -- "$source" "$target" >/dev/null 2>&1
+    diff -rq -- "$source" "$target" >/dev/null 2>&1 &&
+        [[ $(executables "$source") == "$(executables "$target")" ]]
 }
 
-# Whether the index differs from source: other files, or other bytes. Each
+# Whether the index differs from source: other files, bytes or modes. Each
 # entry of index is git ls-files -s output, "MODE OBJECT STAGE<tab>PATH".
 indexed_drift() {
-    local name=$1 source=$2 file entry object
+    local name=$1 source=$2 file entry object staged path
     shift 2
     local -a index=("$@") expected=()
     if [[ -d $source ]]; then
@@ -59,9 +66,10 @@ indexed_drift() {
     for file in "${!expected[@]}"; do
         entry=${index[file]}
         [[ ${entry#*$'\t'} == "${expected[file]}" ]] || return 0
-        read -r _ object _ <<<"${entry%%$'\t'*}"
-        [[ $(git hash-object --no-filters -- "$source${expected[file]#"$name"}") == "$object" ]] ||
-            return 0
+        read -r staged object _ <<<"${entry%%$'\t'*}"
+        path=$source${expected[file]#"$name"}
+        [[ $(git hash-object --no-filters -- "$path") == "$object" ]] || return 0
+        if [[ -x $path ]]; then [[ $staged == 100755 ]] || return 0; else [[ $staged == 100644 ]] || return 0; fi
     done
     return 1
 }

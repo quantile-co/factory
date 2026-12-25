@@ -1,11 +1,13 @@
 import { execFileSync } from "node:child_process";
 import {
+  chmodSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   readlinkSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -93,6 +95,25 @@ test("check catches indexed copy drift even after direnv refreshes the working t
   manageFiles(root, entries, "write");
   expect(readFileSync(join(root, "config.txt"), "utf8")).toBe("expected\n");
   expect(() => manageFiles(root, entries, "check")).toThrow("config.txt");
+});
+
+test("copy restores an executable bit lost in the working tree or the index", () => {
+  const { root, source } = fixture();
+  const hook = join(source, "hook");
+  writeFileSync(hook, "#!/bin/sh\n");
+  chmodSync(hook, 0o555);
+  const entries: Record<string, FileEntry> = {
+    "hook.sh": { mode: "copy", source: hook },
+  };
+  manageFiles(root, entries, "write");
+  execFileSync("git", ["add", "hook.sh"], { cwd: root });
+  manageFiles(root, entries, "check");
+  chmodSync(join(root, "hook.sh"), 0o644);
+  expect(() => manageFiles(root, entries, "check")).toThrow("hook.sh");
+  manageFiles(root, entries, "write");
+  expect(statSync(join(root, "hook.sh")).mode & 0o100).toBe(0o100);
+  execFileSync("git", ["update-index", "--chmod=-x", "hook.sh"], { cwd: root });
+  expect(() => manageFiles(root, entries, "check")).toThrow("hook.sh");
 });
 
 test("every copied directory member must be committed", () => {

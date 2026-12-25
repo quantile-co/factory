@@ -4,6 +4,7 @@ useDefault = true
 # A Namespace Vault object ID names a secret without holding it, but
 # generic-api-key flags some IDs, such as sec_nbsm8f42nk. Allow only whole
 # lines that set the Nix cache signing secret to one ID.
+# NIX_CACHE_SIGNING_SECRET is the variable older workflows in history set.
 [[allowlists]]
 description = "Namespace Vault object IDs for the Nix cache signing secret"
 regexTarget = "line"

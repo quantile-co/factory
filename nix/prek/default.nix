@@ -6,25 +6,6 @@
 }:
 let
   cfg = config.quantile-co.factory.prek;
-  permalinks = pkgs.writeShellApplication {
-    name = "check-github-permalinks";
-    runtimeInputs = [ pkgs.gnugrep ];
-    text = ''
-      pattern="''${1:?Native Prek config must supply a GitHub permalink regex}"
-      shift
-      status=0
-      for path in "$@"; do
-        found=0
-        links=$(grep -I -oE "$pattern" -- "$path") || found=$?
-        if [ "$found" -gt 1 ]; then exit "$found"; fi
-        if [ -n "$links" ] && printf '%s\n' "$links" | grep -vE '/(blob|tree)/[a-f0-9]{40}$' > /dev/null; then
-          printf 'Non-permanent VCS link in %s; use a full commit SHA.\n' "$path" >&2
-          status=1
-        fi
-      done
-      exit "$status"
-    '';
-  };
 in
 {
   options.quantile-co.factory.prek = {
@@ -62,7 +43,7 @@ in
             fi
             if yq -e '.repos[].hooks[] | select(.id == strenv(HOOK_ID)) | .stages | contains(["pre-push"])' "$out" > /dev/null; then
               :
-            elif yq -e '.repos[].hooks[] | select(.id == strenv(HOOK_ID)) | select((.stages | length) == 0) | .id' "$out" > /dev/null &&
+            elif yq -e '.repos[].hooks[] | select(.id == strenv(HOOK_ID)) | select((.stages // []) | length == 0) | .id' "$out" > /dev/null &&
                 yq -e '.default_stages | contains(["pre-push"])' "$out" > /dev/null; then
               :
             elif yq -e '.repos[].hooks[] | select(.id == strenv(HOOK_ID)) | select((.stages | length) == 1 and (.stages | contains(["manual"]))) | .id' "$out" > /dev/null; then
@@ -77,53 +58,8 @@ in
     };
     tools.package = lib.mkOption {
       type = lib.types.package;
-      default = pkgs.symlinkJoin {
-        name = "git-hook-tools";
-        paths = [
-          pkgs.python3Packages.pre-commit-hooks
-          config.quantile-co.factory.commitizen.package
-          config.quantile-co.factory.commitizen.prePush.package
-          permalinks
-          config.quantile-co.factory.gitleaks.check.package
-        ];
-      };
-      description = "Executables referenced by the native Prek hook template.";
-    };
-    check.package = lib.mkOption {
-      type = lib.types.package;
-      default = pkgs.writeShellApplication {
-        name = "check-git-hooks";
-        runtimeInputs = [
-          pkgs.git
-          cfg.package
-          cfg.tools.package
-        ];
-        text = ''
-          cd "$(git rev-parse --show-toplevel)"
-          config="''${PREK_CONFIG_FILE:-.pre-commit-config.yaml}"
-          test -f "$config" || { echo "Missing native Prek config: $config" >&2; exit 1; }
-          prek --config "$config" run --all-files --hook-stage pre-push
-        '';
-      };
-      description = "Run Prek pre-push checks without uploading LFS objects.";
-    };
-    checkJson.package = lib.mkOption {
-      type = lib.types.package;
-      default = pkgs.writeShellApplication {
-        name = "check-json";
-        runtimeInputs = [
-          cfg.package
-          pkgs.python3Packages.pre-commit-hooks
-          pkgs.git
-        ];
-        text = ''
-          cd "$(git rev-parse --show-toplevel)"
-          config="''${PREK_CONFIG_FILE:-.pre-commit-config.yaml}"
-          test -f "$config" || { echo "Missing native Prek config: $config" >&2; exit 1; }
-          prek --config "$config" run check-json --all-files --hook-stage pre-push
-        '';
-      };
-      description = "Read-only strict JSON validation from the consumer's Prek configuration.";
+      default = pkgs.python3Packages.pre-commit-hooks;
+      description = "pre-commit-hooks executables the native Prek hook template and factory check's json check run.";
     };
   };
 }

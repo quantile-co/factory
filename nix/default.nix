@@ -8,8 +8,6 @@
     ./clang-tidy
     ./clickhousectl
     ./commitizen
-    ./conftest
-    ./deadnix
     ./direnv
     ./editorconfig
     ./emscripten
@@ -19,21 +17,14 @@
     ./git
     ./github
     ./gitleaks
-    ./gofumpt
-    ./goimports
     ./golangci-lint
     ./husky
-    ./keep-sorted
     ./knip
-    ./kubeconform
-    ./kubectl
     ./langfuse
     ./license
     ./markdownlint-cli2
     ./mypy
     ./nixcache
-    ./nixfmt
-    ./opa
     ./oxfmt
     ./oxlint
     ./playwright
@@ -48,8 +39,6 @@
     ./ruff
     ./semgrep
     ./shellcheck
-    ./shfmt
-    ./statix
     ./taplo
     ./trivy
     ./turbo
@@ -57,8 +46,6 @@
     ./typos
     ./uv
     ./vale
-    ./wabt
-    ./wasm-tools
     ./web
     ./yamllint
   ];

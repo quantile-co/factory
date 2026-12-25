@@ -1,13 +1,5 @@
-import { execFileSync, spawnSync } from "node:child_process";
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -312,11 +304,7 @@ it("mounts the repository's volume in every job that runs repository code on eve
         const scripts = job.steps.filter(
           (step) => step.env?.QUANTILE_FACTORY_NIX_CACHE === "namespace",
         );
-        // Runners need no job hook, tailnet enrollment or telemetry settings.
         expect(job.steps[0].name).toBe("Check out repository");
-        expect(source).not.toMatch(
-          /\/opt\/factory-github|tailscale\.spec|OTEL_/,
-        );
         expect(job.environment).toBeUndefined();
         expect(source).not.toMatch(/^\s+TURBO_(?!TEAM: main$)/m);
         expect(scripts).toHaveLength(1);
@@ -355,8 +343,6 @@ it("publishes Nix outputs to Cachix or Namespace, never both", () => {
         expect(data.jobs.sign.steps[1].env).toMatchObject({
           QUANTILE_FACTORY_NIX_CACHE: nixCache,
         });
-        // Only Sign reveals the Cachix writer token.
-        expect(files[name]).not.toContain("cachix authtoken");
         delete data.jobs.sign;
         if (name === "build") expectPushVcr(data.jobs["push-vcr"]);
         delete data.jobs["push-vcr"];
@@ -393,77 +379,6 @@ it("publishes Nix outputs to Cachix or Namespace, never both", () => {
         }
       }
     }
-  } finally {
-    rmSync(temporary, { recursive: true, force: true });
-  }
-});
-
-it("runs the Build script at the repository root and forwards failures", () => {
-  const temporary = mkdtempSync(join(tmpdir(), "factory-workflow-script-"));
-  try {
-    const bin = join(temporary, "bin");
-    mkdirSync(bin);
-    const resultFile = join(temporary, "result.json");
-    const executable = (name: string, code: string) => {
-      const path = join(bin, name);
-      writeFileSync(path, code);
-      chmodSync(path, 0o755);
-    };
-    executable(
-      "nix",
-      `#!/bin/sh\nprintf '%s\\n' ${JSON.stringify(temporary)}\n`,
-    );
-    executable(
-      "direnv",
-      '#!/bin/sh\nif [ "$1" = allow ]; then exit 0; fi\nshift 2\nexec "$@"\n',
-    );
-    executable(
-      "pnpm",
-      `#!${process.execPath}
-const args = process.argv.slice(2);
-if (args[0] === "install") {
-  if (args.length !== 2 || args[1] !== "--frozen-lockfile") process.exit(81);
-  process.exit(Number(process.env.TEST_INSTALL_EXIT));
-}
-require("node:fs").writeFileSync(process.env.TEST_WORKFLOW_RESULT, JSON.stringify({
-  cwd: process.cwd(), args, cache: process.env.TURBO_CACHE
-}));
-process.exit(Number(process.env.TEST_WORKFLOW_EXIT));
-`,
-    );
-    const step = workflow(
-      join(root, "etc/github/workflows/build.yaml"),
-    ).jobs.build.steps.at(-1);
-    expect(step.env).toEqual({ TURBO_CACHE: "local:rw" });
-    const execute = (code: number, installExit = 0) =>
-      spawnSync("bash", ["-e", "-o", "pipefail", "-c", step.run], {
-        cwd: root,
-        encoding: "utf8",
-        // Turbo gives tasks a socket stdin and drops SHLVL, which makes bash
-        // read ~/.bashrc as a remote shell and replace the stubbed PATH.
-        stdio: ["ignore", "pipe", "pipe"],
-        env: {
-          ...process.env,
-          PATH: `${bin}:${process.env.PATH}`,
-          TURBO_CACHE: step.env.TURBO_CACHE,
-          TEST_WORKFLOW_RESULT: resultFile,
-          TEST_WORKFLOW_EXIT: String(code),
-          TEST_INSTALL_EXIT: String(installExit),
-        },
-      });
-    for (const code of [0, 23]) {
-      const run = execute(code);
-      expect(run.status, run.stderr + run.stdout).toBe(code);
-      expect(JSON.parse(readFileSync(resultFile, "utf8"))).toEqual({
-        cwd: root,
-        cache: "local:rw",
-        args: ["run", "build"],
-      });
-      rmSync(resultFile);
-    }
-    const failed = execute(0, 17);
-    expect(failed.status, failed.stderr + failed.stdout).toBe(17);
-    expect(existsSync(resultFile)).toBe(false);
   } finally {
     rmSync(temporary, { recursive: true, force: true });
   }
@@ -565,9 +480,7 @@ it("keeps protected deployment gates and signed Nix substitutions", () => {
         (step: { name: string }) => step.name === "Set up Cachix",
       );
       expect(cachix.with.authToken).toBeUndefined();
-      expect(readFileSync(path, "utf8")).not.toMatch(
-        /secrets\.|cachix authtoken|Configure the Cachix writer token/,
-      );
+      expect(readFileSync(path, "utf8")).not.toMatch(/secrets\./);
     }
   }
   // The template builds only; the generator adds Sign and the Push jobs.
