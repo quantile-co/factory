@@ -1,7 +1,14 @@
-// The factory command, `factory check` and `factory files`, compiled with
-// Bun into one binary that carries Commander and Shared's features.
+// The factory command, `factory check`, `factory files` and `factory amp`,
+// compiled with Bun into one binary that carries Commander and Shared's
+// features.
 import { execFileSync } from "node:child_process";
+import { join } from "node:path";
 import { Command, InvalidArgumentError } from "commander";
+import {
+  readNixcacheConfig,
+  runNixcache,
+  startNixcache,
+} from "#shared/features/amp/server/nixcache.ts";
 import {
   CommandFailure,
   check,
@@ -20,13 +27,25 @@ import { version } from "../package.json" with { type: "json" };
  */
 const manifestVariable = "QUANTILE_FACTORY_FILES";
 
+/** The Namespace cache reader config Factory's Nix dev shell exports. */
+const nixcacheVariable = "QUANTILE_FACTORY_AMP_NIXCACHE";
+
+// A shell command that runs this same factory command, compiled or not.
+function self(args: readonly string[]): string {
+  const compiled = process.argv[1]?.startsWith("/$bunfs/") ?? false;
+  const words = compiled
+    ? [process.execPath, ...args]
+    : [process.execPath, ...process.execArgv, process.argv[1] ?? "", ...args];
+  return words.map((word) => `'${word.replaceAll("'", `'\\''`)}'`).join(" ");
+}
+
 function root(): string {
   return execFileSync("git", ["rev-parse", "--show-toplevel"], {
     encoding: "utf8",
   }).trim();
 }
 
-/** The factory command line: `factory check` and `factory files`. */
+/** The factory command line: `factory check`, `factory files` and `factory amp`. */
 export function program(): Command {
   const known = (value: string) => {
     if (!checkNames.includes(value))
@@ -83,6 +102,47 @@ export function program(): Command {
           if (action === "write") writeFiles(process.cwd(), manifest);
           else checkFiles(root(), manifest);
         }),
+    )
+    .addCommand(
+      new Command("amp").description("Commands for Amp orbs.").addCommand(
+        new Command("nixcache")
+          .description(
+            "Start the orb's read-only Namespace cache reader, or run it as the orb service.",
+          )
+          .argument("<action>", "start or run", (value: string) => {
+            if (value !== "start" && value !== "run")
+              throw new InvalidArgumentError("expected start or run");
+            return value;
+          })
+          .requiredOption(
+            "--config <path>",
+            `the reader config Nix wrote; defaults to $${nixcacheVariable}`,
+            process.env[nixcacheVariable],
+          )
+          .action(
+            async (action: string, options: { readonly config: string }) => {
+              // The reader runs only in an Amp orb, which grants its identity.
+              if (process.env.AMP_ORB !== "1") return;
+              // XDG base directories, where an empty value means unset.
+              const base = (variable: string, fallback: string) => {
+                const value = process.env[variable];
+                return value === undefined || value === ""
+                  ? join(process.env.HOME ?? "", fallback)
+                  : value;
+              };
+              const reader = readNixcacheConfig(options.config, {
+                configHome: base("XDG_CONFIG_HOME", ".config"),
+                cacheHome: base("XDG_CACHE_HOME", ".cache"),
+              });
+              if (action === "start")
+                startNixcache(
+                  reader,
+                  `exec ${self(["amp", "nixcache", "run", "--config", options.config])}`,
+                );
+              else process.exitCode = await runNixcache(reader);
+            },
+          ),
+      ),
     );
 }
 

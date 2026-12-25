@@ -9,7 +9,7 @@
     shellHook = lib.mkOption {
       type = lib.types.lines;
       default = ''
-        # Amp orbs read the Namespace cache with the token factory-amp-nixcache
+        # Amp orbs read the Namespace cache with the token `factory amp nixcache`
         # writes; without one, Turbo stays local.
         if [[ ''${AMP_ORB:-} == 1 ]]; then
           export TURBO_CACHE="''${TURBO_CACHE:-local:rw,remote:r}"

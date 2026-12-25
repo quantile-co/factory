@@ -117,6 +117,7 @@
             flake.devShell = {
               shellHook = lib.concatStringsSep "\n" [
                 factory.files.shellHook
+                factory.amp.nixcache.shellHook
                 factory.uv.shellHook
                 factory.turbo.shellHook
                 # Worker compiles with the pinned Bun's unpatched release
@@ -141,7 +142,6 @@
                 pkgs.nix
                 pkgs.namespace-cli
                 factory.nixcache.package
-                factory.amp.nixcache.package
                 pkgs.nodejs_26
                 pkgs.bun
                 pkgs.pnpm
