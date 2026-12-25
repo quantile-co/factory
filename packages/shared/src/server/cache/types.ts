@@ -6,10 +6,6 @@ export type Entries = Record<string, string>;
 export interface Section {
   /** Turbo task hash → SHA-256 of its `.tar.zst`. */
   readonly turbo: Readonly<Entries>;
-  /** Go build action ID → output ID. */
-  readonly go: Readonly<Entries>;
-  /** Path in uv's cache → SHA-256 of a file, link or unpacked wheel. */
-  readonly uv: Readonly<Entries>;
 }
 /** What that job reports to its Sign job. */
 export interface Report extends Section {

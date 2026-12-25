@@ -1,5 +1,5 @@
-// The signed cache manifest: the pnpm index rows, Turbo entries, Go build
-// actions and uv cache entries main vouches for, one section per workflow.
+// The signed cache manifest: the pnpm index rows and Turbo entries main
+// vouches for, one section per workflow.
 // Any branch can write the repository's cache volume, so every job that
 // mounts it runs the volume check first, which keeps only what the manifest
 // names or what matches its own content hash. On main, the job that runs
@@ -28,8 +28,6 @@ interface Envelope {
 export const hex64 = /^[0-9a-f]{64}$/;
 export const turboHash = /^[0-9a-f]{16}$|^[0-9a-f]{64}$/;
 export const pnpmKey = /^sha\d+-[A-Za-z0-9+/]+=*\t[^\t\n]+$/;
-// A relative path without empty, `.` or `..` parts.
-export const uvKey = /^(?:(?!\.\.?(?:\/|$))[^/\0\n]+\/)*(?!\.\.?$)[^/\0\n]+$/;
 
 export function sha256(data: string | Readonly<Uint8Array>): string {
   return createHash("sha256").update(data).digest("hex");
@@ -51,7 +49,7 @@ export function isFile(path: string): boolean {
 export function isDirectory(path: string): boolean {
   return lstatSync(path, { throwIfNoEntry: false })?.isDirectory() === true;
 }
-// Go and Nix leave directories read-only, so make a path writable first.
+// Nix leaves directories read-only, so make a path writable first.
 export function remove(path: string): void {
   const writable = (target: string, recurse: boolean) => {
     const stat = lstatSync(target, { throwIfNoEntry: false });
@@ -90,16 +88,8 @@ function record(
 }
 function section(value: unknown): Section {
   // Each field is checked by record().
-  const { turbo, go, uv } = (value ?? {}) as {
-    turbo?: unknown;
-    go?: unknown;
-    uv?: unknown;
-  };
-  return {
-    turbo: record(turbo ?? {}, turboHash, hex64),
-    go: record(go ?? {}, hex64, hex64),
-    uv: record(uv ?? {}, uvKey, hex64),
-  };
+  const { turbo } = (value ?? {}) as { turbo?: unknown };
+  return { turbo: record(turbo ?? {}, turboHash, hex64) };
 }
 export function parseReport(text: string): Report {
   // Each field is checked by record() and section().
@@ -155,7 +145,7 @@ export function updateManifest(
     pnpm: report.pnpm,
     sections: {
       ...previous?.sections,
-      [workflow]: { turbo: report.turbo, go: report.go, uv: report.uv },
+      [workflow]: { turbo: report.turbo },
     },
   };
   const text = JSON.stringify(manifest);

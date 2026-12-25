@@ -4,9 +4,9 @@
 
 /** The cache the reader reads and where it keeps its state. */
 export interface NixcacheOptions {
-  /** Namespace tenant ID of the cache workspace; empty disables the reader. */
+  /** Namespace tenant ID of the cache workspace. */
   readonly tenant: string;
-  /** Public signing key of the cache; empty disables the reader, since Nix rejects every path without it. */
+  /** Public signing key of the cache. */
   readonly publicKey: string;
   /** Loopback port of the Nix cache proxy. */
   readonly port: number;

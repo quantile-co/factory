@@ -3,7 +3,7 @@
 // passed. It then reveals the cache signing key with the job's GitHub OIDC
 // token, signs the Turbo artifacts and Nix narinfos, and pushes them to the
 // Turbo cache and to Cachix or the Namespace Nix cache. Finally it signs the
-// job's report of the pnpm, Turbo, Go and uv entries it used into the
+// job's report of the pnpm and Turbo entries it used into the
 // repository's cache manifest, which the volume check trusts. It never
 // checks out or runs repository code.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";

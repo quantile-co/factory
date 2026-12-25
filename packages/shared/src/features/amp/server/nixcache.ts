@@ -32,8 +32,10 @@ export function readNixcacheConfig(
     config === null ||
     !("tenant" in config) ||
     typeof config.tenant !== "string" ||
+    config.tenant === "" ||
     !("publicKey" in config) ||
     typeof config.publicKey !== "string" ||
+    config.publicKey === "" ||
     !("port" in config) ||
     typeof config.port !== "number" ||
     !("audience" in config) ||
@@ -44,11 +46,6 @@ export function readNixcacheConfig(
     );
   const { tenant, publicKey, port, audience } = config;
   return { tenant, publicKey, port, audience, ...directories };
-}
-
-function enabled(options: NixcacheOptions): boolean {
-  // Without the signing key Nix rejects every cached path.
-  return options.tenant !== "" && options.publicKey !== "";
 }
 
 /** The nsc token file the exchanged identity writes and its readers use. */
@@ -62,7 +59,6 @@ function tokenFile(options: NixcacheOptions): string {
  * expired while the orb was paused; start alone keeps a running service.
  */
 export function startNixcache(options: NixcacheOptions, command: string): void {
-  if (!enabled(options)) return;
   process.umask(0o077);
   const port = String(options.port);
   execFileSync(
@@ -155,7 +151,6 @@ function configureTurbo(options: NixcacheOptions): void {
  * supervisor sees, so a crashed proxy restarts.
  */
 export async function runNixcache(options: NixcacheOptions): Promise<number> {
-  if (!enabled(options)) return 0;
   process.umask(0o077);
   for (;;) {
     try {

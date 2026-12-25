@@ -58,8 +58,6 @@ function namespaceWorkflows(
           }; }
           { quantile-co.factory.github.workflows = {
               nixCache = "${nixCache}";
-              goCaches = true;
-              pythonCaches = true;
               build.vcr = { teamId = "team_fixture"; teamSlug = "acme"; project = "site"; };
           }; }
         ];
@@ -281,21 +279,6 @@ it("mounts the repository's volume in every job that runs repository code on eve
           (step) => step.with?.path?.split("\n") ?? [],
         );
         expect(paths).toContain("/home/runner/.cache/pnpm-store");
-        for (const path of [
-          "/home/runner/go/pkg/mod",
-          "/home/runner/.cache/go-build",
-          "/home/runner/.cache/uv",
-        ])
-          expect(paths.includes(path)).toBe(ordinary);
-        // The volume check finds each cache by the variable its tool reads,
-        // and uv copies into the venv rather than link to the cache.
-        if (ordinary)
-          expect(data.env).toMatchObject({
-            GOCACHE: "/home/runner/.cache/go-build",
-            GOMODCACHE: "/home/runner/go/pkg/mod",
-            UV_CACHE_DIR: "/home/runner/.cache/uv",
-            UV_LINK_MODE: "copy",
-          });
         expect(job.permissions ?? data.permissions).toEqual({
           contents: "read",
         });

@@ -60,15 +60,6 @@ afterEach(() => {
   rmSync(temporary, { recursive: true, force: true });
 });
 
-it("does nothing without a tenant or the cache's public key", async () => {
-  for (const disabled of [{ tenant: "" }, { publicKey: "" }]) {
-    startNixcache({ ...options, ...disabled }, "exec run");
-    expect(await runNixcache({ ...options, ...disabled })).toBe(0);
-  }
-  expect(calls()).toEqual([]);
-  expect(existsSync(options.configHome)).toBe(false);
-});
-
 it("restarts the orb service on every start and keeps one Nix config block", () => {
   const conf = join(options.configHome, "nix", "nix.conf");
   mkdirSync(join(options.configHome, "nix"), { recursive: true });
@@ -135,8 +126,10 @@ it("reads the config Nix wrote and rejects one missing a field", () => {
   expect(readNixcacheConfig(config, { configHome, cacheHome })).toEqual(
     options,
   );
-  writeFileSync(config, JSON.stringify({ ...written, port: "18765" }));
-  expect(() => readNixcacheConfig(config, { configHome, cacheHome })).toThrow(
-    "needs a tenant, publicKey, port and audience",
-  );
+  for (const wrong of [{ port: "18765" }, { publicKey: "" }]) {
+    writeFileSync(config, JSON.stringify({ ...written, ...wrong }));
+    expect(() => readNixcacheConfig(config, { configHome, cacheHome })).toThrow(
+      "needs a tenant, publicKey, port and audience",
+    );
+  }
 });

@@ -20,19 +20,19 @@ in
       description = "Expected authenticated Namespace workspace when selecting the local shell hook.";
     };
     tenant = lib.mkOption {
-      type = lib.types.str;
+      type = lib.types.nonEmptyStr;
       default = "tenant_0e7ev46jjuep2";
-      description = "Namespace tenant ID of the cache workspace (quantile-co by default), for readers that cannot look it up; empty disables them.";
+      description = "Namespace tenant ID of the cache workspace (quantile-co by default), for readers that cannot look it up.";
     };
     signingSecret = lib.mkOption {
-      type = lib.types.str;
-      default = "";
-      description = "Namespace Vault object ID of the CI signing key. Only a GitHub OIDC trust relationship may reveal it; never a key or credential.";
+      type = lib.types.nonEmptyStr;
+      default = "sec_nbsm8f42nk";
+      description = "Namespace Vault object ID of the cache signing key (quantile-co's by default). Only main's Sign job may reveal it through a GitHub OIDC trust relationship; never a key or credential.";
     };
     publicKey = lib.mkOption {
-      type = lib.types.str;
-      default = "";
-      description = "Public signing key for private outputs; never a private key or credential.";
+      type = lib.types.nonEmptyStr;
+      default = "quantile-co-cache-1:BTf3y3kWIqF9UNZxQa4DeLAnYLHqnHDKhTPPeKbo8bg=";
+      description = "Public key of the cache signing key (quantile-co's by default); never a private key or credential.";
     };
     port = lib.mkOption {
       type = lib.types.port;
@@ -40,9 +40,9 @@ in
       description = "Loopback port for the local proxy; use distinct ports for different workspaces.";
     };
     alternatePort = lib.mkOption {
-      type = lib.types.nullOr lib.types.port;
-      default = if cfg.port < 65535 then cfg.port + 1 else null;
-      description = "Second loopback port for a different managed executable in the same workspace. Reserve distinct ports per workspace; null disables it. Untrusted clients require administrator approval for this URL and the signing key.";
+      type = lib.types.port;
+      default = cfg.port + 1;
+      description = "Second loopback port for a different managed executable in the same workspace. Reserve distinct ports per workspace. Untrusted clients require administrator approval for this URL and the signing key.";
     };
     shellHook = lib.mkOption {
       type = lib.types.lines;
@@ -153,16 +153,15 @@ in
             different_binary=42
             if _factory_nixcache_port "$primary"; then exit 0; else status=$?; fi
             if [[ $status != "$different_binary" ]]; then exit "$status"; fi
-            if [[ -z $alternate || $alternate == "$primary" ]]; then
-              echo 'Namespace Nix cache: another binary is running and no alternate port is configured.' >&2
+            if [[ $alternate == "$primary" ]]; then
+              echo 'Namespace Nix cache: another binary is running and the alternate port is the primary one.' >&2
               exit 0
             fi
             if ! ${lib.getExe pkgs.nix} store info --json | jq -e '.trusted == true' >/dev/null; then
               allowed=$(${lib.getExe pkgs.nix} config show trusted-substituters) || exit 1
               keys=$(${lib.getExe pkgs.nix} config show trusted-public-keys) || exit 1
               key=${lib.escapeShellArg cfg.publicKey}
-              if [[ " $allowed " != *" http://127.0.0.1:$alternate "* ||
-                    ( -n $key && " $keys " != *" $key "* ) ]]; then
+              if [[ " $allowed " != *" http://127.0.0.1:$alternate "* || " $keys " != *" $key "* ]]; then
                 echo 'Namespace Nix cache: ask your Nix administrator to approve the alternate substituter and signing key.' >&2
                 exit 0
               fi
@@ -173,7 +172,7 @@ in
             fi
             exit "$status"
           )
-          if _nixcache_url=$(_factory_nixcache_setup ${lib.escapeShellArg cfg.workspace} ${toString cfg.port} ${lib.escapeShellArg (toString cfg.alternatePort)}); then
+          if _nixcache_url=$(_factory_nixcache_setup ${lib.escapeShellArg cfg.workspace} ${toString cfg.port} ${toString cfg.alternatePort}); then
             if [ -n "$_nixcache_url" ]; then
               _nixcache_substituters=$(${lib.getExe pkgs.nix} config show substituters)
               _nixcache_keys=$(${lib.getExe pkgs.nix} config show trusted-public-keys)
@@ -186,16 +185,14 @@ in
                   _nixcache_changed=true
                   ;;
               esac
-              ${lib.optionalString (cfg.publicKey != "") ''
-                case " $_nixcache_keys " in
-                  *${lib.escapeShellArg " ${cfg.publicKey} "}*) ;;
-                  *)
-                    _nixcache_keys=${lib.escapeShellArg cfg.publicKey}" $_nixcache_keys"
-                    _nixcache_changed=true
-                    _nixcache_key_missing=true
-                    ;;
-                esac
-              ''}
+              case " $_nixcache_keys " in
+                *${lib.escapeShellArg " ${cfg.publicKey} "}*) ;;
+                *)
+                  _nixcache_keys=${lib.escapeShellArg cfg.publicKey}" $_nixcache_keys"
+                  _nixcache_changed=true
+                  _nixcache_key_missing=true
+                  ;;
+              esac
               if [ "$_nixcache_changed" = true ]; then
                 if ${lib.getExe pkgs.nix} store info --json | ${lib.getExe pkgs.jq} -e '.trusted == true' > /dev/null; then
                   printf -v NIX_CONFIG '%s\nsubstituters = %s\ntrusted-public-keys = %s' "''${NIX_CONFIG:-}" "$_nixcache_substituters" "$_nixcache_keys"

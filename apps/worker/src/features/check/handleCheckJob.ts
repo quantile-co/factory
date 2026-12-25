@@ -73,9 +73,7 @@ export function checkCacheVolume(context: Context, nix: boolean): void {
   } catch (error) {
     console.log(error instanceof Error ? error.message : String(error));
   }
-  console.log(
-    checkVolume(caches.locations, manifest, runner.identity.workspace),
-  );
+  console.log(checkVolume(caches.locations, manifest));
 }
 
 /**
