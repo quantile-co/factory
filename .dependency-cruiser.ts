@@ -3,11 +3,13 @@
 // stores, runner, artifact, cache and registry, which features compose and
 // only Worker's index.ts builds. Worker reaches no third-party package;
 // every other app and Shared may take on dependencies.
+import type { IConfiguration } from "dependency-cruiser";
+
 const worker = "^apps/worker/src/";
 const shared = "^packages/shared/src/";
 const server = `${shared}server/`;
 const tests = "\\.test\\.ts$";
-module.exports = {
+export default {
   forbidden: [
     { name: "no-cycles", severity: "error", from: {}, to: { circular: true } },
     {
@@ -123,4 +125,4 @@ module.exports = {
       extensions: [".ts", ".tsx", ".js", ".mjs", ".json"],
     },
   },
-};
+} satisfies IConfiguration;
