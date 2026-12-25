@@ -16,7 +16,7 @@ repository guides rather than copying their contents.
 - [nix/amp/](nix/amp/) and [etc/amp/](etc/amp/): shared Amp orb hooks, copied to `.agents/`.
 - [nix/](nix/): reusable Nix modules and executables.
 - [nix/files/](nix/files/): generic manifest and cold-bootstrap command module.
-- [apps/worker/](apps/worker/): the code behind Check, Test, Build, Renovate and Audit, run from pinned source.
+- [apps/worker/](apps/worker/): the code behind Check, Test, Build, Renovate and Audit, released as the `factory-worker` binary that workflows run.
 - [packages/shared/](packages/shared/): `@quantile-co/factory-shared`: Check, Check squared, the runner, artifact, cache and registry stores, and the brand assets with their skill.
 - [nix/flake/](nix/flake/): per-system output module and consumer-bootstrap tests.
 - [etc/](etc/): reusable native-format configuration assets.

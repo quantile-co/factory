@@ -7,18 +7,16 @@ import { expect, it } from "vitest";
 import { parse as parseWorkflow } from "yaml";
 
 const root = resolve(fileURLToPath(new URL("../../../", import.meta.url)));
-// Steps run Worker's entry point for a workflow from the pinned Factory
-// source with a pinned Bun, and first fetch that source and require its
-// exact store path.
+// Steps run the released Worker binary for a workflow, after fetching its
+// npm tarball and checking it against the pinned SHA-256.
 function expectStep(fetch: string, run: string, workflow: string, args = "") {
-  const match = run.match(
-    /^\/nix\/store\/[0-9a-z]{32}-bun-[.0-9]+\/bin\/bun --no-env-file --config=\/dev\/null --no-install (\/nix\/store\/[0-9a-z]{32}-source)\/apps\/worker\/src\/index\.ts ([a-z]+)(.*)$/,
-  );
-  expect(match?.slice(2)).toEqual([workflow, args]);
+  const match = run
+    .trimEnd()
+    .match(/^"\$RUNNER_TEMP\/factory-worker" ([a-z]+)(.*)$/);
+  expect(match?.slice(1)).toEqual([workflow, args]);
   expect(fetch).toMatch(
-    /builtins\.fetchTree \{ type = "tarball"; url = "https:\/\/github\.com\/quantile-co\/factory\/archive\/[0-9a-f]{40}\.tar\.gz"; narHash = "sha256-[A-Za-z0-9+/]{43}="; \}/,
+    /curl -fsSL --retry 3 https:\/\/registry\.npmjs\.org\/@quantile-co\/factory-worker\/-\/factory-worker-[.0-9]+\.tgz -o "\$worker\.tgz"\necho "[0-9a-f]{64} {2}\$worker\.tgz" \| sha256sum --check --strict\n/,
   );
-  expect(fetch).toContain(`)" = ${match?.[1]}\n`);
 }
 function workflow(path: string) {
   return parseWorkflow(readFileSync(path, "utf8"));
@@ -59,7 +57,6 @@ function namespaceWorkflows(
               signingSecret = "sec_fixture";
           }; }
           { quantile-co.factory.github.workflows = {
-              source = flake.inputs.factory;
               nixCache = "${nixCache}";
               goCaches = true;
               pythonCaches = true;
@@ -135,7 +132,7 @@ function expectSign(
   expect(sign.permissions).toEqual({ contents: "read", "id-token": "write" });
   expect(sign.steps.some((step) => step.uses !== undefined)).toBe(false);
   expect(sign.steps[0].run).toContain("sha256sum --check --strict");
-  // Sign runs the pinned Worker's entry point for its workflow and never
+  // Sign runs Worker's entry point for its workflow and never
   // checks out or runs repository tools.
   expect(sign.steps).toHaveLength(2);
   expectStep(
@@ -212,8 +209,9 @@ it("keeps Check and Test free of secrets, with an environment only on Sign, whil
       expect(script.id).toBe("script");
       expectCacheScript(script);
       expectStep(
-        steps.find((step: { name: string }) => step.name === "Check the caches")
-          .run,
+        steps.find(
+          (step: { name: string }) => step.name === "Check the cache volume",
+        ).run,
         script.run
           .trimEnd()
           .split("\n")
@@ -385,8 +383,8 @@ it("publishes Nix outputs to Cachix or Namespace, never both", () => {
 });
 
 // Audit's jobs check out nothing, mount no volume and run only the pinned
-// Worker with pinned Bun, with permissions on each job.
-it("runs Code Quality from pinned source without a checkout", () => {
+// Worker, with permissions on each job.
+it("runs Code Quality from the pinned Worker without a checkout", () => {
   const temporary = mkdtempSync(join(tmpdir(), "factory-audit-workflow-"));
   try {
     const path = join(temporary, "audit.yaml");
@@ -414,10 +412,9 @@ it("runs Code Quality from pinned source without a checkout", () => {
   }
 });
 
-// Every job that mounts the volume checks /nix with the pinned source's
-// Worker before installing Nix, running pinned Bun from a store outside
-// /nix with its own loader, then checks the other caches.
-it("checks the cache volume with pinned Bun outside /nix", () => {
+// Every job that mounts the volume checks /nix with Worker before
+// installing Nix, then checks the other caches.
+it("checks the cache volume with Worker before installing Nix", () => {
   const steps = workflow(join(root, ".github/workflows/build.yaml")).jobs.build
     .steps;
   const names = steps.map((step: { name: string }) => step.name);
@@ -427,31 +424,15 @@ it("checks the cache volume with pinned Bun outside /nix", () => {
   const caches = steps[names.indexOf("Install Nix") - 1];
   expect(caches.name).toBe("Check the caches");
   expect(caches.uses).toBeUndefined();
-  expectStep(
-    caches.run,
-    caches.run.trimEnd().split("\n").at(-1),
-    "build",
-    " volume",
-  );
   const step = steps[names.indexOf("Check the cache volume")];
-  expect(step.run).toContain("sha256sum --check --strict");
   expect(step.env.QUANTILE_FACTORY_TRUSTED_KEYS.split(" ")).toEqual([
     "cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY=",
     "quantile-co.cachix.org-1:OM+kQzUqP3Ija8QQMUxvQNs97u6PB5/s83ZJe7c9WIQ=",
     "quantile-co-cache-1:BTf3y3kWIqF9UNZxQa4DeLAnYLHqnHDKhTPPeKbo8bg=",
   ]);
-  const lines: string[] = step.run.trimEnd().split("\n");
-  // Bun and the source land in $RUNNER_TEMP/tools, never in /nix.
-  expect(
-    lines.filter((line) => line.includes('"$RUNNER_TEMP/nix-static" ')),
-  ).toEqual([
-    expect.stringContaining('--store "local?root=$tools" build --no-link'),
-    expect.stringContaining('--store "local?root=$tools" eval --raw'),
-  ]);
-  const run = lines.slice(-3).join("\n");
-  expect(run).toMatch(
-    /^LC_ALL=C "\$tools\/nix\/store\/[0-9a-z]{32}-glibc-[^/]+\/lib\/ld-linux-x86-64\.so\.2" --inhibit-cache --library-path "\$libraries" \\\n {2}"\$tools\/nix\/store\/[0-9a-z]{32}-bun-[.0-9]+\/bin\/bun" --no-env-file --config=\/dev\/null --no-install \\\n {2}"\$tools\/nix\/store\/[0-9a-z]{32}-source\/apps\/worker\/src\/index\.ts" build volume nix$/,
-  );
+  const last = (run: string) => run.trimEnd().split("\n").at(-1) ?? "";
+  expectStep(step.run, last(step.run), "build", " volume nix");
+  expectStep(step.run, last(caches.run), "build", " volume");
 });
 
 it("keeps protected deployment gates and signed Nix substitutions", () => {
@@ -509,7 +490,7 @@ it("pushes Factory's npm package from Sign's output with OIDC on a GitHub-hosted
     "push-ghcr",
   ]);
   expect(build.steps.at(-1).run).toMatch(
-    /\/apps\/worker\/src\/index\.ts build --npm apps\/amp --npm apps\/cli --npm packages\/shared --npm apps\/worker --ghcr 'factory-web=\.#web-image'\n$/,
+    /"\$RUNNER_TEMP\/factory-worker" build --npm apps\/amp --npm apps\/cli --npm packages\/shared --npm apps\/worker --ghcr 'factory-web=\.#web-image'\n$/,
   );
   expect(sign.outputs).toEqual({ push: `\${{ steps.sign.outputs.push }}` });
   expect(push.name).toBe("Push > npm");

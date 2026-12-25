@@ -80,4 +80,4 @@ jobs:
           LOG_FILE_LEVEL: info
           GH_TOKEN: ${{ github.token }}
         shell: direnv exec . bash -euo pipefail {0}
-        run: bun apps/worker/src/index.ts renovate
+        run: factory-worker renovate

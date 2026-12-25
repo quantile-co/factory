@@ -4,8 +4,8 @@
 // so each update costs one Check however many are ticked. A batch that fails
 // splits in halves; an update that fails alone stays on the Dependency
 // Dashboard and fails the run. Only people and the factory app may update
-// main (#213), so the app makes the fast-forward. The step runs Worker from
-// the pinned source, in the repository's dev shell, where Renovate updates
+// main (#213), so the app makes the fast-forward. The step runs the pinned
+// Worker binary in the repository's dev shell, where Renovate updates
 // lockfiles with the repository's own pnpm and Nix.
 import { spawn } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";

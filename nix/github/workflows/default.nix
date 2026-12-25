@@ -54,7 +54,6 @@ let
   # The workflow names their store paths, which Sign substitutes with
   # signature checks; it never evaluates or builds them.
   signTools = builtins.mapAttrs (_: builtins.unsafeDiscardStringContext) {
-    bun = "${pkgs.bun}";
     # npm ships with Node; Push > npm stages with it.
     npm = "${pkgs.nodejs_26}";
     nsc = "${pkgs.namespace-cli}";
@@ -89,57 +88,31 @@ let
     echo "${staticNix.sha256}  $nix" | sha256sum --check --strict
     chmod +x "$nix"
   '';
-  # Any branch can write the cache volume's /nix, so Worker checks it with
-  # the pinned Bun and source in a store under $RUNNER_TEMP, run through
-  # that store's own loader and libraries. The loader still reads its cache
-  # file from glibc's path under /nix, which the real glibc doesn't have, so
-  # a planted one means a planted /nix. Its tunables load no code, but the
-  # step clears /nix rather than run with them.
-  glibc = builtins.unsafeDiscardStringContext "${pkgs.stdenv.cc.libc}";
-  checkVolumeScript = workflow: ''
-    tools="$RUNNER_TEMP/tools"
-    ${
-      substituteTools [ signTools.bun ] "--store \"local?root=$tools\" "
-    }${fetchSource "--store \"local?root=$tools\" "}# Bun must load every library from this store, never from the volume, so
-    # a failed listing fails the step.
-    NIX_CONFIG="experimental-features = nix-command" "$nix" --store "local?root=$tools" \
-      path-info --recursive ${signTools.bun} > "$tools.closure"
-    libraries=
-    while read -r path; do
-      libraries="$libraries$tools$path/lib:$tools$path/lib64:"
-    done < "$tools.closure"
-    if [ -e ${glibc}/etc/ld.so.cache ] || [ -L ${glibc}/etc/ld.so.cache ]; then
-      echo "A planted loader cache is on the volume; clearing /nix."
-      chmod -R u+w /nix
-      rm -rf /nix/store /nix/var
-    fi
-    LC_ALL=C "$tools${glibc}/lib/ld-linux-x86-64.so.2" --inhibit-cache --library-path "$libraries" \
-      "$tools${signTools.bun}/bin/bun" ${bunFlags} \
-      "$tools${source}/apps/worker/src/index.ts" ${workflow} volume nix
+  # Steps run the released Worker, a Bun binary linked only against the
+  # runner's glibc, never anything from the checkout or /nix: each job fetches
+  # its npm tarball and checks it against this SHA-256. A release reaches
+  # workflows only when a commit updates the pin.
+  worker = {
+    version = "0.8.1";
+    sha256 = "4d7ad447716104c5e4b6e52c47e1448e7138c485cfe55eee2a09901f7ca57eac";
+  };
+  # Leaves Worker at $RUNNER_TEMP/factory-worker.
+  fetchWorker = ''
+    worker="$RUNNER_TEMP/factory-worker"
+    curl -fsSL --retry 3 https://registry.npmjs.org/@quantile-co/factory-worker/-/factory-worker-${worker.version}.tgz -o "$worker.tgz"
+    echo "${worker.sha256}  $worker.tgz" | sha256sum --check --strict
+    tar -xzOf "$worker.tgz" package/dist/factory-worker > "$worker"
+    chmod +x "$worker"
   '';
   install = "      - name: Install Nix\n";
-  # Steps run Worker from the Factory revision the repository pins,
-  # never from its checkout: the static nix fetches that revision from GitHub,
-  # checks it against its narHash and must land on exactly this store path.
-  source = builtins.unsafeDiscardStringContext cfg.source.outPath;
-  fetchSource = store: ''
-    test "$(NIX_CONFIG="experimental-features = nix-command flakes" "$RUNNER_TEMP/nix-static" ${store}eval --raw --expr \
-      '(builtins.fetchTree { type = "tarball"; url = "https://github.com/quantile-co/factory/archive/${cfg.source.rev}.tar.gz"; narHash = "${cfg.source.narHash}"; }).outPath')" = ${source}
-  '';
-  # Bun reads no .env, bunfig.toml or packages from where it runs, so a
-  # checkout can't change what Worker runs.
-  bunFlags = "--no-env-file --config=/dev/null --no-install";
-  # Runs Worker's entry point, `index.ts <workflow> [arguments]`, from the
-  # pinned source with the pinned Bun.
+  # Runs Worker for a workflow: `factory-worker <workflow> [arguments]`.
   runStep =
     workflow: args:
-    "${signTools.bun}/bin/bun ${bunFlags} ${source}/apps/worker/src/index.ts ${workflow}${
-      lib.optionalString (args != "") " ${args}"
-    }\n";
-  # Every job that mounts the volume's /nix checks it before installing Nix.
-  # Then it checks the pnpm, Turbo, Go and uv caches against main's signed
-  # manifest with pinned Bun and nsc and the pinned Worker, before anything
-  # reads them.
+    "\"$RUNNER_TEMP/factory-worker\" ${workflow}${lib.optionalString (args != "") " ${args}"}\n";
+  # Every job that mounts the volume's /nix checks it with Worker before
+  # installing Nix; any branch can write it. Then it checks the pnpm, Turbo,
+  # Go and uv caches against main's signed manifest with Worker and pinned
+  # nsc, before anything reads them.
   checkVolume =
     workflow: source:
     if lib.hasInfix "nscloud-cache-action" source && lib.hasInfix "            /nix\n" source then
@@ -153,7 +126,7 @@ let
                 env:
                   QUANTILE_FACTORY_TRUSTED_KEYS: ${lib.concatStringsSep " " trustedKeys}
                 run: |
-              ${indent 4 (fetchStaticNix + checkVolumeScript workflow)}
+              ${indent 4 (fetchStaticNix + fetchWorker + runStep workflow "volume nix")}
               - name: Check the caches
                 env:
                   QUANTILE_FACTORY_PUBLIC_KEY: ${value nixcache.publicKey}
@@ -162,14 +135,7 @@ let
                   # The volume check may leave /nix empty; without /nix/var/nix the
                   # static nix would use a store under the home directory instead.
                   mkdir -p /nix/var/nix
-              ${
-                indent 4 (
-                  substituteTools [
-                    signTools.bun
-                    signTools.nsc
-                  ] ""
-                )
-              }${indent 4 (fetchSource "")}${indent 4 (runStep workflow "volume")}''
+              ${indent 4 (substituteTools [ signTools.nsc ] "")}${indent 4 (runStep workflow "volume")}''
             + "\n"
             + install
           )
@@ -186,14 +152,18 @@ let
       --option trusted-public-keys 'cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY= quantile-co.cachix.org-1:OM+kQzUqP3Ija8QQMUxvQNs97u6PB5/s83ZJe7c9WIQ=' \
       --option require-sigs true ${lib.concatStringsSep " " tools}
   '';
-  # Jobs in the sign and push environments run no actions: they fetch the static nix,
-  # substitute exactly these store paths with signature checks, and fetch
-  # the pinned source.
-  installTools = tools: ''
-        - name: Install pinned tools
-          run: |
-    ${indent 8 fetchStaticNix}        sudo install -d -o "$(id -u)" -g "$(id -g)" /nix /nix/var /nix/var/nix
-    ${indent 8 (substituteTools tools "")}${indent 8 (fetchSource "")}'';
+  # Jobs in the sign and push environments run no actions: they fetch
+  # Worker, and with the static nix substitute exactly these store paths with
+  # signature checks.
+  installTools =
+    tools:
+    ''
+          - name: Install pinned tools
+            run: |
+      ${indent 8 fetchWorker}''
+    + lib.optionalString (tools != [ ]) ''
+      ${indent 8 fetchStaticNix}        sudo install -d -o "$(id -u)" -g "$(id -g)" /nix /nix/var /nix/var/nix
+      ${indent 8 (substituteTools tools "")}'';
   signJob =
     workflow: job:
     indent 2 ''
@@ -224,13 +194,7 @@ let
         outputs:
           push: ''${{ steps.sign.outputs.push }}
         steps:
-      ${installTools (
-        [
-          signTools.bun
-          signTools.nsc
-        ]
-        ++ lib.optional namespaceNix signTools.nixcache
-      )}
+      ${installTools ([ signTools.nsc ] ++ lib.optional namespaceNix signTools.nixcache)}
           - name: Sign and push
             id: sign
             env:
@@ -245,14 +209,16 @@ let
               QUANTILE_FACTORY_NAMESPACE_TENANT: ${value nixcache.tenant}
               QUANTILE_FACTORY_CACHIX_CACHE: ''${{ github.repository_owner }}
               QUANTILE_FACTORY_CACHIX_VAULT_OBJECT: sec_b5pvt4t10o
-            run: ${runStep workflow "sign"}'';
+            run: |
+              ${runStep workflow "sign"}'';
   # Build's Push jobs push what Sign handed over, in the push environment,
-  # with pinned tools and the pinned Worker's Build entry point alone.
+  # with pinned tools and Worker's Build entry point alone.
   pushStep = target: env: ''
         - name: Push
           env:
             QUANTILE_FACTORY_PUSH_HASHES: ''${{ needs.sign.outputs.push }}
-    ${indent 8 env}      run: ${runStep "build" "push ${target}"}'';
+    ${indent 8 env}      run: |
+            ${runStep "build" "push ${target}"}'';
   pushJobs =
     lib.optionalString (cfg.build.npm.packages != { }) (
       "\n"
@@ -275,7 +241,6 @@ let
           timeout-minutes: 15
           steps:
         ${installTools [
-          signTools.bun
           signTools.npm
           signTools.nsc
         ]}
@@ -308,7 +273,6 @@ let
           timeout-minutes: 20
           steps:
         ${installTools [
-          signTools.bun
           signTools.nsc
           signTools.skopeo
         ]}
@@ -342,7 +306,6 @@ let
           timeout-minutes: 20
           steps:
         ${installTools [
-          signTools.bun
           signTools.nsc
           signTools.skopeo
         ]}
@@ -376,8 +339,7 @@ let
     workflow: source:
     let
       # The template runs the repository's own script; the workflow runs
-      # Worker's entry point for it from the pinned source, which runs that
-      # script with the workflow caches.
+      # Worker for it, which runs that script with the workflow caches.
       script = "exec . pnpm run ${workflow}\n";
       marker = lib.findFirst (value: lib.hasInfix value source) null (
         map (name: "      - name: ${name}\n        env:\n") [
@@ -434,16 +396,15 @@ in
     audit.configFile = lib.mkOption {
       type = lib.types.path;
       default = builtins.toFile "audit.yaml" (
-        # The template runs Audit from its checkout; the workflow checks out
-        # nothing and runs it from the pinned source with pinned Bun.
+        # The workflow checks out nothing and fetches the pinned Worker.
         builtins.replaceStrings
           [
             "      - name: Update the tracking issue\n"
-            "        run: bun apps/worker/src/index.ts audit code-quality\n"
+            "        run: factory-worker audit code-quality\n"
           ]
           [
-            (indent 2 (installTools [ signTools.bun ]) + "      - name: Update the tracking issue\n")
-            "        run: ${runStep "audit" "code-quality"}"
+            (indent 2 (installTools [ ]) + "      - name: Update the tracking issue\n")
+            "        run: |\n          ${runStep "audit" "code-quality"}"
           ]
           (builtins.readFile ../../../etc/github/workflows/audit.yaml)
       );
@@ -452,11 +413,10 @@ in
     renovate.configFile = lib.mkOption {
       type = lib.types.path;
       default = builtins.toFile "renovate.yaml" (
-        # The template runs Renovate from its checkout; the workflow runs it
-        # from the pinned source with the pinned Bun the cache step fetched.
+        # The workflow runs the pinned Worker the cache step fetched.
         builtins.replaceStrings
-          [ "        run: bun apps/worker/src/index.ts renovate\n" ]
-          [ "        run: ${runStep "renovate" ""}" ]
+          [ "        run: factory-worker renovate\n" ]
+          [ "        run: |\n          ${runStep "renovate" ""}" ]
           (checkVolume "renovate" (builtins.readFile ../../../etc/github/workflows/renovate.yaml))
       );
       description = "Scheduled Renovate workflow; it needs the flake's renovate package and .github/renovate.json, and runs as the workflow's job token on the factory-4x8 runner profile.";
@@ -468,11 +428,6 @@ in
       ];
       default = "cachix";
       description = "Where Sign publishes the Nix outputs of Check, Test and Build. Public repositories use cachix. Private repositories use namespace: Sign signs and publishes to the Namespace cache only, and every job reads it and Cachix; it needs nixcache.publicKey, tenant and signingSecret.";
-    };
-    source = lib.mkOption {
-      type = lib.types.attrs;
-      example = lib.literalExpression "inputs.factory";
-      description = "The Factory flake input the repository pins, with its rev and narHash. Workflow steps fetch that revision and run its Worker, apps/worker; Factory pins an earlier revision of itself the same way.";
     };
     goCaches = lib.mkOption {
       type = lib.types.bool;

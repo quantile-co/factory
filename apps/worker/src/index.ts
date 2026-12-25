@@ -1,9 +1,8 @@
-// Worker's one entry point, `index.ts <workflow> [arguments]`, run with a
-// pinned Bun from the pinned Factory source, or compiled into the
-// factory-worker binary. It is the only file that reads the job's
-// environment: it builds the identity, the runner and the stores from
-// GitHub's and the workflow's variables, then runs the named workflow's
-// feature with them.
+// Worker's one entry point, `factory-worker <workflow> [arguments]` once
+// compiled into the binary workflows fetch by pinned SHA-256. It is the
+// only file that reads the job's environment: it builds the identity, the
+// runner and the stores from GitHub's and the workflow's variables, then runs
+// the named workflow's feature with them.
 //   check|test [volume [nix] | sign]
 //   build [--npm <directory>]... [--daemon <name>=<installable>]... [--ghcr <name>=<installable>]...
 //   build volume [nix] | sign | push npm|vcr|ghcr

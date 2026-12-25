@@ -1,8 +1,7 @@
 name: Audit
 
-# One job per audit, all on one nightly schedule. Each job runs Worker's
-# Audit entry point from the Factory revision the repository pins, with no
-# checkout, cache volume or install.
+# One job per audit, all on one nightly schedule. Each job runs the released
+# Worker's Audit entry point, with no checkout, cache volume or install.
 on:
   schedule:
     - cron: '23 8 * * *'
@@ -28,4 +27,4 @@ jobs:
       - name: Update the tracking issue
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bun apps/worker/src/index.ts audit code-quality
+        run: factory-worker audit code-quality

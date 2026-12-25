@@ -34,23 +34,6 @@
         "type": "github"
       }
     },
-    "factory": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1798144716,
-        "narHash": "sha256-vOrb62wK3RII+IGiQR9+gdljnMQevn0+OLG9ZQqg3+A=",
-        "owner": "quantile-co",
-        "repo": "factory",
-        "rev": "966eefbda94ee853f91c498e45bcd5ef1864cc5b",
-        "type": "github"
-      },
-      "original": {
-        "owner": "quantile-co",
-        "repo": "factory",
-        "rev": "966eefbda94ee853f91c498e45bcd5ef1864cc5b",
-        "type": "github"
-      }
-    },
     "flake-parts": {
       "inputs": {
         "nixpkgs-lib": [
@@ -129,7 +112,6 @@
     },
     "root": {
       "inputs": {
-        "factory": "factory",
         "llm-agents": "llm-agents",
         "nixpkgs": "nixpkgs_2",
         "semgrep-rules": "semgrep-rules"

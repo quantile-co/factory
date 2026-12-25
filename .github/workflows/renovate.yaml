@@ -56,30 +56,12 @@ jobs:
           zstd -dc "$nix.nar.zst" | tail -c +401 | head -c 38282248 > "$nix"
           echo "56279d3f133cd7175da9913fbbffffdc6895a9d2a24b91544f8f690f25cb764f  $nix" | sha256sum --check --strict
           chmod +x "$nix"
-          tools="$RUNNER_TEMP/tools"
-          # shellcheck disable=SC2086 # The tools are a list of store paths.
-          NIX_CONFIG="experimental-features = nix-command" "$RUNNER_TEMP/nix-static" --store "local?root=$tools" build --no-link \
-            --option substituters 'https://cache.nixos.org https://quantile-co.cachix.org' \
-            --option trusted-public-keys 'cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY= quantile-co.cachix.org-1:OM+kQzUqP3Ija8QQMUxvQNs97u6PB5/s83ZJe7c9WIQ=' \
-            --option require-sigs true /nix/store/0gk371kgjyv7s0az07hxjrl8g9k0pf3m-bun-1.4.4
-          test "$(NIX_CONFIG="experimental-features = nix-command flakes" "$RUNNER_TEMP/nix-static" --store "local?root=$tools" eval --raw --expr \
-            '(builtins.fetchTree { type = "tarball"; url = "https://github.com/quantile-co/factory/archive/966eefbda94ee853f91c498e45bcd5ef1864cc5b.tar.gz"; narHash = "sha256-vOrb62wK3RII+IGiQR9+gdljnMQevn0+OLG9ZQqg3+A="; }).outPath')" = /nix/store/8lj51d0fxzrn1a1lxhppih7blx1h29km-source
-          # Bun must load every library from this store, never from the volume, so
-          # a failed listing fails the step.
-          NIX_CONFIG="experimental-features = nix-command" "$nix" --store "local?root=$tools" \
-            path-info --recursive /nix/store/0gk371kgjyv7s0az07hxjrl8g9k0pf3m-bun-1.4.4 > "$tools.closure"
-          libraries=
-          while read -r path; do
-            libraries="$libraries$tools$path/lib:$tools$path/lib64:"
-          done < "$tools.closure"
-          if [ -e /nix/store/r3hvhzl5fxhrgn0rfy5g7rda17702pj4-glibc-2.44-57/etc/ld.so.cache ] || [ -L /nix/store/r3hvhzl5fxhrgn0rfy5g7rda17702pj4-glibc-2.44-57/etc/ld.so.cache ]; then
-            echo "A planted loader cache is on the volume; clearing /nix."
-            chmod -R u+w /nix
-            rm -rf /nix/store /nix/var
-          fi
-          LC_ALL=C "$tools/nix/store/r3hvhzl5fxhrgn0rfy5g7rda17702pj4-glibc-2.44-57/lib/ld-linux-x86-64.so.2" --inhibit-cache --library-path "$libraries" \
-            "$tools/nix/store/0gk371kgjyv7s0az07hxjrl8g9k0pf3m-bun-1.4.4/bin/bun" --no-env-file --config=/dev/null --no-install \
-            "$tools/nix/store/8lj51d0fxzrn1a1lxhppih7blx1h29km-source/apps/worker/src/index.ts" renovate volume nix
+          worker="$RUNNER_TEMP/factory-worker"
+          curl -fsSL --retry 3 https://registry.npmjs.org/@quantile-co/factory-worker/-/factory-worker-0.8.1.tgz -o "$worker.tgz"
+          echo "4d7ad447716104c5e4b6e52c47e1448e7138c485cfe55eee2a09901f7ca57eac  $worker.tgz" | sha256sum --check --strict
+          tar -xzOf "$worker.tgz" package/dist/factory-worker > "$worker"
+          chmod +x "$worker"
+          "$RUNNER_TEMP/factory-worker" renovate volume nix
 
       - name: Check the caches
         env:
@@ -93,10 +75,8 @@ jobs:
           NIX_CONFIG="experimental-features = nix-command" "$RUNNER_TEMP/nix-static" build --no-link \
             --option substituters 'https://cache.nixos.org https://quantile-co.cachix.org' \
             --option trusted-public-keys 'cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY= quantile-co.cachix.org-1:OM+kQzUqP3Ija8QQMUxvQNs97u6PB5/s83ZJe7c9WIQ=' \
-            --option require-sigs true /nix/store/0gk371kgjyv7s0az07hxjrl8g9k0pf3m-bun-1.4.4 /nix/store/whn036b911g1mdbmjvwy1i2jis1kyq3x-namespace-cli-0.0.595
-          test "$(NIX_CONFIG="experimental-features = nix-command flakes" "$RUNNER_TEMP/nix-static" eval --raw --expr \
-            '(builtins.fetchTree { type = "tarball"; url = "https://github.com/quantile-co/factory/archive/966eefbda94ee853f91c498e45bcd5ef1864cc5b.tar.gz"; narHash = "sha256-vOrb62wK3RII+IGiQR9+gdljnMQevn0+OLG9ZQqg3+A="; }).outPath')" = /nix/store/8lj51d0fxzrn1a1lxhppih7blx1h29km-source
-          /nix/store/0gk371kgjyv7s0az07hxjrl8g9k0pf3m-bun-1.4.4/bin/bun --no-env-file --config=/dev/null --no-install /nix/store/8lj51d0fxzrn1a1lxhppih7blx1h29km-source/apps/worker/src/index.ts renovate volume
+            --option require-sigs true /nix/store/whn036b911g1mdbmjvwy1i2jis1kyq3x-namespace-cli-0.0.595
+          "$RUNNER_TEMP/factory-worker" renovate volume
 
       - name: Install Nix
         uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31.11.5
@@ -132,4 +112,5 @@ jobs:
           LOG_FILE_LEVEL: info
           GH_TOKEN: ${{ github.token }}
         shell: direnv exec . bash -euo pipefail {0}
-        run: /nix/store/0gk371kgjyv7s0az07hxjrl8g9k0pf3m-bun-1.4.4/bin/bun --no-env-file --config=/dev/null --no-install /nix/store/8lj51d0fxzrn1a1lxhppih7blx1h29km-source/apps/worker/src/index.ts renovate
+        run: |
+          "$RUNNER_TEMP/factory-worker" renovate

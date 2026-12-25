@@ -1,8 +1,7 @@
 name: Audit
 
-# One job per audit, all on one nightly schedule. Each job runs Worker's
-# Audit entry point from the Factory revision the repository pins, with no
-# checkout, cache volume or install.
+# One job per audit, all on one nightly schedule. Each job runs the released
+# Worker's Audit entry point, with no checkout, cache volume or install.
 on:
   schedule:
     - cron: '23 8 * * *'
@@ -27,21 +26,13 @@ jobs:
     steps:
       - name: Install pinned tools
         run: |
-          nix="$RUNNER_TEMP/nix-static"
-          curl -fsSL --retry 3 https://cache.nixos.org/nar/1pk5cis2zf32vj15w07lb7sjcr2rlyb0sfm3yzyf464j0fbyn1n8.nar.zst -o "$nix.nar.zst"
-          echo "81d37bc383753956b78fd8b415bd8bd650f3f99d85c3c9305bf2bc975044820a  $nix.nar.zst" | sha256sum --check --strict
-          zstd -dc "$nix.nar.zst" | tail -c +401 | head -c 38282248 > "$nix"
-          echo "56279d3f133cd7175da9913fbbffffdc6895a9d2a24b91544f8f690f25cb764f  $nix" | sha256sum --check --strict
-          chmod +x "$nix"
-          sudo install -d -o "$(id -u)" -g "$(id -g)" /nix /nix/var /nix/var/nix
-          # shellcheck disable=SC2086 # The tools are a list of store paths.
-          NIX_CONFIG="experimental-features = nix-command" "$RUNNER_TEMP/nix-static" build --no-link \
-            --option substituters 'https://cache.nixos.org https://quantile-co.cachix.org' \
-            --option trusted-public-keys 'cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY= quantile-co.cachix.org-1:OM+kQzUqP3Ija8QQMUxvQNs97u6PB5/s83ZJe7c9WIQ=' \
-            --option require-sigs true /nix/store/0gk371kgjyv7s0az07hxjrl8g9k0pf3m-bun-1.4.4
-          test "$(NIX_CONFIG="experimental-features = nix-command flakes" "$RUNNER_TEMP/nix-static" eval --raw --expr \
-            '(builtins.fetchTree { type = "tarball"; url = "https://github.com/quantile-co/factory/archive/966eefbda94ee853f91c498e45bcd5ef1864cc5b.tar.gz"; narHash = "sha256-vOrb62wK3RII+IGiQR9+gdljnMQevn0+OLG9ZQqg3+A="; }).outPath')" = /nix/store/8lj51d0fxzrn1a1lxhppih7blx1h29km-source
+          worker="$RUNNER_TEMP/factory-worker"
+          curl -fsSL --retry 3 https://registry.npmjs.org/@quantile-co/factory-worker/-/factory-worker-0.8.1.tgz -o "$worker.tgz"
+          echo "4d7ad447716104c5e4b6e52c47e1448e7138c485cfe55eee2a09901f7ca57eac  $worker.tgz" | sha256sum --check --strict
+          tar -xzOf "$worker.tgz" package/dist/factory-worker > "$worker"
+          chmod +x "$worker"
       - name: Update the tracking issue
         env:
           GH_TOKEN: ${{ github.token }}
-        run: /nix/store/0gk371kgjyv7s0az07hxjrl8g9k0pf3m-bun-1.4.4/bin/bun --no-env-file --config=/dev/null --no-install /nix/store/8lj51d0fxzrn1a1lxhppih7blx1h29km-source/apps/worker/src/index.ts audit code-quality
+        run: |
+          "$RUNNER_TEMP/factory-worker" audit code-quality

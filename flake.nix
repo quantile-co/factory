@@ -9,12 +9,6 @@
       url = "github:semgrep/semgrep-rules/develop";
       flake = false;
     };
-    # Workflow steps run Worker, apps/worker, from this earlier revision of
-    # Factory, the way downstream repositories run the revision they pin.
-    factory = {
-      url = "github:quantile-co/factory/966eefbda94ee853f91c498e45bcd5ef1864cc5b";
-      flake = false;
-    };
   };
 
   outputs =
@@ -45,7 +39,6 @@
             };
 
             github.workflows = {
-              source = inputs.factory;
               build.npm.packages = {
                 "@quantile-co/factory-shared" = "packages/shared";
                 "@quantile-co/factory-cli" = "apps/cli";
