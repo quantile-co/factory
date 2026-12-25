@@ -63,8 +63,8 @@ let
   # its npm tarball and checks it against this SHA-256. A release reaches
   # workflows only when a commit updates the pin.
   worker = {
-    version = "0.9.0";
-    sha256 = "c50528e27334d325f28af04d7c9b39a53d88d55175deb11a6fd5e1c475cd852a";
+    version = "0.9.1";
+    sha256 = "74f947c0e180e97aab336d2c31e7f5de6e0b447a5dad7548f4066c517e7e2a38";
   };
   # Leaves Worker at $RUNNER_TEMP/factory-worker.
   fetchWorker = ''

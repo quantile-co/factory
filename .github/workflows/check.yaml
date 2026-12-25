@@ -45,8 +45,8 @@ jobs:
           echo "56279d3f133cd7175da9913fbbffffdc6895a9d2a24b91544f8f690f25cb764f  $nix" | sha256sum --check --strict
           chmod +x "$nix"
           worker="$RUNNER_TEMP/factory-worker"
-          curl -fsSL --retry 3 https://registry.npmjs.org/@quantile-co/factory-worker/-/factory-worker-0.9.0.tgz -o "$worker.tgz"
-          echo "c50528e27334d325f28af04d7c9b39a53d88d55175deb11a6fd5e1c475cd852a  $worker.tgz" | sha256sum --check --strict
+          curl -fsSL --retry 3 https://registry.npmjs.org/@quantile-co/factory-worker/-/factory-worker-0.9.1.tgz -o "$worker.tgz"
+          echo "74f947c0e180e97aab336d2c31e7f5de6e0b447a5dad7548f4066c517e7e2a38  $worker.tgz" | sha256sum --check --strict
           tar -xzOf "$worker.tgz" package/dist/factory-worker > "$worker"
           chmod +x "$worker"
           "$RUNNER_TEMP/factory-worker" check volume nix
@@ -130,8 +130,8 @@ jobs:
       - name: Install pinned tools
         run: |
           worker="$RUNNER_TEMP/factory-worker"
-          curl -fsSL --retry 3 https://registry.npmjs.org/@quantile-co/factory-worker/-/factory-worker-0.9.0.tgz -o "$worker.tgz"
-          echo "c50528e27334d325f28af04d7c9b39a53d88d55175deb11a6fd5e1c475cd852a  $worker.tgz" | sha256sum --check --strict
+          curl -fsSL --retry 3 https://registry.npmjs.org/@quantile-co/factory-worker/-/factory-worker-0.9.1.tgz -o "$worker.tgz"
+          echo "74f947c0e180e97aab336d2c31e7f5de6e0b447a5dad7548f4066c517e7e2a38  $worker.tgz" | sha256sum --check --strict
           tar -xzOf "$worker.tgz" package/dist/factory-worker > "$worker"
           chmod +x "$worker"
           nix="$RUNNER_TEMP/nix-static"

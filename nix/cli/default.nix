@@ -14,10 +14,10 @@ in
     # against the system loader at /lib64, so Nix points it at glibc's.
     default = pkgs.stdenvNoCC.mkDerivation (finalAttrs: {
       pname = "factory-cli";
-      version = "0.9.0";
+      version = "0.9.1";
       src = pkgs.fetchurl {
         url = "https://registry.npmjs.org/@quantile-co/factory-cli/-/factory-cli-${finalAttrs.version}.tgz";
-        hash = "sha256-QWABLISqsyUb0VTlux+RwsFUwkcWNiQ/dxyIYs2/gsc=";
+        hash = "sha256-2GVHg4IzZPY+SoyCwR4TXG+EBA54pFMypa4XGyFBp3M=";
       };
       nativeBuildInputs = [ pkgs.patchelf ];
       dontBuild = true;
