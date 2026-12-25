@@ -13,37 +13,23 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { afterEach, expect, test } from "vitest";
+import type { FileEntry as Entry } from "../types.ts";
+import { checkFiles, writeFiles } from "./fileRunner.ts";
 
-interface FileEntry {
-  source: string;
-  mode: "seed" | "copy";
-}
+type FileEntry = Omit<Entry, "name">;
 
-const script = fileURLToPath(new URL("files.sh", import.meta.url));
-
-// Run files.sh the way factory-files does, throwing its error message.
+// Write or check entries as a manifest, the way `factory files` does.
 function manageFiles(
   root: string,
   entries: Record<string, FileEntry>,
   action: string,
 ): void {
-  const triples = Object.entries(entries).flatMap(([name, entry]) => [
+  const manifest = Object.entries(entries).map(([name, entry]) => ({
     name,
-    entry.mode,
-    entry.source,
-  ]);
-  try {
-    execFileSync("bash", [script, action, ...triples], {
-      cwd: root,
-      encoding: "utf8",
-      stdio: "pipe",
-    });
-  } catch (error) {
-    // execFileSync's error carries the script's stderr.
-    throw new Error((error as { stderr: string }).stderr);
-  }
+    ...entry,
+  }));
+  (action === "write" ? writeFiles : checkFiles)(root, manifest);
 }
 
 const work = mkdtempSync(join(tmpdir(), "factory-files-"));

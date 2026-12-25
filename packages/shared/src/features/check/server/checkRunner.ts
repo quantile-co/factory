@@ -35,6 +35,11 @@ export interface RepoOptions {
   readonly paths?: readonly string[];
   /** Any directory in the repository; defaults to the working directory. */
   readonly cwd?: string;
+  /**
+   * How the files check verifies the repository's managed files; the factory
+   * command passes Shared's files feature with the manifest Nix wrote.
+   */
+  readonly files?: (root: string) => void;
 }
 
 interface RunOptions {
@@ -46,6 +51,7 @@ interface RunOptions {
 
 interface Context {
   readonly root: string;
+  readonly files?: (root: string) => void;
   readonly paths: readonly string[];
   readonly run: (
     command: string,
@@ -502,7 +508,11 @@ const checks: Record<string, Task> = {
     },
   },
   files: {
-    run: ({ run }) => run("factory-files", ["check"]),
+    run: ({ root, files }) => {
+      if (files === undefined)
+        throw new Error("The files check needs a managed-file manifest");
+      files(root);
+    },
   },
   flake: {
     run: ({ run }) => run("nix", ["flake", "check", "."]),
@@ -1104,6 +1114,7 @@ export function check(options: RepoOptions = {}): void {
     current = name;
     task.run({
       root,
+      files: options.files,
       paths: paths.length > 0 ? paths : (task.paths ?? []),
       run,
       read,

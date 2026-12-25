@@ -39,9 +39,24 @@ in
       default = { };
       description = "Explicit native destinations, sources and ownership modes.";
     };
+    manifestFile = lib.mkOption {
+      type = lib.types.package;
+      readOnly = true;
+      default = pkgs.writeText "factory-files.json" (
+        builtins.toJSON (
+          lib.mapAttrsToList (name: entry: {
+            inherit name;
+            inherit (entry) mode;
+            source = "${entry.source}";
+          }) cfg.entries
+        )
+      );
+      description = "The entries as the manifest `factory files` and factory check's files check read.";
+    };
     shellHook = lib.mkOption {
       type = lib.types.lines;
       default = ''
+        export QUANTILE_FACTORY_FILES=${cfg.manifestFile}
         (
           root="$(${lib.getExe pkgs.git} rev-parse --show-toplevel)" || exit
           cd "$root" || exit

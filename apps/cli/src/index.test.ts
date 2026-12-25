@@ -85,7 +85,6 @@ beforeEach(() => {
     "yamllint",
     "taplo",
     "pnpm",
-    "factory-files",
   ]) {
     mkdirSync(tools, { recursive: true });
     fake(tool);
@@ -464,4 +463,41 @@ echo "$CONFTEST_RESULTS"
     CONFTEST_RESULTS: '[{"filename":"data.json","successes":2}]',
   });
   expect(evaluated.status, evaluated.stderr).toBe(0);
+});
+
+it("checks the managed files of the manifest Nix's dev shell names", () => {
+  const source = join(tools, "source");
+  writeFileSync(source, "managed\n");
+  const manifest = join(tools, "manifest.json");
+  writeFileSync(
+    manifest,
+    JSON.stringify([{ name: "managed.txt", mode: "copy", source }]),
+  );
+  list("files");
+  // Outside the dev shell there is no manifest to check against.
+  const outside = repo(["check"], { QUANTILE_FACTORY_FILES: "" });
+  expect(outside.status).not.toBe(0);
+  expect(outside.stderr).toContain("needs a managed-file manifest");
+  const env = { QUANTILE_FACTORY_FILES: manifest };
+  expect(repo(["files", "write"], env).status).toBe(0);
+  expect(readFileSync(join(root, "sub/managed.txt"), "utf8")).toBe("managed\n");
+  // `files write` runs at the shell hook's directory; check uses the root.
+  rmSync(join(root, "sub/managed.txt"));
+  const written = spawnSync(
+    process.execPath,
+    ["--import", tsx, bin, "files", "write", "--manifest", manifest],
+    {
+      cwd: root,
+      encoding: "utf8",
+      env: { ...process.env, TSX_TSCONFIG_PATH: tsconfig },
+    },
+  );
+  expect(written.status, written.stderr).toBe(0);
+  execFileSync("git", ["add", "managed.txt"], { cwd: root });
+  const clean = repo(["check"], env);
+  expect(clean.status, clean.stderr).toBe(0);
+  writeFileSync(join(root, "managed.txt"), "edited\n");
+  const drift = repo(["check"], env);
+  expect(drift.status).not.toBe(0);
+  expect(drift.stderr).toContain("differ from fresh copies: managed.txt");
 });
