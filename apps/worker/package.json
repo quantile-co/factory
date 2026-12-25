@@ -27,5 +27,8 @@
   "publishConfig": {
     "access": "public",
     "registry": "https://registry.npmjs.org/"
+  },
+  "devDependencies": {
+    "@quantile-co/factory-shared": "workspace:*"
   }
 }

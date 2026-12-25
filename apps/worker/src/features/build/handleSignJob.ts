@@ -4,8 +4,8 @@
 // signed area, which only Sign writes, and passes the Push jobs each file's
 // SHA-256 as a job output; they check every download against it.
 import { join } from "node:path";
-import { writeSigned } from "#shared/server/artifact/signed.ts";
-import { entries } from "#shared/server/cache/manifest.ts";
+import { writeSigned } from "@quantile-co/factory-shared/server/artifact/signed";
+import { entries } from "@quantile-co/factory-shared/server/cache/manifest";
 import type { Context } from "../../types.ts";
 import { handleSignJob as signCaches } from "../check/handleSignJob.ts";
 

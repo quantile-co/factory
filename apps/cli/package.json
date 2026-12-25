@@ -26,6 +26,7 @@
     "test": "vitest run --maxWorkers=4"
   },
   "devDependencies": {
+    "@quantile-co/factory-shared": "workspace:*",
     "commander": "15.1.0"
   },
   "publishConfig": {

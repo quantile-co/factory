@@ -6,7 +6,7 @@ import {
   isJobTokenCommit,
   parseProtectedPaths,
   type Verdict,
-} from "#shared/features/check/squared.ts";
+} from "@quantile-co/factory-shared/features/check/squared";
 
 export const githubApi = "https://api.github.com";
 export const organization = "quantile-co";

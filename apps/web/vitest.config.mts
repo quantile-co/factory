@@ -8,7 +8,6 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": path.join(dirname, "src"),
-      "#shared": path.join(dirname, "../../packages/shared/src"),
     },
   },
   test: { environment: "node", maxWorkers: 4 },

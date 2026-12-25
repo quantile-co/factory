@@ -1,3 +1,4 @@
+/// <reference types="node" />
 // Semgrep regression fixtures for shared-server-reads-no-env.
 
 // ruleid: shared-server-reads-no-env

@@ -2,12 +2,12 @@ import {
   type Commit,
   isDependencyFile,
   isJobTokenCommit,
-} from "#shared/features/check/squared.ts";
+} from "@quantile-co/factory-shared/features/check/squared";
 import {
   isMarkBody,
   isMergeBody,
   maxCommits,
-} from "#shared/features/renovate/types.ts";
+} from "@quantile-co/factory-shared/features/renovate/types";
 import {
   checkName,
   type GitHub,

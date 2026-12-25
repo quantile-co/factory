@@ -1,6 +1,6 @@
 import { generateKeyPairSync, sign } from "node:crypto";
+import { audience } from "@quantile-co/factory-shared/features/renovate/types";
 import { expect, it } from "vitest";
-import { audience } from "#shared/features/renovate/types.ts";
 import {
   checkWorkflow,
   env,

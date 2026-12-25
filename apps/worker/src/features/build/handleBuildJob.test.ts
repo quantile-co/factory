@@ -9,8 +9,8 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { Execute } from "@quantile-co/factory-shared/server/runner/types";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import type { Execute } from "#shared/server/runner/types.ts";
 import { type BuildOptions, build } from "./handleBuildJob.ts";
 
 let root: string;

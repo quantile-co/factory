@@ -245,9 +245,15 @@ importers:
       '@ampcode/plugin':
         specifier: 0.0.0-20261217001202-gded3075
         version: 0.0.0-20261217001202-gded3075
+      '@quantile-co/factory-shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
 
   apps/cli:
     devDependencies:
+      '@quantile-co/factory-shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
       commander:
         specifier: 15.1.0
         version: 15.1.0
@@ -260,6 +266,9 @@ importers:
       '@opentelemetry/sdk-trace-base':
         specifier: 2.12.2
         version: 2.12.2(@opentelemetry/api@1.10.0)
+      '@quantile-co/factory-shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
       '@vercel/otel':
         specifier: 2.3.0
         version: 2.3.0(@opentelemetry/api-logs@0.223.2)(@opentelemetry/api@1.10.0)(@opentelemetry/instrumentation@0.223.2(@opentelemetry/api@1.10.0)(supports-color@7.2.0))(@opentelemetry/resources@2.12.2(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-logs@0.223.2(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-metrics@2.12.1(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-trace-base@2.12.2(@opentelemetry/api@1.10.0))
@@ -286,7 +295,11 @@ importers:
         specifier: 5.1.2
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.1)(tsx@4.23.15)(yaml@2.9.1))
 
-  apps/worker: {}
+  apps/worker:
+    devDependencies:
+      '@quantile-co/factory-shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
 
   packages/shared:
     devDependencies:

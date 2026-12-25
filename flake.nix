@@ -231,9 +231,6 @@
                     allowImportingTsExtensions = true;
                     resolveJsonModule = true;
                     types = [ "node" ];
-                    # The Bun apps bundle Shared's source; each app's own
-                    # tsconfig repeats this map, since Bun reads only that one.
-                    paths."#shared/*" = [ "./packages/shared/src/*" ];
                   };
                   include = [
                     "*.test.ts"

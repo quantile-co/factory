@@ -8,17 +8,24 @@
 // checks out or runs repository code.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { manifestKey } from "#shared/server/artifact/types.ts";
-import { readUnsigned } from "#shared/server/artifact/unsigned.ts";
-import { keySigner } from "#shared/server/cache/key.ts";
+import { manifestKey } from "@quantile-co/factory-shared/server/artifact/types";
+import { readUnsigned } from "@quantile-co/factory-shared/server/artifact/unsigned";
+import { keySigner } from "@quantile-co/factory-shared/server/cache/key";
 import {
   entries,
   parseReport,
   updateManifest,
-} from "#shared/server/cache/manifest.ts";
-import { field, narinfos, published } from "#shared/server/cache/nix.ts";
-import { pushTurbo } from "#shared/server/cache/turbo.ts";
-import type { NarInfo, Signer } from "#shared/server/cache/types.ts";
+} from "@quantile-co/factory-shared/server/cache/manifest";
+import {
+  field,
+  narinfos,
+  published,
+} from "@quantile-co/factory-shared/server/cache/nix";
+import { pushTurbo } from "@quantile-co/factory-shared/server/cache/turbo";
+import type {
+  NarInfo,
+  Signer,
+} from "@quantile-co/factory-shared/server/cache/types";
 import type { Context } from "../../types.ts";
 import { downloadManifest } from "./handleCheckJob.ts";
 

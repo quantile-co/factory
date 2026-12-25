@@ -35,7 +35,9 @@
     "./check": "./src/features/check/server/checkRunner.ts",
     "./check/squared": "./src/features/check/squared.ts",
     "./renovate": "./src/features/renovate/types.ts",
-    "./brand/*": "./brand/*"
+    "./brand/*": "./brand/*",
+    "./features/*": "./src/features/*.ts",
+    "./server/*": "./src/server/*.ts"
   },
   "files": [
     "dist",

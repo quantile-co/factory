@@ -17,7 +17,8 @@
     "test": "vitest run --maxWorkers=4"
   },
   "devDependencies": {
-    "@ampcode/plugin": "0.0.0-20261217001202-gded3075"
+    "@ampcode/plugin": "0.0.0-20261217001202-gded3075",
+    "@quantile-co/factory-shared": "workspace:*"
   },
   "exports": {
     ".": "./src/index.ts"

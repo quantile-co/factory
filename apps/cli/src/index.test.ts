@@ -14,10 +14,8 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, expect, it } from "vitest";
 
 const bin = fileURLToPath(new URL("index.ts", import.meta.url));
-// The test runs from a temporary repository, which cannot resolve tsx or
-// find the tsconfig that maps #shared/* itself.
+// The test runs from a temporary repository, which cannot resolve tsx itself.
 const tsx = import.meta.resolve("tsx");
-const tsconfig = fileURLToPath(new URL("../tsconfig.json", import.meta.url));
 let root: string;
 let tools: string;
 let log: string;
@@ -60,7 +58,6 @@ function repo(
       ...env,
       PATH: path,
       REPO_LOG: log,
-      TSX_TSCONFIG_PATH: tsconfig,
     },
   });
   const calls = readFileSync(log, "utf8")
@@ -489,7 +486,7 @@ it("checks the managed files of the manifest Nix's dev shell names", () => {
     {
       cwd: root,
       encoding: "utf8",
-      env: { ...process.env, TSX_TSCONFIG_PATH: tsconfig },
+      env: process.env,
     },
   );
   expect(written.status, written.stderr).toBe(0);

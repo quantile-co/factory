@@ -114,8 +114,7 @@ module.exports = {
       ],
     },
     tsPreCompilationDeps: true,
-    // Web and Worker map #shared/* through their tsconfig paths, which
-    // Next and Bun bundle; Web also maps @/*.
+    // Web maps @/* through its tsconfig paths.
     tsConfig: { fileName: "apps/web/tsconfig.json" },
     enhancedResolveOptions: {
       exportsFields: ["exports"],

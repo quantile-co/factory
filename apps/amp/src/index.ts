@@ -7,7 +7,7 @@ import {
   factoryConfigFile,
   isCheckSquaredFile,
   parseProtectedPaths,
-} from "#shared/features/check/squared.ts";
+} from "@quantile-co/factory-shared/features/check/squared";
 import { memory } from "./memory.ts";
 
 export const description =

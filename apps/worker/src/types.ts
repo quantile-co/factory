@@ -1,11 +1,14 @@
 // What index.ts hands each feature: the runner, the stores and the job's
 // settings, built from the job's environment. Features read no environment
 // variables; index.ts is the only file that knows their names.
-import type { ArtifactStore } from "#shared/server/artifact/types.ts";
-import type { NixCache, TurboCache } from "#shared/server/cache/types.ts";
-import type { Locations } from "#shared/server/cache/volume.ts";
-import type { Registry } from "#shared/server/registry/types.ts";
-import type { Runner } from "#shared/server/runner/types.ts";
+import type { ArtifactStore } from "@quantile-co/factory-shared/server/artifact/types";
+import type {
+  NixCache,
+  TurboCache,
+} from "@quantile-co/factory-shared/server/cache/types";
+import type { Locations } from "@quantile-co/factory-shared/server/cache/volume";
+import type { Registry } from "@quantile-co/factory-shared/server/registry/types";
+import type { Runner } from "@quantile-co/factory-shared/server/runner/types";
 
 /** The workflow caches and what Sign needs to sign them. */
 export interface Caches {

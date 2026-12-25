@@ -16,7 +16,7 @@ import {
   factoryApi,
   factoryAppId,
   type RenovateRoutes,
-} from "#shared/features/renovate/types.ts";
+} from "@quantile-co/factory-shared/features/renovate/types";
 import type { Context } from "../../types.ts";
 
 export interface Upgrade {

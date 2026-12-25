@@ -3,8 +3,8 @@
 // its SHA-256 as a job output; this checks every download against that hash
 // and pushes only a verified signed commit that passed All. It runs with
 // pinned tools and never checks out or runs repository code.
-import { readSigned } from "#shared/server/artifact/signed.ts";
-import { requireSignedCommit } from "#shared/server/runner/github.ts";
+import { readSigned } from "@quantile-co/factory-shared/server/artifact/signed";
+import { requireSignedCommit } from "@quantile-co/factory-shared/server/runner/github";
 import type { Context, RegistryKind } from "../../types.ts";
 
 // The files Sign handed over for this job: `<kind>/<name>` to SHA-256.

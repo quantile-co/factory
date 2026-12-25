@@ -13,14 +13,21 @@ import {
 } from "node:fs";
 import { uptime } from "node:os";
 import { join } from "node:path";
-import { manifestKey } from "#shared/server/artifact/types.ts";
-import { writeUnsigned } from "#shared/server/artifact/unsigned.ts";
-import { verifyManifest } from "#shared/server/cache/manifest.ts";
-import { checkNix, collectNix, nixHook } from "#shared/server/cache/nix.ts";
-import { turboHook } from "#shared/server/cache/turbo.ts";
-import type { Manifest } from "#shared/server/cache/types.ts";
-import { checkVolume, report } from "#shared/server/cache/volume.ts";
-import type { Hook } from "#shared/server/runner/types.ts";
+import { manifestKey } from "@quantile-co/factory-shared/server/artifact/types";
+import { writeUnsigned } from "@quantile-co/factory-shared/server/artifact/unsigned";
+import { verifyManifest } from "@quantile-co/factory-shared/server/cache/manifest";
+import {
+  checkNix,
+  collectNix,
+  nixHook,
+} from "@quantile-co/factory-shared/server/cache/nix";
+import { turboHook } from "@quantile-co/factory-shared/server/cache/turbo";
+import type { Manifest } from "@quantile-co/factory-shared/server/cache/types";
+import {
+  checkVolume,
+  report,
+} from "@quantile-co/factory-shared/server/cache/volume";
+import type { Hook } from "@quantile-co/factory-shared/server/runner/types";
 import type { Context } from "../../types.ts";
 
 /**

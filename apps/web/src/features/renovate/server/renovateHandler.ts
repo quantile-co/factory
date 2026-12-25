@@ -1,5 +1,5 @@
 import { createPublicKey, verify } from "node:crypto";
-import { audience } from "#shared/features/renovate/types.ts";
+import { audience } from "@quantile-co/factory-shared/features/renovate/types";
 import {
   appJwt,
   type GitHubEnv,

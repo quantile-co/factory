@@ -4,7 +4,7 @@
 import { copyFileSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { basename, isAbsolute, join } from "node:path";
 import { parseArgs } from "node:util";
-import type { Execute } from "#shared/server/runner/types.ts";
+import type { Execute } from "@quantile-co/factory-shared/server/runner/types";
 import type { Context } from "../../types.ts";
 import { withCaches } from "../check/handleCheckJob.ts";
 

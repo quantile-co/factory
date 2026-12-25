@@ -11,28 +11,31 @@
 //   audit code-quality
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { namespaceArtifacts } from "#shared/server/artifact/namespace.ts";
-import { cachix, cachixUrl } from "#shared/server/cache/cachix.ts";
+import { namespaceArtifacts } from "@quantile-co/factory-shared/server/artifact/namespace";
+import {
+  cachix,
+  cachixUrl,
+} from "@quantile-co/factory-shared/server/cache/cachix";
 import {
   namespaceNixCache,
   namespaceTurbo,
   startNixcache,
-} from "#shared/server/cache/namespace.ts";
-import { locations } from "#shared/server/cache/volume.ts";
-import { ghcr } from "#shared/server/registry/ghcr.ts";
-import { npm } from "#shared/server/registry/npm.ts";
-import { vcr } from "#shared/server/registry/vcr.ts";
+} from "@quantile-co/factory-shared/server/cache/namespace";
+import { locations } from "@quantile-co/factory-shared/server/cache/volume";
+import { ghcr } from "@quantile-co/factory-shared/server/registry/ghcr";
+import { npm } from "@quantile-co/factory-shared/server/registry/npm";
+import { vcr } from "@quantile-co/factory-shared/server/registry/vcr";
 import {
   githubHost,
   githubIdentity,
   runEntryPoint,
   withWork,
-} from "#shared/server/runner/github.ts";
+} from "@quantile-co/factory-shared/server/runner/github";
 import {
   namespaceCommand,
   namespaceLogin,
-} from "#shared/server/runner/namespace.ts";
-import { createRunner } from "#shared/server/runner/runner.ts";
+} from "@quantile-co/factory-shared/server/runner/namespace";
+import { createRunner } from "@quantile-co/factory-shared/server/runner/runner";
 import type { Caches, Context } from "./types.ts";
 
 const features = {

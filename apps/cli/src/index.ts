@@ -3,22 +3,22 @@
 // features.
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
-import { Command, InvalidArgumentError } from "commander";
 import {
   readNixcacheConfig,
   runNixcache,
   startNixcache,
-} from "#shared/features/amp/server/nixcache.ts";
+} from "@quantile-co/factory-shared/features/amp/server/nixcache";
 import {
   CommandFailure,
   check,
   checkNames,
-} from "#shared/features/check/server/checkRunner.ts";
+} from "@quantile-co/factory-shared/features/check/server/checkRunner";
 import {
   checkFiles,
   readManifest,
   writeFiles,
-} from "#shared/features/files/server/fileRunner.ts";
+} from "@quantile-co/factory-shared/features/files/server/fileRunner";
+import { Command, InvalidArgumentError } from "commander";
 import { version } from "../package.json" with { type: "json" };
 
 /**

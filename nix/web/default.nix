@@ -2,7 +2,7 @@
 let
   root = ../..;
   # The workspace manifests pnpm needs to read the lockfile, and the source
-  # Web builds from: itself and the Shared modules it imports as #shared/*.
+  # Web builds from: itself and the Shared package it imports.
   src = lib.fileset.toSource {
     inherit root;
     fileset = lib.fileset.unions (
