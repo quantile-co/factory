@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import {
   type Commit,
-  checkConfigFile,
+  factoryConfigFile,
   evaluate,
   githubActionsBot,
   isCheckSquaredFile,
@@ -22,7 +22,7 @@ const person: Commit = {
   commit: { verification: { verified: true } },
 };
 
-// Factory's own additions, from its .github/check-squared.json.
+// Factory's own additions, from its factory.json.
 const factory = [
   "etc/**",
   "apps/web/**",
@@ -53,7 +53,7 @@ it("flags dependency, check and workflow files but not tests or ordinary source"
     "apps/web/.oxlintrc.json",
     ".oxlint/plugin.ts",
     ".amp/plugins/factory.ts",
-    checkConfigFile,
+    factoryConfigFile,
   ])
     expect(isCheckSquaredFile(path, factory), path).toBe(true);
   for (const path of [
@@ -85,21 +85,29 @@ it("gates Factory's own app and rule only where a repository's config lists them
   expect(isCheckSquaredFile("etc/x.test.ts", factory)).toBe(false);
 });
 
-it("reads only an object with exactly a protectedPaths array of strings", () => {
-  expect(parseProtectedPaths('{ "protectedPaths": ["apps/web/**"] }')).toEqual([
-    "apps/web/**",
-  ]);
-  expect(parseProtectedPaths('{ "protectedPaths": [] }')).toEqual([]);
+it("reads check-squared only as an object with exactly a protectedPaths array of strings", () => {
+  const file = (squared: string) =>
+    `{ "check": ["json"], "check-squared": ${squared} }`;
+  expect(
+    parseProtectedPaths(file('{ "protectedPaths": ["apps/web/**"] }')),
+  ).toEqual(["apps/web/**"]);
+  // A factory.json that only picks checks protects nothing extra.
+  expect(parseProtectedPaths('{ "check": ["json"] }')).toEqual([]);
   for (const text of [
     "",
     "not json",
     "null",
     '["apps/web/**"]',
-    "{}",
-    '{ "protectedPaths": "apps/web/**" }',
-    '{ "protectedPaths": ["apps/web/**", 1] }',
+    // The old .github/check-squared.json shape, at the top level.
+    '{ "protectedPaths": ["apps/web/**"] }',
+    file("{}"),
+    file("null"),
+    file('{ "protectedPaths": "apps/web/**" }'),
+    file('{ "protectedPaths": ["apps/web/**", 1] }'),
+    // A misspelled key fails rather than protecting nothing.
+    '{ "check": [], "check_squared": { "protectedPaths": [] } }',
     // No key can exempt a file from the floor.
-    '{ "protectedPaths": [], "unprotectedPaths": ["nix/**"] }',
+    file('{ "protectedPaths": [], "unprotectedPaths": ["nix/**"] }'),
   ])
     expect(parseProtectedPaths(text), text).toBeUndefined();
 });
@@ -113,13 +121,13 @@ it("holds every change while the default branch's config is invalid", () => {
     protectedPaths: undefined,
   });
   expect(held.conclusion).toBe("action_required");
-  expect(held.summary).toContain(checkConfigFile);
+  expect(held.summary).toContain(factoryConfigFile);
 });
 
 it("needs an owner for the config even in a marked Renovate update", () => {
   expect(
     evaluate({
-      files: [checkConfigFile],
+      files: [factoryConfigFile],
       commits: [renovate],
       marked,
       truncated: false,

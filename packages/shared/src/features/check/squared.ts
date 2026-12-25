@@ -6,7 +6,7 @@
  * App's Check squared holds a change to them until an owner allows it,
  * using the copy compiled into the factory app's production release, so a
  * commit cannot change its own rule. This floor applies to every repository;
- * each repository adds its own paths in checkConfigFile. The Amp plugin,
+ * each repository adds its own paths in factoryConfigFile. The Amp plugin,
  * @quantile-co/factory-amp, bundles this copy to warn agents as they edit.
  * First version: whole files, tests excluded (#186, #212).
  */
@@ -50,7 +50,6 @@ export const checkSquaredFiles = [
   "**/.*ignore",
   // How checks run.
   ".husky/**",
-  "**/.pre-commit-config.yaml",
   "**/turbo.json",
   ".github/**",
   ".agents/**",
@@ -65,27 +64,42 @@ export const checkSquaredFiles = [
 ];
 
 /**
- * A repository's own protected paths, added to the floor. Check squared reads
- * it from the default branch, never from the change it evaluates, so a change
- * cannot unprotect the files it edits. Factory's Nix option check
- * generates it.
+ * The factory command's one configuration, at the repository root: "check"
+ * lists the checks `factory check` runs, and "check-squared" holds the
+ * repository's own protected paths, added to the floor. Check squared reads it
+ * from the default branch, never from the change it evaluates, so a change
+ * cannot unprotect the files it edits.
  */
-export const checkConfigFile = ".github/check-squared.json";
+export const factoryConfigFile = "factory.json";
+
+/** The only keys factoryConfigFile may have, so a misspelled one fails. */
+export const factoryConfigKeys = ["check", "check-squared"];
 
 /**
- * The protected paths in a checkConfigFile, or undefined when the file is not
- * exactly an object with a protectedPaths array of strings. The file can only
- * add paths: no key removes a floor path or exempts a file.
+ * The protected paths in a factoryConfigFile: none without a "check-squared"
+ * key, and undefined when the file is not a JSON object of factoryConfigKeys
+ * or "check-squared" is not exactly an object with a protectedPaths array of
+ * strings. The key can
+ * only add paths: nothing in it removes a floor path or exempts a file.
  */
 export function parseProtectedPaths(
   text: string,
 ): readonly string[] | undefined {
-  let config: unknown;
+  let file: unknown;
   try {
-    config = JSON.parse(text);
+    file = JSON.parse(text);
   } catch {
     return undefined;
   }
+  if (
+    typeof file !== "object" ||
+    file === null ||
+    Array.isArray(file) ||
+    !Object.keys(file).every((key) => factoryConfigKeys.includes(key))
+  )
+    return undefined;
+  if (!("check-squared" in file)) return [];
+  const config: unknown = file["check-squared"];
   if (
     typeof config !== "object" ||
     config === null ||
@@ -100,11 +114,11 @@ export function parseProtectedPaths(
 }
 
 /**
- * Renovate's own configuration, and the repository's protected paths, need
- * an owner even in a Renovate push.
+ * Renovate's own configuration, and factory.json, which picks the checks and
+ * the repository's protected paths, need an owner even in a Renovate push.
  */
 export const renovateConfigFiles = [
-  checkConfigFile,
+  factoryConfigFile,
   "**/renovate.json",
   "**/renovate.json5",
   "**/.renovaterc*",
@@ -203,7 +217,7 @@ export interface Change {
   /** GitHub returned only part of the comparison. */
   readonly truncated: boolean;
   /**
-   * The default branch's checkConfigFile paths: empty without the file,
+   * The default branch's factoryConfigFile paths: empty without the file,
    * undefined when the file is invalid.
    */
   readonly protectedPaths: readonly string[] | undefined;
@@ -240,7 +254,7 @@ export function evaluate({
     return {
       conclusion: "action_required",
       title: "An owner must allow this change",
-      summary: `\`${checkConfigFile}\` on the default branch is not an object with only a \`protectedPaths\` array of strings, so Check squared cannot tell which files this repository protects.`,
+      summary: `\`${factoryConfigFile}\` on the default branch is not a JSON object of only \`check\` and \`check-squared\`, where \`check-squared\` is an object with only a \`protectedPaths\` array of strings, so Check squared cannot tell which files this repository protects.`,
     };
   const gated = files.filter((path) =>
     isCheckSquaredFile(path, protectedPaths),

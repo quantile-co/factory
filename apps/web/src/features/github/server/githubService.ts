@@ -1,7 +1,7 @@
 import { createPrivateKey, sign } from "node:crypto";
 import {
   type Commit,
-  checkConfigFile,
+  factoryConfigFile,
   evaluate,
   isJobTokenCommit,
   parseProtectedPaths,
@@ -209,7 +209,7 @@ async function protectedPaths(
   try {
     // GitHub documents this response shape for a file's contents.
     const { content } = (await github(
-      `/repos/${repository.full_name}/contents/${checkConfigFile}?ref=${encodeURIComponent(repository.default_branch)}`,
+      `/repos/${repository.full_name}/contents/${factoryConfigFile}?ref=${encodeURIComponent(repository.default_branch)}`,
     )) as { content?: string };
     return parseProtectedPaths(
       Buffer.from(content ?? "", "base64").toString("utf8"),

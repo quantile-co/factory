@@ -121,7 +121,7 @@ export function github({
     readonly sha: string;
     readonly title?: string;
   }[];
-  /** The default branch's .github/check-squared.json; absent when undefined. */
+  /** The default branch's factory.json; absent when undefined. */
   readonly config?: string;
   /** How head compares with main. */
   readonly compared?: "ahead" | "identical" | "diverged";
@@ -156,7 +156,7 @@ export function github({
         commits,
         total_commits: commits.length,
       });
-    if (path === "/contents/.github/check-squared.json")
+    if (path === "/contents/factory.json")
       return config === undefined || url.searchParams.get("ref") !== "main"
         ? new Response("", { status: 404 })
         : Response.json({ content: Buffer.from(config).toString("base64") });

@@ -9,7 +9,7 @@
     package = lib.mkOption {
       type = lib.types.package;
       default = pkgs.gitleaks;
-      description = "Gitleaks CLI; factory check runs it when .gitleaks.toml exists.";
+      description = "Gitleaks CLI for factory check's gitleaks check.";
     };
   };
 }

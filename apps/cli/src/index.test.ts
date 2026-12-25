@@ -41,6 +41,11 @@ function write(file: string, contents: string): void {
   writeFileSync(join(root, file), contents);
 }
 
+// The repository's factory.json, listing the checks it runs.
+function list(...checks: string[]): void {
+  write("factory.json", JSON.stringify({ check: checks }));
+}
+
 function repo(
   args: string[],
   env: NodeJS.ProcessEnv = {},
@@ -89,45 +94,78 @@ beforeEach(() => {
 
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
-it("runs only the checks whose config files exist, on Git-selected regular files", () => {
+it("runs only the checks factory.json lists, with or without their config files", () => {
   write("default.nix", "{ }\n");
   write("ignored.nix", "{ }\n");
   write(".gitignore", ".tools/\n.log\nignored.nix\n");
-  write(".shellcheckrc", "");
   write("run.sh", "echo\n");
   write("tool", "#!/usr/bin/env bash\necho\n");
   write("notes.txt", "#!/usr/bin/env python3\n");
   write(".envrc", "#!/usr/bin/env bash\nuse flake\n");
   symlinkSync("run.sh", join(root, "linked.sh"));
   write("README.md", "# Hi\n");
+  // A config file alone turns nothing on.
+  write(".markdownlint-cli2.jsonc", "{}\n");
+  list("shellcheck", "nixfmt");
   const result = repo(["check"]);
   expect(result.status, result.stderr).toBe(0);
-  // No .markdownlint-cli2.jsonc, .editorconfig, .yamllint.yaml or taplo.toml.
+  // Table order, not list order.
   expect(result.tools).toEqual(["nixfmt", "shellcheck"]);
   expect(result.calls[0]).toEqual(["nixfmt", "--check", "default.nix"]);
-  expect(result.calls[1].slice(0, 3)).toEqual([
+  // Without .shellcheckrc, ShellCheck runs on its own defaults.
+  expect(result.calls[1].slice(0, 2)).toEqual(["shellcheck", "--"]);
+  expect(result.calls[1].slice(2).sort()).toEqual(["run.sh", "tool"]);
+  write(".shellcheckrc", "");
+  expect(repo(["check"]).calls[1].slice(0, 3)).toEqual([
     "shellcheck",
     "--rcfile",
     ".shellcheckrc",
   ]);
-  expect(result.calls[1].slice(4).sort()).toEqual(["run.sh", "tool"]);
+});
+
+it("needs a factory.json whose check list names known checks", () => {
+  write("default.nix", "{ }\n");
+  const missing = repo(["check"]);
+  expect(missing.status).not.toBe(0);
+  expect(missing.stderr).toContain("factory.json");
+  for (const config of [
+    "not json",
+    "[]",
+    '{ "check": "nixfmt" }',
+    '{ "checks": ["nixfmt"] }',
+    '{ "check": ["nixfmtt"] }',
+  ]) {
+    write("factory.json", config);
+    const invalid = repo(["check"]);
+    expect(invalid.status, config).not.toBe(0);
+    expect(invalid.calls, config).toEqual([]);
+  }
+  write("factory.json", '{ "check": ["nixfmtt"] }');
+  expect(repo(["check"]).stderr).toContain("unknown checks nixfmtt");
+  // check-squared belongs to the same file.
+  write(
+    "factory.json",
+    '{ "check": ["nixfmt"], "check-squared": { "protectedPaths": [] } }',
+  );
+  expect(repo(["check"]).tools).toEqual(["nixfmt"]);
 });
 
 it("stops at the first failing check with its exit code", () => {
   write("default.nix", "{ }\n");
-  write(".shellcheckrc", "");
   write("run.sh", "echo\n");
+  list("nixfmt", "shellcheck");
   const result = repo(["check"], { FAIL_NIXFMT: "3" });
   expect(result.status).toBe(3);
   expect(result.tools).toEqual(["nixfmt"]);
 });
 
-it("replaces one task's default selection with pathspecs and skips named tasks", () => {
+it("runs one listed check on pathspecs that replace its default selection", () => {
   write("default.nix", "{ }\n");
   write(".markdownlint-cli2.jsonc", "{}\n");
   write("README.md", "# Hi\n");
   write("AGENTS.md", "# Agents\n");
   write("docs/guide.md", "# Guide\n");
+  list("nixfmt", "markdown");
   const only = repo([
     "check",
     "--only",
@@ -146,21 +184,22 @@ it("replaces one task's default selection with pathspecs and skips named tasks",
       ":docs/guide.md",
     ],
   ]);
-  expect(repo(["check", "--skip", "nixfmt"]).tools).toEqual([
-    "markdownlint-cli2",
-  ]);
-  const unknown = repo(["check", "--skip", "nixfmtt"]);
+  const unknown = repo(["check", "--only", "nixfmtt"]);
   expect(unknown.status).not.toBe(0);
   expect(unknown.stderr).toContain("'nixfmtt' is invalid. expected one of");
   expect(unknown.calls).toEqual([]);
-  const pathsWithoutTask = repo(["check", "README.md"]);
-  expect(pathsWithoutTask.status).not.toBe(0);
-  expect(pathsWithoutTask.calls).toEqual([]);
+  // --only cannot run a check the repository has not chosen.
+  const unlisted = repo(["check", "--only", "yamllint"]);
+  expect(unlisted.status).not.toBe(0);
+  expect(unlisted.stderr).toContain("yamllint is not listed in factory.json");
+  const pathsWithoutCheck = repo(["check", "README.md"]);
+  expect(pathsWithoutCheck.status).not.toBe(0);
+  expect(pathsWithoutCheck.calls).toEqual([]);
 });
 
-it("names the task to skip when its tool is not installed", () => {
-  write(".yamllint.yaml", "extends: default\n");
+it("names the check to remove when its tool is not installed", () => {
   write("a.yaml", "a: 1\n");
+  list("yamllint");
   rmSync(join(tools, "yamllint"));
   // Only Git and the fake tools; the dev shell has a real yamllint.
   const git = execFileSync("sh", ["-c", "command -v git"], {
@@ -169,7 +208,74 @@ it("names the task to skip when its tool is not installed", () => {
   const result = repo(["check"], {}, `${tools}:${dirname(git.trim())}`);
   expect(result.status).not.toBe(0);
   expect(result.stderr).toContain("yamllint is not installed");
-  expect(result.stderr).toContain("--skip yamllint");
+  expect(result.stderr).toContain("remove yamllint from factory.json");
+});
+
+it("rejects invalid JSON and duplicate object keys, but not repeated keys in separate objects", () => {
+  list("json");
+  write(
+    "ok.json",
+    '{ "a": { "a": 1 }, "b": [{ "a": 1 }, { "a": 2 }], "c": "\\"a\\":" }\n',
+  );
+  write("tsconfig.json", "{ // comments allowed\n}\n");
+  expect(repo(["check", "--only", "json"]).status).toBe(0);
+  write("dup.json", '{ "a": 1, "b": { "c": 1, "c": 2 } }\n');
+  write("bad.json", "{ a: 1 }\n");
+  const result = repo(["check", "--only", "json"]);
+  expect(result.status).not.toBe(0);
+  expect(result.stderr).toContain('dup.json: duplicate key "c"');
+  expect(result.stderr).toContain("bad.json:");
+  expect(result.stderr).not.toContain("ok.json");
+});
+
+it("rejects large files, conflict markers, case conflicts, broken symlinks and executables without shebangs", () => {
+  list(
+    "large-files",
+    "merge-conflicts",
+    "case-conflicts",
+    "symlinks",
+    "shebangs",
+  );
+  write("small.txt", "x\n");
+  write("big.bin", "x".repeat(1200 * 1024));
+  write("lfs.bin", "x".repeat(1300 * 1024));
+  write(".gitattributes", "lfs.bin filter=lfs\n");
+  write("notes.md", "a line\n======= \n");
+  write("script", "#!/bin/sh\n");
+  chmodSync(join(root, "script"), 0o755);
+  symlinkSync("small.txt", join(root, "link"));
+  execFileSync("git", ["add", "."], { cwd: root });
+  const clean = repo(["check"]);
+  expect(clean.status, clean.stderr).toBe(0);
+  write("huge.bin", "x".repeat(1200 * 1024 + 1));
+  write("conflict.ts", "<<<<<<< HEAD\na\n=======\nb\n>>>>>>> topic\n");
+  write("Docs/a.md", "a\n");
+  write("docs/b.md", "b\n");
+  write("plain", "echo\n");
+  chmodSync(join(root, "plain"), 0o755);
+  symlinkSync("missing.txt", join(root, "dangling"));
+  execFileSync("git", ["add", "."], { cwd: root });
+  const failures = Object.fromEntries(
+    [
+      "large-files",
+      "merge-conflicts",
+      "case-conflicts",
+      "symlinks",
+      "shebangs",
+    ].map((name) => [name, repo(["check", "--only", name])]),
+  );
+  for (const result of Object.values(failures))
+    expect(result.status).not.toBe(0);
+  expect(failures["large-files"].stderr).toContain("huge.bin");
+  expect(failures["large-files"].stderr).not.toMatch(/big\.bin|lfs\.bin/);
+  expect(failures["merge-conflicts"].stderr).toContain("conflict.ts:1");
+  expect(failures["merge-conflicts"].stderr).toContain("conflict.ts:5");
+  expect(failures["merge-conflicts"].stderr).not.toContain("notes.md");
+  expect(failures["case-conflicts"].stderr).toContain("Docs, docs");
+  expect(failures.symlinks.stderr).toContain("dangling");
+  expect(failures.symlinks.stderr).not.toContain("link\n");
+  expect(failures.shebangs.stderr).toContain("plain");
+  expect(failures.shebangs.stderr).not.toContain("script");
 });
 
 function commit(message: string): void {
@@ -191,6 +297,7 @@ function commit(message: string): void {
 }
 
 it("checks only the commit messages a push would send", () => {
+  list("commitizen");
   write(".cz.toml", "");
   commit("old: pushed already");
   const remote = join(root, ".tools", "remote.git");
@@ -211,6 +318,7 @@ it("checks only the commit messages a push would send", () => {
 });
 
 it("refuses shallow history and scans a copy of the working tree for secrets", () => {
+  list("gitleaks");
   write(".gitleaks.toml", "");
   write("tracked.txt", "tracked\n");
   write("untracked.txt", "untracked\n");
@@ -252,6 +360,7 @@ printf '["gitleaks","%s"]\\n' "$1" >> "$REPO_LOG"
 });
 
 it("rejects GitHub links that name a branch, not a commit", () => {
+  list("permalinks");
   const sha = "0123456789abcdef0123456789abcdef01234567";
   // Built from parts so this file passes the check it tests.
   const github = ["github", "com/o/r"].join(".");
@@ -267,7 +376,8 @@ it("rejects GitHub links that name a branch, not a commit", () => {
   expect(result.stderr).not.toContain("upstream.yaml");
 });
 
-it("skips Go checks outside a module and fails on gofumpt's file list", () => {
+it("leaves generated Go code alone and fails on gofumpt's file list", () => {
+  list("gofumpt");
   write("main.go", "package main\n");
   write("api.pb.go", "package main\n");
   writeFileSync(
@@ -278,8 +388,6 @@ echo "\${GOFUMPT_OUTPUT-}"
 `,
   );
   chmodSync(join(tools, "gofumpt"), 0o755);
-  expect(repo(["check", "--only", "gofumpt"]).calls).toEqual([]);
-  write("go.mod", "module example.com/m\n");
   const clean = repo(["check", "--only", "gofumpt"]);
   expect(clean.status, clean.stderr).toBe(0);
   // Generated code is never reformatted.
@@ -291,6 +399,7 @@ echo "\${GOFUMPT_OUTPUT-}"
 });
 
 it("requires a compilation database entry for every C file clang-tidy checks", () => {
+  list("clang-tidy");
   write(".clang-tidy", "");
   write("a.c", "int a;\n");
   write("b.c", "int b;\n");
@@ -321,6 +430,7 @@ it("requires a compilation database entry for every C file clang-tidy checks", (
 });
 
 it("runs OPA tests only when a policy has tests, and fails Conftest that evaluates nothing", () => {
+  list("opa", "conftest");
   write("policy/deny.rego", "package main\n");
   write("data.json", "{}\n");
   fake("opa");

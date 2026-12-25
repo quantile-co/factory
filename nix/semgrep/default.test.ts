@@ -34,6 +34,10 @@ it("tests selected Semgrep fixtures and scans source without modifying it", () =
       join(work, ".semgrep/tests"),
       { recursive: true },
     );
+    writeFileSync(
+      join(work, "factory.json"),
+      JSON.stringify({ check: ["semgrep-tests", "semgrep"] }),
+    );
     const repo = fileURLToPath(
       new URL("../../apps/cli/src/index.ts", import.meta.url),
     );

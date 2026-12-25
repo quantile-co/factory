@@ -1,0 +1,16 @@
+{
+  "check": [
+    "permalinks",
+    "json",
+    "large-files",
+    "merge-conflicts",
+    "case-conflicts",
+    "symlinks",
+    "shebangs",
+    "files",
+    "flake",
+    "typescript",
+    "oxlint",
+    "oxfmt"
+  ]
+}

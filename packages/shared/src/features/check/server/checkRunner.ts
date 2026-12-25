@@ -1,5 +1,6 @@
-// Repository checks: each tool runs only when its config file
-// exists, in the repository's root, and the first failure stops the run.
+// Repository checks: each runs only when the repository's factory.json lists
+// it, in the repository's root, and the first failure stops the run. A tool's
+// own config file only configures it; without one the tool runs on its defaults.
 import { execFileSync, spawnSync } from "node:child_process";
 import {
   closeSync,
@@ -14,6 +15,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { factoryConfigFile, factoryConfigKeys } from "../squared.ts";
 
 /** A failed tool, with the exit code the factory command exits with. */
 export class CommandFailure extends Error {
@@ -25,14 +27,12 @@ export class CommandFailure extends Error {
   }
 }
 
-/** Which checks or fixes to run, and where. */
+/** Which listed checks to run, and where. */
 export interface RepoOptions {
-  /** Run only this task. */
+  /** Run only this listed check. */
   readonly only?: string;
-  /** Pathspecs that replace the task's default selection; needs `only`. */
+  /** Pathspecs that replace the check's default selection; needs `only`. */
   readonly paths?: readonly string[];
-  /** Tasks to leave out. */
-  readonly skip?: readonly string[];
   /** Any directory in the repository; defaults to the working directory. */
   readonly cwd?: string;
 }
@@ -61,9 +61,7 @@ interface Context {
 }
 
 interface Task {
-  /** The file that turns the task on; a task without one runs when it selects files. */
-  readonly config?: string;
-  /** Default pathspecs; a task without them takes no paths. */
+  /** Default pathspecs; a check without them takes no paths. */
   readonly paths?: readonly string[];
   readonly run: (context: Context) => void;
 }
@@ -122,6 +120,20 @@ function select(
       return false;
     }
   });
+}
+
+/**
+ * A tool's config flag and file, or nothing when the repository has none, so
+ * the tool runs on its own defaults. Absolute for tools that run elsewhere.
+ */
+function configFile(
+  root: string,
+  flag: string,
+  file: string,
+  absolute = false,
+): string[] {
+  if (!existsSync(join(root, file))) return [];
+  return [flag, absolute ? resolve(root, file) : file];
 }
 
 function head(path: string, length: number): Buffer {
@@ -227,6 +239,59 @@ function unpushedCommits(root: string): string[] {
     .filter((commit) => commit !== "");
 }
 
+/** Every tracked path, including symlinks, that the working tree still has. */
+function tracked(root: string): string[] {
+  return execFileSync("git", ["ls-files", "--cached", "-z"], {
+    cwd: root,
+    encoding: "utf8",
+    maxBuffer: 256 * 1024 * 1024,
+  })
+    .split("\0")
+    .filter((file) => file !== "");
+}
+
+// Fail with every problem listed, or pass when there are none.
+function report(title: string, problems: readonly string[]): void {
+  if (problems.length > 0)
+    throw new CommandFailure(1, `${title}:\n${problems.join("\n")}`);
+}
+
+const largeFileKb = 1200;
+// Every conflict Git writes opens and closes with a labeled marker; the
+// "=======" between them is also a Markdown heading underline, so it is not one.
+const conflictMarker = /^(<{7}|>{7}) /;
+
+/**
+ * Why a JSON document is invalid: a parse error, or each object key that
+ * repeats, which JSON.parse accepts by keeping the last value.
+ */
+function jsonProblems(source: string): string[] {
+  try {
+    JSON.parse(source);
+  } catch (error) {
+    return [error instanceof Error ? error.message : String(error)];
+  }
+  // The document is valid, so its strings and brackets are enough to track
+  // which strings are keys; numbers and literals never hold either.
+  const problems: string[] = [];
+  const objects: ({ keys: Set<string>; key: boolean } | undefined)[] = [];
+  for (const [token] of source.matchAll(/"(?:[^"\\]|\\.)*"|[{}[\]:,]/g)) {
+    const current = objects.at(-1);
+    if (token === "{") objects.push({ keys: new Set(), key: true });
+    else if (token === "[") objects.push(undefined);
+    else if (token === "}" || token === "]") objects.pop();
+    else if (current !== undefined && token === ":") current.key = false;
+    else if (current !== undefined && token === ",") current.key = true;
+    else if (current?.key === true) {
+      // A JSON string token decodes to its string.
+      const key = JSON.parse(token) as string;
+      if (current.keys.has(key)) problems.push(`duplicate key ${token}`);
+      current.keys.add(key);
+    }
+  }
+  return problems;
+}
+
 // Files a compilation database compiles, by absolute path.
 function compiledFiles(root: string): Set<string> {
   const database = join(root, "compile_commands.json");
@@ -251,7 +316,6 @@ function compiledFiles(root: string): Set<string> {
 
 const checks: Record<string, Task> = {
   gitleaks: {
-    config: ".gitleaks.toml",
     run: ({ root, run }) => {
       const shallow = execFileSync(
         "git",
@@ -263,7 +327,7 @@ const checks: Record<string, Task> = {
           1,
           "Gitleaks scans full history and needs an unshallow checkout",
         );
-      const config = ["--config", resolve(root, ".gitleaks.toml")];
+      const config = configFile(root, "--config", ".gitleaks.toml", true);
       run("gitleaks", ["git", "--no-banner", "--redact", ...config, "."]);
       // Scan the working tree's own files too, including untracked ones, but
       // not ignored dependencies, local credentials or symlink targets.
@@ -304,14 +368,123 @@ const checks: Record<string, Task> = {
   json: {
     // tsconfig files allow comments, so they are not strict JSON.
     paths: ["*.json", ":(exclude,glob)**/*tsconfig.json"],
-    run: ({ root, paths, run }) => {
-      // check-json also rejects duplicate keys, which JSON.parse accepts.
-      const files = select(root, paths, true);
-      if (files.length > 0) run("check-json", files);
+    run: ({ root, paths }) =>
+      report(
+        "Invalid JSON",
+        select(root, paths, true).flatMap((file) =>
+          jsonProblems(readFileSync(join(root, file), "utf8")).map(
+            (problem) => `${file}: ${problem}`,
+          ),
+        ),
+      ),
+  },
+  "large-files": {
+    paths: ["."],
+    run: ({ root, paths }) => {
+      const files = select(root, paths, false);
+      // Git LFS stores these outside the repository, so their size is fine.
+      const lfs = new Set(
+        files.length === 0
+          ? []
+          : execFileSync(
+              "git",
+              ["check-attr", "-z", "filter", "--", ...files],
+              {
+                cwd: root,
+                encoding: "utf8",
+                maxBuffer: 256 * 1024 * 1024,
+              },
+            )
+              .split("\0")
+              .flatMap((field, index, fields) =>
+                index % 3 === 2 && field === "lfs" ? [fields[index - 2]] : [],
+              ),
+      );
+      report(
+        `Files over ${largeFileKb} KB; store them with Git LFS or leave them out`,
+        files.filter(
+          (file) =>
+            !lfs.has(file) &&
+            lstatSync(join(root, file)).size > largeFileKb * 1024,
+        ),
+      );
     },
   },
+  "merge-conflicts": {
+    paths: ["."],
+    run: ({ root, paths }) =>
+      report(
+        "Merge conflict markers",
+        select(root, paths, false)
+          .filter((file) => text(root, file))
+          .flatMap((file) =>
+            readFileSync(join(root, file), "utf8")
+              .split("\n")
+              .flatMap((line, index) =>
+                conflictMarker.test(line) ? [`${file}:${index + 1}`] : [],
+              ),
+          ),
+      ),
+  },
+  "case-conflicts": {
+    run: ({ root }) => {
+      // Paths and their directories that differ only in case, which a
+      // case-insensitive file system such as macOS's cannot check out.
+      const byCase = new Map<string, Set<string>>();
+      for (const file of tracked(root)) {
+        const parts = file.split("/");
+        for (let length = 1; length <= parts.length; length++) {
+          const path = parts.slice(0, length).join("/");
+          const key = path.toLowerCase();
+          byCase.set(key, (byCase.get(key) ?? new Set()).add(path));
+        }
+      }
+      report(
+        "Paths that differ only in case",
+        [...byCase.values()]
+          .filter((paths) => paths.size > 1)
+          .map((paths) => [...paths].sort().join(", ")),
+      );
+    },
+  },
+  symlinks: {
+    run: ({ root }) =>
+      report(
+        "Broken symlinks",
+        tracked(root).filter((file) => {
+          try {
+            return (
+              lstatSync(join(root, file)).isSymbolicLink() &&
+              !existsSync(join(root, file))
+            );
+          } catch {
+            return false;
+          }
+        }),
+      ),
+  },
+  shebangs: {
+    run: ({ root }) =>
+      report(
+        "Executable files without a shebang",
+        execFileSync("git", ["ls-files", "--stage", "-z"], {
+          cwd: root,
+          encoding: "utf8",
+          maxBuffer: 256 * 1024 * 1024,
+        })
+          .split("\0")
+          .flatMap((entry) => {
+            const [mode, file] = [entry.slice(0, 6), entry.split("\t")[1]];
+            if (mode !== "100755" || !existsSync(join(root, file))) return [];
+            const start = head(join(root, file), 8000);
+            return start.includes(0) ||
+              start.toString("latin1").startsWith("#!")
+              ? []
+              : [file];
+          }),
+      ),
+  },
   commitizen: {
-    config: ".cz.toml",
     run: ({ root, run }) => {
       for (const commit of unpushedCommits(root)) {
         const message = execFileSync(
@@ -319,29 +492,20 @@ const checks: Record<string, Task> = {
           ["log", "-1", "--format=%B", commit],
           { cwd: root, encoding: "utf8" },
         );
-        run("cz", ["--config", ".cz.toml", "check", "--message", message]);
+        run("cz", [
+          ...configFile(root, "--config", ".cz.toml"),
+          "check",
+          "--message",
+          message,
+        ]);
       }
     },
   },
   files: {
-    config: "flake.nix",
     run: ({ run }) => run("factory-files", ["check"]),
   },
   flake: {
-    config: "flake.nix",
     run: ({ run }) => run("nix", ["flake", "check", "."]),
-  },
-  "git-hooks": {
-    config: ".pre-commit-config.yaml",
-    run: ({ run }) =>
-      run("prek", [
-        "--config",
-        ".pre-commit-config.yaml",
-        "run",
-        "--all-files",
-        "--hook-stage",
-        "pre-push",
-      ]),
   },
   nixfmt: {
     paths: nix,
@@ -373,7 +537,6 @@ const checks: Record<string, Task> = {
     },
   },
   editorconfig: {
-    config: ".editorconfig",
     paths: [],
     run: ({ root, paths, run }) => {
       const files = editorconfigFiles(root, paths);
@@ -385,17 +548,19 @@ const checks: Record<string, Task> = {
     },
   },
   shellcheck: {
-    config: ".shellcheckrc",
     paths: ["."],
     run: ({ root, paths, run }) => {
       const files = shellFiles(root, paths, true, true);
       if (files.length > 0)
-        run("shellcheck", ["--rcfile", ".shellcheckrc", "--", ...files]);
+        run("shellcheck", [
+          ...configFile(root, "--rcfile", ".shellcheckrc"),
+          "--",
+          ...files,
+        ]);
     },
   },
   shfmt: {
     // shfmt reads its style from .editorconfig.
-    config: ".editorconfig",
     paths: ["."],
     run: ({ root, paths, run }) => {
       const files = shellFiles(root, paths, true, true);
@@ -403,7 +568,6 @@ const checks: Record<string, Task> = {
     },
   },
   markdown: {
-    config: ".markdownlint-cli2.jsonc",
     paths: ["*.md"],
     run: ({ root, paths, run }) => {
       const files = select(root, paths, true);
@@ -411,8 +575,7 @@ const checks: Record<string, Task> = {
       if (files.length > 0)
         run("markdownlint-cli2", [
           "--no-globs",
-          "--config",
-          ".markdownlint-cli2.jsonc",
+          ...configFile(root, "--config", ".markdownlint-cli2.jsonc"),
           ...files.map((file) => `:${file}`),
         ]);
     },
@@ -426,7 +589,6 @@ const checks: Record<string, Task> = {
     },
   },
   "semgrep-tests": {
-    config: ".semgrep/tests",
     run: ({ root }) => {
       const result = spawnSync(
         "semgrep",
@@ -475,7 +637,6 @@ const checks: Record<string, Task> = {
     },
   },
   semgrep: {
-    config: ".semgrep",
     paths: ["."],
     run: ({ paths, run }) =>
       run(
@@ -500,7 +661,6 @@ const checks: Record<string, Task> = {
       ),
   },
   trivy: {
-    config: "trivy.yaml",
     paths: ["."],
     run: ({ root, paths, run }) => {
       for (const directory of paths) {
@@ -508,8 +668,7 @@ const checks: Record<string, Task> = {
           throw new Error(`Missing Trivy scan directory: ${directory}`);
         run("trivy", [
           "repo",
-          "--config",
-          resolve(root, "trivy.yaml"),
+          ...configFile(root, "--config", "trivy.yaml", true),
           "--",
           directory,
         ]);
@@ -517,14 +676,12 @@ const checks: Record<string, Task> = {
     },
   },
   typos: {
-    config: "typos.toml",
     paths: ["."],
     run: ({ root, paths, run }) => {
       const files = select(root, paths, true);
       if (files.length > 0)
         run("typos", [
-          "--config",
-          resolve(root, "typos.toml"),
+          ...configFile(root, "--config", "typos.toml", true),
           "--force-exclude",
           "--",
           ...files,
@@ -532,7 +689,6 @@ const checks: Record<string, Task> = {
     },
   },
   vale: {
-    config: ".vale.ini",
     // Agent guidance, test fixtures and legal notices keep their wording.
     paths: [
       "*.md",
@@ -544,34 +700,39 @@ const checks: Record<string, Task> = {
     run: ({ root, paths, run }) => {
       const files = select(root, paths, true);
       if (files.length > 0)
-        run("vale", ["--no-global", "--config", ".vale.ini", "--", ...files]);
+        run("vale", [
+          "--no-global",
+          ...configFile(root, "--config", ".vale.ini"),
+          "--",
+          ...files,
+        ]);
     },
   },
   yamllint: {
-    config: ".yamllint.yaml",
     paths: ["*.yaml", "*.yml"],
     run: ({ root, paths, run }) => {
       const files = select(root, paths, true);
       if (files.length > 0)
-        run("yamllint", ["--config-file", ".yamllint.yaml", "--", ...files]);
+        run("yamllint", [
+          ...configFile(root, "--config-file", ".yamllint.yaml"),
+          "--",
+          ...files,
+        ]);
     },
   },
   taplo: {
-    config: "taplo.toml",
     paths: ["*.toml"],
     run: ({ root, paths, run }) => {
       const files = select(root, paths, false);
       if (files.length > 0)
         run("taplo", [
           "check",
-          "--config",
-          resolve(root, "taplo.toml"),
+          ...configFile(root, "--config", "taplo.toml", true),
           ...files,
         ]);
     },
   },
   "taplo-format": {
-    config: "taplo.toml",
     paths: ["*.toml"],
     run: ({ root, paths, run }) => {
       const files = select(root, paths, false);
@@ -580,33 +741,27 @@ const checks: Record<string, Task> = {
           "format",
           "--check",
           "--diff",
-          "--config",
-          resolve(root, "taplo.toml"),
+          ...configFile(root, "--config", "taplo.toml", true),
           ...files,
         ]);
     },
   },
   typescript: {
-    config: "tsconfig.json",
     run: ({ run }) => run("pnpm", ["exec", "tsc", "--noEmit"]),
   },
   oxlint: {
-    config: ".oxlintrc.json",
     paths: ["."],
     run: ({ paths, run }) => run("pnpm", ["exec", "oxlint", ...paths]),
   },
   oxfmt: {
-    config: ".oxfmtrc.json",
     paths: ["."],
     run: ({ paths, run }) =>
       run("pnpm", ["exec", "oxfmt", "--check", ...paths]),
   },
   knip: {
-    config: "knip.json",
     run: ({ run }) => run("pnpm", ["exec", "knip"]),
   },
   prettier: {
-    config: ".prettierrc.json",
     paths: ["."],
     run: ({ root, paths, run }) => {
       const files = select(root, paths, true);
@@ -617,8 +772,7 @@ const checks: Record<string, Task> = {
         run("prettier", [
           "--check",
           "--ignore-unknown",
-          "--config",
-          ".prettierrc.json",
+          ...configFile(root, "--config", ".prettierrc.json"),
           ...ignore,
           "--",
           ...files,
@@ -637,7 +791,6 @@ const checks: Record<string, Task> = {
     },
   },
   ruff: {
-    config: "ruff.toml",
     paths: python,
     run: ({ root, paths, run }) => {
       const files = select(root, paths, true);
@@ -645,15 +798,13 @@ const checks: Record<string, Task> = {
         run("ruff", [
           "check",
           "--no-cache",
-          "--config",
-          "ruff.toml",
+          ...configFile(root, "--config", "ruff.toml"),
           "--",
           ...files,
         ]);
     },
   },
   "ruff-format": {
-    config: "ruff.toml",
     paths: python,
     run: ({ root, paths, run }) => {
       const files = select(root, paths, true);
@@ -662,22 +813,19 @@ const checks: Record<string, Task> = {
           "format",
           "--check",
           "--no-cache",
-          "--config",
-          "ruff.toml",
+          ...configFile(root, "--config", "ruff.toml"),
           "--",
           ...files,
         ]);
     },
   },
   mypy: {
-    config: "mypy.ini",
     paths: python,
     run: ({ root, paths, run }) =>
       // One file at a time, so unrelated scripts never clash as one module.
       each(select(root, paths, true), (file) =>
         run("mypy", [
-          "--config-file",
-          "mypy.ini",
+          ...configFile(root, "--config-file", "mypy.ini"),
           "--cache-dir",
           "/dev/null",
           "--namespace-packages",
@@ -688,7 +836,6 @@ const checks: Record<string, Task> = {
       ),
   },
   gofumpt: {
-    config: "go.mod",
     paths: go,
     run: ({ root, paths, read }) => {
       const files = select(root, paths, true);
@@ -699,15 +846,15 @@ const checks: Record<string, Task> = {
     },
   },
   goimports: {
-    config: "go.mod",
     paths: go,
     run: ({ root, paths, read }) => {
       const files = select(root, paths, true);
       if (files.length === 0) return;
       // Group the module's own imports apart from third-party ones.
-      const module = /^module\s+(\S+)/m.exec(
-        readFileSync(join(root, "go.mod"), "utf8"),
-      )?.[1];
+      const manifest = join(root, "go.mod");
+      const module = existsSync(manifest)
+        ? /^module\s+(\S+)/m.exec(readFileSync(manifest, "utf8"))?.[1]
+        : undefined;
       const unformatted = read(
         "goimports",
         [
@@ -723,7 +870,6 @@ const checks: Record<string, Task> = {
     },
   },
   "golangci-lint": {
-    config: ".golangci.yml",
     run: ({ root, run }) => {
       // Each module once; `./...` stops at nested modules on its own.
       const modules = select(
@@ -736,8 +882,7 @@ const checks: Record<string, Task> = {
           "golangci-lint",
           [
             "run",
-            "--config",
-            resolve(root, ".golangci.yml"),
+            ...configFile(root, "--config", ".golangci.yml", true),
             "--modules-download-mode",
             "readonly",
             "./...",
@@ -750,7 +895,6 @@ const checks: Record<string, Task> = {
     },
   },
   "clang-format": {
-    config: ".clang-format",
     paths: [
       ...["c", "h", "cpp", "hpp", "cc", "hh", "cxx", "hxx"].map(
         (extension) => `*.${extension}`,
@@ -772,7 +916,6 @@ const checks: Record<string, Task> = {
     },
   },
   "clang-tidy": {
-    config: ".clang-tidy",
     paths: [
       ...["c", "cpp", "cc", "cxx"].map((extension) => `*.${extension}`),
       ...generated,
@@ -820,7 +963,6 @@ const checks: Record<string, Task> = {
   conftest: {
     // conftest.toml names the policy directory and namespace; the hook's
     // pathspecs pick the inputs, since no default fits every policy.
-    config: "conftest.toml",
     paths: [],
     run: ({ root, paths, read }) => {
       const files = paths.length > 0 ? select(root, paths, true) : [];
@@ -850,32 +992,76 @@ const checks: Record<string, Task> = {
   },
 };
 
-/** The checks `check` runs, in order; each runs only when its config file exists. */
+/** Every check `factory check` knows, in the order it runs the listed ones. */
 export const checkNames: readonly string[] = Object.keys(checks);
 
-function runTasks(
-  tasks: Readonly<Record<string, Task>>,
-  options: RepoOptions,
-): void {
-  const { only, paths = [], skip = [] } = options;
-  for (const name of [...skip, ...(only === undefined ? [] : [only])])
-    if (!(name in tasks))
-      throw new Error(
-        `Unknown task ${name}; expected one of ${Object.keys(tasks).join(", ")}`,
-      );
+/**
+ * The checks the repository's factory.json lists, in run order. The file is
+ * required: without it the repository has not chosen any checks.
+ */
+function listedChecks(root: string): Set<string> {
+  let source: string;
+  try {
+    source = readFileSync(join(root, factoryConfigFile), "utf8");
+  } catch {
+    throw new Error(
+      `factory check needs ${factoryConfigFile} in the repository root, with a "check" list of checks to run`,
+    );
+  }
+  let config: unknown;
+  try {
+    config = JSON.parse(source);
+  } catch (error) {
+    throw new Error(
+      `${factoryConfigFile} is not valid JSON: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+  if (typeof config !== "object" || config === null || Array.isArray(config))
+    throw new Error(`${factoryConfigFile} must be a JSON object`);
+  const keys = Object.keys(config).filter(
+    (key) => !factoryConfigKeys.includes(key),
+  );
+  if (keys.length > 0)
+    throw new Error(
+      `${factoryConfigFile} has unknown keys ${keys.join(", ")}; expected ${factoryConfigKeys.join(", ")}`,
+    );
+  const listed: unknown = "check" in config ? config.check : undefined;
+  if (
+    !Array.isArray(listed) ||
+    !listed.every((name) => typeof name === "string")
+  )
+    throw new Error(`${factoryConfigFile} needs a "check" list of check names`);
+  const unknown = listed.filter((name) => !checkNames.includes(name));
+  if (unknown.length > 0)
+    throw new Error(
+      `${factoryConfigFile} lists unknown checks ${unknown.join(", ")}; expected some of ${checkNames.join(", ")}`,
+    );
+  return new Set(listed);
+}
+
+/** Run the checks factory.json lists; stop at the first failure. */
+export function check(options: RepoOptions = {}): void {
+  const { only, paths = [] } = options;
+  if (only !== undefined && !(only in checks))
+    throw new Error(
+      `Unknown check ${only}; expected one of ${checkNames.join(", ")}`,
+    );
   if (
     paths.length > 0 &&
-    (only === undefined || tasks[only].paths === undefined)
+    (only === undefined || checks[only].paths === undefined)
   )
     throw new Error(
       only === undefined
-        ? "Paths need one task name"
+        ? "Paths need one check name"
         : `${only} takes no paths`,
     );
   const root = execFileSync("git", ["rev-parse", "--show-toplevel"], {
     cwd: options.cwd,
     encoding: "utf8",
   }).trim();
+  const listed = listedChecks(root);
+  if (only !== undefined && !listed.has(only))
+    throw new Error(`${only} is not listed in ${factoryConfigFile}`);
   let current = "";
   const spawn = (
     command: string,
@@ -897,7 +1083,7 @@ function runTasks(
       result.error.code === "ENOENT"
     )
       throw new Error(
-        `${command} is not installed; install it or pass --skip ${current}`,
+        `${command} is not installed; install it or remove ${current} from ${factoryConfigFile}`,
       );
     if (result.error) throw result.error;
     if (result.signal) {
@@ -913,10 +1099,8 @@ function runTasks(
   };
   const read: Context["read"] = (command, args, options = {}) =>
     spawn(command, args, options, true);
-  for (const [name, task] of Object.entries(tasks)) {
-    if (only !== undefined ? name !== only : skip.includes(name)) continue;
-    if (task.config !== undefined && !existsSync(join(root, task.config)))
-      continue;
+  for (const [name, task] of Object.entries(checks)) {
+    if (only !== undefined ? name !== only : !listed.has(name)) continue;
     current = name;
     task.run({
       root,
@@ -925,9 +1109,4 @@ function runTasks(
       read,
     });
   }
-}
-
-/** Run the repository checks whose config files exist; stop at the first failure. */
-export function check(options: RepoOptions = {}): void {
-  runTasks(checks, options);
 }

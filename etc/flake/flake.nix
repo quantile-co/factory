@@ -64,6 +64,7 @@
               "package.json" = seed tools.pnpm.packageJsonFile;
               "pnpm-workspace.yaml" = seed tools.pnpm.workspaceFile;
               "turbo.json" = seed tools.turbo.configFile;
+              "factory.json" = seed tools.flake.factoryJsonFile;
               "tsconfig.json" = seed tools.typescript.configFile;
             };
           };

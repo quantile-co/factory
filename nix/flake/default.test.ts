@@ -10,6 +10,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
+import { checkNames } from "../../packages/shared/src/features/check/server/checkRunner.ts";
 
 it("wires explicit packages and local/generated files without repository policy", () => {
   const root = mkdtempSync(join(tmpdir(), "factory-flake-"));
@@ -247,6 +248,12 @@ it("initializes the native downstream starter and preserves repository-owned wor
     expect(existsSync(join(root, oxlint.jsPlugins[0]))).toBe(true);
     expect(existsSync(join(root, ".oxfmtrc.json"))).toBe(true);
     expect(readFileSync(join(root, ".envrc"), "utf8")).toContain("use flake");
+    // The seeded factory.json lists only checks factory check knows.
+    const seeded = JSON.parse(
+      readFileSync(join(root, "factory.json"), "utf8"),
+    ) as { check: string[] };
+    expect(seeded.check.length).toBeGreaterThan(0);
+    expect(checkNames).toEqual(expect.arrayContaining(seeded.check));
     const selected = {
       "package.json": `${JSON.stringify({ ...manifest, name: "reviewed-project" }, null, 2)}\n`,
       "pnpm-workspace.yaml": `${readFileSync(join(root, "pnpm-workspace.yaml"), "utf8")}# Repository-owned workspace.\n`,

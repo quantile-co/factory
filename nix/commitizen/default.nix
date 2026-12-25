@@ -4,7 +4,7 @@
     package = lib.mkOption {
       type = lib.types.package;
       default = pkgs.commitizen;
-      description = "Commitizen CLI; factory check checks unpushed commits with it when .cz.toml exists.";
+      description = "Commitizen CLI; factory check's commitizen check checks unpushed commits with it.";
     };
     configFile = lib.mkOption {
       type = lib.types.path;

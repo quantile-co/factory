@@ -58,17 +58,6 @@
               build.ghcr.factory-web = ".#web-image";
             };
 
-            # Check squared also protects the factory app and this rule, the
-            # configs downstream repositories copy, and the code their checks run.
-            github.checkSquared.protectedPaths = [
-              "etc/**"
-              "apps/amp/**"
-              "apps/cli/**"
-              "apps/web/**"
-              "apps/worker/**"
-              "packages/shared/**"
-            ];
-
             # Public package outputs.
             flake.packages = {
               amp = agents.amp;
@@ -180,8 +169,6 @@
                 factory.clickhousectl.package
                 factory.langfuse.package
                 factory.experiential.package
-                factory.prek.package
-                factory.prek.tools.package
                 pkgs.commitizen
                 pkgs.nixfmt
                 pkgs.deadnix
@@ -212,6 +199,10 @@
                 source = factory.turbo.configFile;
                 mode = "seed";
               };
+              "factory.json" = {
+                source = factory.flake.factoryJsonFile;
+                mode = "seed";
+              };
               "LICENSE" = copy factory.license.mitFile;
               ".gitignore" = copy factory.git.ignoreFile;
               ".envrc" = copy factory.direnv.configFile;
@@ -222,7 +213,6 @@
               ".editorconfig" = copy factory.editorconfig.configFile;
               ".editorconfig-checker.json" = copy factory.editorconfig.checker.configFile;
               ".markdownlint-cli2.jsonc" = copy factory.markdownlint-cli2.configFile;
-              ".pre-commit-config.yaml" = copy factory.prek.configFile;
               ".gitleaks.toml" = copy factory.gitleaks.configFile;
               ".cz.toml" = copy factory.commitizen.configFile;
               ".shellcheckrc" = copy factory.shellcheck.configFile;
@@ -270,7 +260,6 @@
                 }
               );
               ".github/actionlint.yaml" = copy factory.actionlint.configFile;
-              ".github/check-squared.json" = copy factory.github.checkSquared.configFile;
               ".github/workflows/check.yaml" = copy factory.github.workflows.check.configFile;
               ".github/workflows/audit.yaml" = copy factory.github.workflows.audit.configFile;
               ".github/workflows/test.yaml" = copy factory.github.workflows.test.configFile;
@@ -337,7 +326,6 @@
         oxlint = ./nix/oxlint;
         playwright = ./nix/playwright;
         pnpm = ./nix/pnpm;
-        prek = ./nix/prek;
         prettier = ./nix/prettier;
         protoc = ./nix/protoc;
         pylint = ./nix/pylint;

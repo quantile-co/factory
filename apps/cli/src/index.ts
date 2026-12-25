@@ -5,61 +5,36 @@ import {
   CommandFailure,
   check,
   checkNames,
-  type RepoOptions,
 } from "#shared/features/check/server/checkRunner.ts";
 import { version } from "../package.json" with { type: "json" };
 
-function taskCommand(
-  name: string,
-  description: string,
-  names: readonly string[],
-  run: (options: RepoOptions) => void,
-): Command {
-  const oneOf = (value: string) => {
-    if (!names.includes(value))
-      throw new InvalidArgumentError(`expected one of ${names.join(", ")}`);
-    return value;
-  };
-  return new Command(name)
-    .description(`${description}\n\nTasks: ${names.join(", ")}`)
-    .argument(
-      "[paths...]",
-      "pathspecs that replace the task's default selection; needs --only",
-    )
-    .option("--only <task>", "run only this task", oneOf)
-    .option(
-      "--skip <task>",
-      "leave this task out (repeatable)",
-      (value: string, previous: readonly string[]) => [
-        ...previous,
-        oneOf(value),
-      ],
-      [],
-    )
-    .action(
-      (
-        paths: readonly string[],
-        options: { readonly only?: string; readonly skip: readonly string[] },
-      ) => {
-        run({ only: options.only, skip: options.skip, paths });
-      },
-    );
-}
-
 /** The factory command line: `factory check`. */
 export function program(): Command {
+  const known = (value: string) => {
+    if (!checkNames.includes(value))
+      throw new InvalidArgumentError(
+        `expected one of ${checkNames.join(", ")}`,
+      );
+    return value;
+  };
   return new Command("factory")
-    .description(
-      "Repository checks; each runs only when its config file exists.",
-    )
+    .description("Quantile Factory's repository commands.")
     .version(version)
     .addCommand(
-      taskCommand(
-        "check",
-        "Run the repository checks; stop at the first failure.",
-        checkNames,
-        check,
-      ),
+      new Command("check")
+        .description(
+          `Run the checks factory.json lists; stop at the first failure.\n\nChecks: ${checkNames.join(", ")}`,
+        )
+        .argument(
+          "[paths...]",
+          "pathspecs that replace the check's default selection; needs --only",
+        )
+        .option("--only <check>", "run only this listed check", known)
+        .action(
+          (paths: readonly string[], options: { readonly only?: string }) => {
+            check({ only: options.only, paths });
+          },
+        ),
     );
 }
 

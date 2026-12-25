@@ -1,6 +1,5 @@
 {
   imports = [
-    ./check-squared
     ./workflows
   ];
 }

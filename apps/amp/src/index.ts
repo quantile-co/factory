@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import type { PluginAPI } from "@ampcode/plugin";
 import {
-  checkConfigFile,
+  factoryConfigFile,
   isCheckSquaredFile,
   parseProtectedPaths,
 } from "#shared/features/check/squared.ts";
@@ -26,7 +26,7 @@ const warning = (paths: readonly string[]) =>
 function protectedPaths(workspace: string): readonly string[] {
   let text: string;
   try {
-    text = readFileSync(join(workspace, checkConfigFile), "utf8");
+    text = readFileSync(join(workspace, factoryConfigFile), "utf8");
   } catch {
     return [];
   }

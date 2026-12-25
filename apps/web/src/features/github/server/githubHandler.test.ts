@@ -139,7 +139,7 @@ it("holds a pushed commit that touches a file that could game the checks for an 
 });
 
 it("protects the default branch's configured paths, so a change cannot unprotect what it edits", async () => {
-  const config = '{ "protectedPaths": ["apps/web/**"] }';
+  const config = '{ "check-squared": { "protectedPaths": ["apps/web/**"] } }';
   // The site is not in the floor: without the config it needs no owner.
   const floor = github({ files: ["apps/web/app/page.tsx"] });
   await githubWebhook(pushed(), env, floor.request);
@@ -148,18 +148,18 @@ it("protects the default branch's configured paths, so a change cannot unprotect
   // The default branch protects it, so this change, which also empties the
   // config, is held, and the prompt lists both files.
   const { request, check } = github({
-    files: [".github/check-squared.json", "apps/web/app/page.tsx"],
+    files: ["factory.json", "apps/web/app/page.tsx"],
     config,
   });
   await githubWebhook(pushed(), env, request);
   expect(check()[0]).toMatchObject({ conclusion: "action_required" });
   expect(check()[0].output?.summary).toContain("`apps/web/app/page.tsx`");
-  expect(check()[0].output?.summary).toContain("`.github/check-squared.json`");
+  expect(check()[0].output?.summary).toContain("`factory.json`");
 });
 
 it("holds every change while the default branch's config is invalid", async () => {
   const { request, check } = github({
-    config: '{ "protectedPaths": "apps/web/**" }',
+    config: '{ "check-squared": { "protectedPaths": "apps/web/**" } }',
   });
   await githubWebhook(pushed(), env, request);
   expect(check()[0]).toMatchObject({ conclusion: "action_required" });

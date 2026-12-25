@@ -14,6 +14,11 @@ in
       default = ../../etc/flake/flake.nix;
       description = "Downstream flake starter; Factory does not consume its own downstream template.";
     };
+    factoryJsonFile = lib.mkOption {
+      type = lib.types.path;
+      default = ../../etc/factory/factory.json;
+      description = "factory.json seed: the checks factory check runs with the starter's tools; the repository owns it.";
+    };
     packages = lib.mkOption {
       type = lib.types.attrsOf lib.types.package;
       default = { };

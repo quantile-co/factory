@@ -29,7 +29,6 @@
     ./oxlint
     ./playwright
     ./pnpm
-    ./prek
     ./prettier
     ./protoc
     ./pylint

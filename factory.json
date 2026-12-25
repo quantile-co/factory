@@ -1,0 +1,44 @@
+{
+  "check": [
+    "gitleaks",
+    "permalinks",
+    "json",
+    "large-files",
+    "merge-conflicts",
+    "case-conflicts",
+    "symlinks",
+    "shebangs",
+    "commitizen",
+    "files",
+    "flake",
+    "nixfmt",
+    "deadnix",
+    "statix",
+    "editorconfig",
+    "shellcheck",
+    "shfmt",
+    "markdown",
+    "actionlint",
+    "semgrep-tests",
+    "semgrep",
+    "trivy",
+    "typos",
+    "vale",
+    "yamllint",
+    "taplo",
+    "taplo-format",
+    "typescript",
+    "oxlint",
+    "oxfmt"
+  ],
+  "check-squared": {
+    "protectedPaths": [
+      "etc/**",
+      "apps/amp/**",
+      "apps/cli/**",
+      "apps/web/**",
+      "apps/worker/**",
+      "packages/shared/**"
+    ]
+  }
+}
