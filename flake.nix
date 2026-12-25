@@ -279,6 +279,7 @@
         actionlint = ./nix/actionlint;
         clang-format = ./nix/clang-format;
         clang-tidy = ./nix/clang-tidy;
+        cli = ./nix/cli;
         clickhousectl = ./nix/clickhousectl;
         commitizen = ./nix/commitizen;
         direnv = ./nix/direnv;

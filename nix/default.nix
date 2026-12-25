@@ -6,6 +6,7 @@
     ./brand
     ./clang-format
     ./clang-tidy
+    ./cli
     ./clickhousectl
     ./commitizen
     ./direnv

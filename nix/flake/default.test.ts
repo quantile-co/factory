@@ -57,29 +57,17 @@ it("wires explicit packages and local/generated files without repository policy"
         ),
       );
     expect(evaluate(`builtins.attrNames outputs.packages`)).toEqual([
-      "files",
+      "factory",
       "hello",
     ]);
     const wiring = evaluate(`{
       shell = map toString outputs.devShells.default.nativeBuildInputs;
-      selected = [ (toString pkgs.hello) (toString outputs.packages.files) ];
+      selected = [ (toString pkgs.hello) (toString outputs.packages.factory) ];
       python = "\${pkgs.python3}/bin/python3";
       libraries = pkgs.lib.makeLibraryPath [ pkgs.stdenv.cc.cc.lib pkgs.zlib ] + ":";
     }`);
     expect(wiring.shell).toEqual(wiring.selected);
 
-    const output = execFileSync(
-      "nix",
-      [
-        "build",
-        "--no-link",
-        "--print-out-paths",
-        "--impure",
-        "--expr",
-        `${expression}outputs.packages.files`,
-      ],
-      { encoding: "utf8", timeout: 120_000 },
-    ).trim();
     execFileSync("git", ["init", "-q"], { cwd: root });
     const nested = join(root, "nested");
     mkdirSync(nested);
@@ -137,8 +125,9 @@ printf '%s\\0%s\\0%s\\0%s' "$UV_PYTHON" "$UV_PYTHON_DOWNLOADS" "$LD_LIBRARY_PATH
     expect(enter(undefined, "1").at(-1)).toBe("local:rw,remote:r");
     expect(enter("local:rw", "1").at(-1)).toBe("local:rw");
     const run = (action: string) =>
-      execFileSync(join(output, "bin/factory-files"), [action], {
+      execFileSync("bash", ["-c", `${environment}\nfactory files ${action}`], {
         cwd: root,
+        stdio: ["ignore", "pipe", "pipe"],
         env: { ...process.env, NODE_PATH: "", NODE_OPTIONS: "" },
       });
     expect(readFileSync(join(root, "README.md"), "utf8")).toContain(
@@ -246,7 +235,7 @@ it("initializes the native downstream starter and preserves repository-owned wor
       writeFileSync(join(root, name), contents);
     enter();
     const check = () =>
-      spawnSync("bash", ["-c", `${environment}\nfactory-files check`], options);
+      spawnSync("bash", ["-c", `${environment}\nfactory files check`], options);
     const clean = check();
     expect(clean.status, clean.stderr).toBe(0);
     // A shell refresh repairs the working copy, but the generated command must reject indexed drift.

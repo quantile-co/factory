@@ -40,9 +40,9 @@ in
       default = {
         packages = lib.filterAttrs (
           _: package: lib.meta.availableOn pkgs.stdenv.hostPlatform package && !(package.meta.broken or false)
-        ) (cfg.packages // { files = config.quantile-co.factory.files.package; });
+        ) (cfg.packages // { factory = config.quantile-co.factory.cli.package; });
         devShells.default = pkgs.mkShell {
-          packages = cfg.devShell.packages ++ [ config.quantile-co.factory.files.package ];
+          packages = cfg.devShell.packages ++ [ config.quantile-co.factory.cli.package ];
           inherit (cfg.devShell) shellHook;
         };
       };
