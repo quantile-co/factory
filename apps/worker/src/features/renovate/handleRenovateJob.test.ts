@@ -45,6 +45,8 @@ it("pins a batch to the exact versions and digests that passed Check", () => {
   expect(config).toEqual({
     mode: "silent",
     pruneStaleBranches: false,
+    // Security updates join the batch too.
+    vulnerabilityAlerts: { groupName: "checked dependencies" },
     packageRules: [
       { matchPackageNames: ["*"], enabled: false },
       {

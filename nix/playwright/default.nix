@@ -5,12 +5,12 @@
   ...
 }:
 let
-  # Match Playwright 1.66.0's Chromium revision 1259, not system Chromium.
-  browserVersion = "160.0.8195.19";
+  # Match Playwright 1.66.1's Chromium revision 1260, not system Chromium.
+  browserVersion = "161.0.8219.4";
   releases = {
     x86_64-linux = {
       url = "https://cdn.playwright.dev/builds/cft/${browserVersion}/linux64/chrome-headless-shell-linux64.zip";
-      hash = "sha256-lRkMpEapC7eRnq+o0PU9jK3HlVUTwuGasOhgQbNCxG4=";
+      hash = "sha256-kGQaXNm/B7d/oaRlcJixfL9LZDy+YG1G8PBjDF61THA=";
       executable = "chrome-headless-shell-linux64/chrome-headless-shell";
     };
   };
@@ -41,7 +41,7 @@ in
         {
           nativeBuildInputs = [ pkgs.makeWrapper ];
           passthru = {
-            playwrightVersion = "1.66.0";
+            playwrightVersion = "1.66.1";
             inherit browserVersion;
           };
           meta = {

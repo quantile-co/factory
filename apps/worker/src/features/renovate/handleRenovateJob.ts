@@ -112,6 +112,9 @@ export function batchConfig(group: readonly Candidate[]): object {
   return {
     mode: "silent",
     pruneStaleBranches: false,
+    // Renovate forces groupName: null on security updates, which would keep
+    // them on their own branch and out of the batch.
+    vulnerabilityAlerts: { groupName: "checked dependencies" },
     packageRules: [{ matchPackageNames: ["*"], enabled: false }, ...rules],
   };
 }
