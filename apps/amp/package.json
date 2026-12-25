@@ -1,6 +1,6 @@
 {
   "name": "@quantile-co/factory-amp",
-  "version": "0.8.1",
+  "version": "0.9.0",
   "license": "MIT",
   "description": "Factory's Amp plugin, bundled into one file, dist/factory.js, with no dependencies, and its declarations in dist/factory.d.ts.",
   "repository": {
