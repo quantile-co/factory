@@ -2,11 +2,14 @@
 # commits since the last release, writes it to each file in version_files
 # and to CHANGELOG.md, and makes the release commit. Each entry is a file
 # and the line that carries the version.
+#
+# The last release is the newest commit whose subject is bump_message.
+# Factory's cz reads and creates no Git tag, so changing bump_message hides
+# the earlier releases from it.
 [tool.commitizen]
 bump_message = "build(factory): release $new_version"
 major_version_zero = true
 name = "cz_conventional_commits"
-tag_format = "factory-v$version"
 update_changelog_on_bump = true
 version = "0.9.1"
 version_files = [

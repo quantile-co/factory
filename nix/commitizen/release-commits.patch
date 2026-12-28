@@ -1,0 +1,205 @@
+diff --git a/commitizen/commands/bump.py b/commitizen/commands/bump.py
+index 3e92775..81ccfdb 100644
+--- a/commitizen/commands/bump.py
++++ b/commitizen/commands/bump.py
+@@ -137,13 +137,13 @@ class Bump:
+         if is_yes:
+             return True
+ 
+-        out.info("No tag matching configuration could be found.")
++        out.info("No release commit for the configured version could be found.")
+         out.info(
+             "Possible causes:\n"
+             "- version in configuration is not the current version\n"
+-            "- tag_format or legacy_tag_formats is missing, check them using 'git tag --list'\n"
++            "- bump_message is not the subject the earlier release commits have\n"
+         )
+-        return bool(questionary.confirm("Is this the first tag created?").ask())
++        return bool(questionary.confirm("Is this the first release?").ask())
+ 
+     def _find_increment(self, commits: list[git.GitCommit]) -> Increment | None:
+         """Determine the highest configured increment across candidate commits."""
+@@ -276,7 +276,9 @@ class Bump:
+         )
+ 
+         rules = TagRules.from_settings(cast("Settings", self.bump_settings))
+-        current_tag = rules.find_tag_for(git.get_tags(), current_version)
++        current_tag = rules.find_tag_for(
++            git.get_tags(cast("Settings", self.bump_settings)), current_version
++        )
+         current_tag_version = (
+             current_tag.name if current_tag else rules.normalize_tag(current_version)
+         )
+@@ -301,7 +303,7 @@ class Bump:
+             current_version, new_version, self.bump_settings["bump_message"]
+         )
+         # Report found information
+-        information = f"{message}\ntag to create: {new_tag_version}\n"
++        information = f"{message}\n"
+         if increment:
+             information += f"increment detected: {increment}\n"
+ 
+diff --git a/commitizen/commands/changelog.py b/commitizen/commands/changelog.py
+index abe03a9..dbd193b 100644
+--- a/commitizen/commands/changelog.py
++++ b/commitizen/commands/changelog.py
+@@ -209,7 +209,9 @@ class Changelog:
+         if not self.file_name:
+             raise NotAllowed("filename is required.")
+ 
+-        tags = self.tag_rules.get_version_tags(git.get_tags(), warn=True)
++        tags = self.tag_rules.get_version_tags(
++            git.get_tags(self.config.settings), warn=True
++        )
+         changelog_meta = changelog.Metadata()
+         if self.incremental:
+             changelog_meta = self.changelog_format.get_metadata(self.file_name)
+diff --git a/commitizen/commands/version.py b/commitizen/commands/version.py
+index b1c3383..59f65e2 100644
+--- a/commitizen/commands/version.py
++++ b/commitizen/commands/version.py
+@@ -161,7 +161,9 @@ class Version:
+     ) -> VersionProtocol:
+         """Calculate the next version based on commits."""
+         rules = TagRules.from_settings(self.config.settings)
+-        current_tag = rules.find_tag_for(git.get_tags(), current_version)
++        current_tag = rules.find_tag_for(
++            git.get_tags(self.config.settings), current_version
++        )
+         commits = git.get_commits(current_tag.name if current_tag else None)
+ 
+         # No commits, there is no need to create an empty tag.
+diff --git a/commitizen/git.py b/commitizen/git.py
+index ce9f440..9875165 100644
+--- a/commitizen/git.py
++++ b/commitizen/git.py
+@@ -1,6 +1,7 @@
+ from __future__ import annotations
+ 
+ import os
++import re
+ from enum import Enum
+ from functools import lru_cache
+ from pathlib import Path
+@@ -13,6 +14,8 @@ from commitizen.exceptions import GitCommandError
+ if TYPE_CHECKING:
+     from collections.abc import Sequence
+ 
++    from commitizen.defaults import Settings
++
+ 
+ class EOLType(Enum):
+     """The EOL type from `git config core.eol`."""
+@@ -167,14 +170,8 @@ class GitTag(GitObject):
+ def tag(
+     tag: str, annotated: bool = False, signed: bool = False, msg: str | None = None
+ ) -> cmd.Command:
+-    if not annotated and not signed:
+-        return cmd.run(["git", "tag", tag])
+-
+-    # according to https://git-scm.com/book/en/v2/Git-Basics-Tagging,
+-    # we're not able to create lightweight tag with message.
+-    # by adding message, we make it a annotated tags
+-    option = "-s" if signed else "-a"  # The else case is for annotated tags
+-    return cmd.run(["git", "tag", option, tag, "-m", msg or tag])
++    """A release is its release commit, so a bump creates no tag."""
++    return cmd.Command("", "", b"", b"", 0)
+ 
+ 
+ def add(*args: str) -> cmd.Command:
+@@ -237,35 +234,49 @@ def get_filenames_in_commit(git_reference: str = "") -> list[str]:
+     raise GitCommandError(c.err)
+ 
+ 
++# The commit each release name stands for, from the last get_tags call.
++_release_revs: dict[str, str] = {}
++
++
+ def get_tags(
+-    dateformat: str = "%Y-%m-%d", reachable_only: bool = False
++    settings: Settings, dateformat: str = "%Y-%m-%d", reachable_only: bool = False
+ ) -> list[GitTag]:
+-    inner_delimiter = "---inner_delimiter---"
+-    formatter = (
+-        f"%(refname:strip=2){inner_delimiter}"
+-        f"%(objectname){inner_delimiter}"
+-        f"%(creatordate:format:{dateformat}){inner_delimiter}"
+-        f"%(object)"
++    """The releases in HEAD's history, newest first. Git tags are never read.
++
++    A release is the commit whose subject is `bump_message` with a version in
++    place of `$new_version`. It is named the way `tag_format` names that
++    version, so the rest of Commitizen treats it as it would a tag.
++    """
++    from commitizen.defaults import BUMP_MESSAGE
++    from commitizen.tags import TagRules
++    from commitizen.version_schemes import InvalidVersion
++
++    rules = TagRules.from_settings(settings)
++    subject = re.escape(settings.get("bump_message") or BUMP_MESSAGE)
++    subject = subject.replace(re.escape("$current_version"), r"\S+")
++    subject = subject.replace(re.escape("$new_version"), r"(?P<version>\S+)")
++    c = cmd.run(
++        ["git", "log", "--format=%H%x09%cd%x09%s", f"--date=format:{dateformat}"]
+     )
+-    cmd_args = ["git", "tag", f"--format={formatter}", "--sort=-creatordate"]
+-    if reachable_only:
+-        cmd_args.append("--merged")
+-    # Force the default language for parsing
+-    env = {"LC_ALL": "C", "LANG": "C", "LANGUAGE": "C"}
+-    c = cmd.run(cmd_args, env=env)
+     if c.return_code != 0:
+-        if reachable_only and c.err == "fatal: malformed object name HEAD\n":
+-            # this can happen if there are no commits in the repo yet
+-            return []
+-        raise GitCommandError(c.err)
++        # A repository with no commits yet has no releases.
++        return []
+ 
+-    if c.err:
+-        out.warn(f"Attempting to proceed after: {c.err}")
++    releases: dict[str, GitTag] = {}
++    for line in c.out.splitlines():
++        rev, date, message = line.split("\t", 2)
++        if not (match := re.fullmatch(subject, message)):
++            continue
++        try:
++            name = rules.normalize_tag(match["version"])
++        except InvalidVersion:
++            continue
++        # The newest commit that releases a version is that release.
++        releases.setdefault(name, GitTag(name=name, rev=rev, date=date))
+ 
+-    return [
+-        GitTag.from_line(line=line, inner_delimiter=inner_delimiter)
+-        for line in c.out.split("\n")[:-1]
+-    ]
++    _release_revs.clear()
++    _release_revs.update({name: release.rev for name, release in releases.items()})
++    return list(releases.values())
+ 
+ 
+ def tag_exist(tag: str) -> bool:
+@@ -332,6 +343,9 @@ def _get_log_as_str_list(start: str | None, end: str, args: Sequence[str]) -> li
+     """Get string representation of each log entry"""
+     delimiter = "----------commit-delimiter----------"
+     log_format: str = "%H%n%P%n%s%n%an%n%ae%n%b"
++    # A release's name stands for its release commit.
++    start = _release_revs.get(start, start) if start else start
++    end = _release_revs.get(end, end)
+     command_range = f"{start}..{end}" if start else end
+     cmd_args = [
+         "git",
+diff --git a/commitizen/providers/scm_provider.py b/commitizen/providers/scm_provider.py
+index e9bc20e..02cc279 100644
+--- a/commitizen/providers/scm_provider.py
++++ b/commitizen/providers/scm_provider.py
+@@ -16,7 +16,7 @@ class ScmProvider(VersionProvider):
+ 
+     def get_version(self) -> str:
+         rules = TagRules.from_settings(self.config.settings)
+-        tags = get_tags(reachable_only=True)
++        tags = get_tags(self.config.settings, reachable_only=True)
+         version_tags = rules.get_version_tags(tags)
+         # Floating tags (e.g. `v1.0` next to `v1.0.0`) compare equal. Among equal
+         # versions, prefer the most specific (longest) spelling.

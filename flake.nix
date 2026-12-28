@@ -115,6 +115,7 @@
               nix = pkgs.nix;
               namespace-cli = pkgs.namespace-cli;
               renovate = factory.renovate.package;
+              commitizen = factory.commitizen.package;
               nixcache = factory.nixcache.package;
               shfmt = pkgs.shfmt;
               age = pkgs.age;
@@ -203,7 +204,7 @@
                 factory.clickhousectl.package
                 factory.langfuse.package
                 factory.experiential.package
-                pkgs.commitizen
+                factory.commitizen.package
                 pkgs.nixfmt
                 pkgs.deadnix
                 pkgs.statix
@@ -248,7 +249,7 @@
               ".editorconfig-checker.json" = copy factory.editorconfig.checker.configFile;
               ".markdownlint-cli2.jsonc" = copy factory.markdownlint-cli2.configFile;
               ".gitleaks.toml" = copy factory.gitleaks.configFile;
-              # Factory's own version files and tag differ from the seed's.
+              # Factory's own version files and release subject differ from the seed's.
               ".cz.toml" = {
                 source = factory.commitizen.configFile;
                 mode = "seed";
