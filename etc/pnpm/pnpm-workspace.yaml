@@ -8,4 +8,9 @@ disallowWorkspaceCycles: true
 packages:
   - apps/ts/*
   - packages/ts/*
+# Lets pnpm link the skills these packages ship into .agents/skills on install,
+# where Amp finds them.
+permissions:
+  '@quantile-co/factory-brand':
+    skills: true
 verifyDepsBeforeRun: false

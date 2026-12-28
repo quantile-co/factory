@@ -28,6 +28,6 @@ __pycache__/
 .pytest_cache/
 .import_linter_cache/
 
-# Skills that orb setup copies from Factory's packages, and the lockfile it writes.
-/.agents/skills/quantile-brand/
-/skills-lock.json
+# pnpm links the skills that packages ship into .agents/skills on install and
+# lists the links in this file, which keeps them out of Git.
+/.agents/skills/.gitignore

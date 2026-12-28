@@ -194,12 +194,16 @@ it("initializes the native downstream starter and preserves repository-owned wor
     const manifest = JSON.parse(
       readFileSync(join(root, "package.json"), "utf8"),
     );
-    const version = execFileSync(
-      "nix",
-      ["eval", "--offline", "--raw", ".#pnpm.version"],
-      options,
-    ).trim();
-    expect(manifest.packageManager).toBe(`pnpm@${version}`);
+    // The seed pins the pnpm Factory itself runs, which supports the
+    // workspace seed's permissions setting.
+    expect(manifest.packageManager).toBe(
+      JSON.parse(
+        readFileSync(new URL("../../package.json", import.meta.url), "utf8"),
+      ).packageManager,
+    );
+    expect(readFileSync(join(root, "pnpm-workspace.yaml"), "utf8")).toContain(
+      "permissions:",
+    );
     expect(manifest.private).toBe(true);
     // The seeded scripts call Factory's bins from the npm package.
     expect(manifest.scripts.check).toContain("factory check");

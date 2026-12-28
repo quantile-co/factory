@@ -60,7 +60,7 @@ let
         ;
       inherit (pkgs) pnpm;
       fetcherVersion = 5;
-      hash = "sha256-xuePyDwXHHgW0CZ4hYZIFzOEX/AUKRcartT6Hqk5d88=";
+      hash = "sha256-LHLhU3Ny53NaWwHPEWbR47SkVcyDb3h24tcpjAqHWXQ=";
     };
     nativeBuildInputs = [
       pkgs.nodejs_26

@@ -3,14 +3,14 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "packageManager": "pnpm@12.29.0",
   "scripts": {
     "dev": "turbo run dev",
     "check": "turbo run check && factory check",
     "test": "pnpm run check && vitest run && vitest run --config vitest.integration.config.ts",
     "build": "turbo run build",
     "bump": "cz bump",
-    "prepare": "husky",
-    "skills": "skills sync --agent amp --copy --yes --no-telemetry --no-frozen-lockfile --no-gitignore --no-remote --include '@quantile-co/factory-*'"
+    "prepare": "husky"
   },
   "devDependencies": {
     "@oxlint/plugins": "1.97.0",
@@ -24,7 +24,6 @@
     "oxfmt": "0.82.0",
     "oxlint": "1.97.0",
     "oxlint-tsgolint": "7.1.2000",
-    "skills": "1.12.2",
     "tsx": "4.23.15",
     "turbo": "2.11.14",
     "typescript": "7.1.2",
