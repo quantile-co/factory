@@ -1,9 +1,9 @@
+import { ProcessTool } from "@quantile-co/factory-runner/adapters/process-tool.ts";
 // `factory check [paths...] --only <check>`: run the checks the
 // repository's factory.json lists, and stop at the first failure.
 import { Command, InvalidArgumentError } from "commander";
 import { checkCatalog, checkNames } from "../adapters/check-catalog.ts";
 import { GitRepository } from "../adapters/git-repository.ts";
-import { ProcessTool } from "../adapters/process-tool.ts";
 import { run } from "../services/run.ts";
 
 /**

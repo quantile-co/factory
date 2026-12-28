@@ -8,7 +8,12 @@
       "entry": [".amp/plugins/*.ts", ".dependency-cruiser.ts"],
       "includeEntryExports": false,
       "vitest": {
-        "config": ["vitest.config.ts", "vitest.integration.config.ts"]
+        "config": [
+          "vitest.config.ts",
+          "vitest.integration.config.ts",
+          "vitest.system.config.ts",
+          "vitest.all.config.ts"
+        ]
       }
     },
     "packages/ts/*": {

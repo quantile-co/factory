@@ -1,3 +1,5 @@
+import * as hegel from "@hegeldev/hegel";
+import * as gs from "@hegeldev/hegel/generators";
 import { expect, it } from "vitest";
 import {
   field,
@@ -38,6 +40,33 @@ it("puts each path after the paths it refers to, even in a cycle", () => {
   ]);
   // A reference that is not in the list was built elsewhere.
   expect(referencesFirst([narinfo(program, library)])).toHaveLength(1);
+});
+
+it("puts every path after its references, whatever order they arrive in", () => {
+  hegel.test((tc) => {
+    const count = tc.draw(gs.integers({ minValue: 1, maxValue: 8 }), "count");
+    const names = Array.from(
+      { length: count },
+      (_, index) => `${String(index).repeat(32)}-path`,
+    );
+    // A path refers only to paths before it in `names`, so there is no cycle.
+    const infos = names.map((name, index) =>
+      narinfo(
+        name,
+        ...tc.draw(gs.subsequences(names.slice(0, index)), `needs ${index}`),
+      ),
+    );
+    const ordered = referencesFirst(tc.draw(gs.permutations(infos), "infos"));
+    expect(new Set(ordered)).toEqual(new Set(infos));
+    expect(ordered).toHaveLength(infos.length);
+    for (const [position, info] of ordered.entries())
+      for (const reference of references(info))
+        expect(
+          ordered.findIndex((other) =>
+            field(other, "StorePath").endsWith(reference),
+          ),
+        ).toBeLessThan(position);
+  });
 });
 
 it("fingerprints the path, its NAR and its references as Nix does", () => {

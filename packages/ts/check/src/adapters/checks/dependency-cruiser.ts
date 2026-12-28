@@ -1,8 +1,8 @@
 // Dependency Cruiser: the structure rules, which say where a file may live
 // and what it may import.
+import { nodeTool } from "@quantile-co/factory-runner/adapters/project-tool.ts";
 import { configFlag } from "../../services/repository.ts";
 import type { RepositoryCheck } from "../../services/run.ts";
-import { nodeTool } from "../project-tool.ts";
 
 export const dependencyCruiser: RepositoryCheck = {
   name: "dependency-cruiser",

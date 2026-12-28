@@ -52,6 +52,9 @@
         in
         {
           quantile-co.factory = {
+            # The root's test configs are the ones that run; their seeds are
+            # the same text, so Qlty would report each as written twice.
+            qlty.exclude = [ "etc/vitest/**" ];
             github.workflows = {
               # Every package is published at one version: each domain, the
               # apps that ship, and the factory command's binary for each kind
@@ -212,7 +215,10 @@
                 factory.qlty.package
                 factory.editorconfig.checker.package
                 factory.markdownlint-cli2.package
-              ];
+              ]
+              # `factory test --mutation` runs every kind but unit in a
+              # Bubblewrap sandbox, which only Linux has.
+              ++ lib.optional pkgs.stdenv.hostPlatform.isLinux pkgs.bubblewrap;
             };
 
             # Native configuration: managed copies and repository-owned seeds.
@@ -308,6 +314,32 @@
                 source = factory.vitest.integrationConfigFile;
                 mode = "seed";
               };
+              "vitest.system.config.ts" = {
+                source = factory.vitest.systemConfigFile;
+                mode = "seed";
+              };
+              "vitest.all.config.ts" = {
+                source = factory.vitest.allConfigFile;
+                mode = "seed";
+              };
+              # Where a gate's target is not met yet, Factory's own file
+              # holds today's number, so these differ from the seeds.
+              "stryker.config.json" = {
+                source = factory.stryker.configFile;
+                mode = "seed";
+              };
+              "stryker.integration.config.json" = {
+                source = factory.stryker.integrationConfigFile;
+                mode = "seed";
+              };
+              "stryker.system.config.json" = {
+                source = factory.stryker.systemConfigFile;
+                mode = "seed";
+              };
+              "stryker.all.config.json" = {
+                source = factory.stryker.allConfigFile;
+                mode = "seed";
+              };
               ".github/actionlint.yaml" = copy factory.actionlint.configFile;
               ".github/workflows/check.yaml" = copy factory.github.workflows.check.configFile;
               ".github/workflows/audit.yaml" = copy factory.github.workflows.audit.configFile;
@@ -387,6 +419,7 @@
         semgrep = ./nix/semgrep;
         shellcheck = ./nix/shellcheck;
         statix = ./nix/statix;
+        stryker = ./nix/stryker;
         taplo = ./nix/taplo;
         trivy = ./nix/trivy;
         turbo = ./nix/turbo;

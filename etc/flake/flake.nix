@@ -48,7 +48,10 @@
                 pkgs.nodejs_26
                 tools.pnpm.package
                 tools.qlty.package
-              ];
+              ]
+              # `factory test --mutation` runs every kind but unit in a
+              # Bubblewrap sandbox, which only Linux has.
+              ++ lib.optional pkgs.stdenv.hostPlatform.isLinux pkgs.bubblewrap;
             };
             files.entries = {
               ".envrc" = copy tools.direnv.configFile;
@@ -86,6 +89,12 @@
               ".qlty/.gitignore" = copy tools.qlty.ignoreFile;
               "vitest.config.ts" = seed tools.vitest.configFile;
               "vitest.integration.config.ts" = seed tools.vitest.integrationConfigFile;
+              "vitest.system.config.ts" = seed tools.vitest.systemConfigFile;
+              "vitest.all.config.ts" = seed tools.vitest.allConfigFile;
+              "stryker.config.json" = seed tools.stryker.configFile;
+              "stryker.integration.config.json" = seed tools.stryker.integrationConfigFile;
+              "stryker.system.config.json" = seed tools.stryker.systemConfigFile;
+              "stryker.all.config.json" = seed tools.stryker.allConfigFile;
             };
           };
         };

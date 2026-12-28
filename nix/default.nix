@@ -41,6 +41,7 @@
     ./semgrep
     ./shellcheck
     ./statix
+    ./stryker
     ./taplo
     ./trivy
     ./turbo

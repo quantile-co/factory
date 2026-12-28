@@ -20,6 +20,11 @@ next-env.d.ts
 /apps/ts/cli/platforms/*/*
 !/apps/ts/cli/platforms/*/package.json
 
+# What test runs write: reports, coverage, and the copies of the code a
+# mutation run changes. Hegel keeps the inputs that failed a property test.
+/out/
+.hegel/
+
 # Python environments and tool caches.
 .venv/
 __pycache__/

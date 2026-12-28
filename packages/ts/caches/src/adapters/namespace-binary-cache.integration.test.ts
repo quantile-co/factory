@@ -2,8 +2,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
+import { fakeNixcache } from "../test/fake-nixcache.ts";
 import { parseNarinfo } from "../types/narinfo.ts";
-import { fakeNixcache } from "./fakes/fake-nixcache.ts";
 import { FakeSigner } from "./fakes/fake-signer.ts";
 import { NamespaceBinaryCache } from "./namespace-binary-cache.ts";
 

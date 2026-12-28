@@ -1,16 +1,12 @@
 // `factory check`: run the checks the repository's factory.json lists, in
 // the catalog's order, and stop at the first failure. A tool's own config
 // file only configures it; factory.json alone decides what runs.
+import type { Tool } from "@quantile-co/factory-runner/services/tool.ts";
+import { ToolNotInstalled } from "@quantile-co/factory-runner/types/tool-not-installed.ts";
 import { AppError } from "@quantile-co/factory-utils/errors.ts";
-import {
-  type Check,
-  listedChecks,
-  type Selection,
-  ToolNotInstalled,
-} from "../types/check.ts";
+import { type Check, listedChecks, type Selection } from "../types/check.ts";
 import { factoryConfigFile } from "../types/protected-files.ts";
 import type { Repository } from "./repository.ts";
-import type { Tool } from "./tool.ts";
 
 /** What a check runs with. */
 interface CheckContext {

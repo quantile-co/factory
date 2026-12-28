@@ -1,7 +1,6 @@
 name: Audit
 
-# One job per audit, all on one nightly schedule. Each job runs the released
-# Worker's Audit entry point, with no checkout, cache volume or install.
+# One job per audit, all on one nightly schedule.
 on:
   schedule:
     - cron: '23 8 * * *'
@@ -9,7 +8,12 @@ on:
 
 permissions: {}
 
+env:
+  pnpm_config_store_dir: /home/runner/.cache/pnpm-store
+
 jobs:
+  # Runs the released Worker's Audit entry point, with no checkout, cache
+  # volume or install.
   code-quality:
     name: Code Quality
     if: github.ref == 'refs/heads/main'
@@ -36,3 +40,92 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           "$RUNNER_TEMP/factory-worker" audit code-quality
+
+  # Every mutation run: the code under the unit, integration and system tests
+  # is changed in small ways, one at a time, and enough of the changes must
+  # fail a test. It takes most of an hour, so it runs here and not in Test.
+  mutation:
+    name: Mutation
+    if: github.ref == 'refs/heads/main'
+    concurrency:
+      group: audit-mutation
+      cancel-in-progress: false
+    # All but the unit run happen inside a Bubblewrap sandbox, because the
+    # changed code deletes and writes real files. Bubblewrap makes its own
+    # kernel namespaces, which Namespace allows only in a privileged runner
+    # container.
+    runs-on: namespace-profile-factory-8x16;overrides.cache-tag=repo-${{ github.repository_id }};container.privileged=true
+    permissions:
+      contents: read
+    timeout-minutes: 90
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Mount workflow caches
+        uses: namespacelabs/nscloud-cache-action@1124a6f3ce44e5cf84cc22111530961f4d2a15f9 # v1
+        with:
+          path: |
+            /nix
+            /home/runner/.cache/pnpm-store
+            .turbo/cache
+          spacectl-version: 0.12.3
+          spacectl-system-binary: ignore
+
+      - name: Check the cache volume
+        env:
+          QUANTILE_FACTORY_TRUSTED_KEYS: cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY= quantile-co.cachix.org-1:OM+kQzUqP3Ija8QQMUxvQNs97u6PB5/s83ZJe7c9WIQ= quantile-co-cache-1:BTf3y3kWIqF9UNZxQa4DeLAnYLHqnHDKhTPPeKbo8bg=
+        run: |
+          nix="$RUNNER_TEMP/nix-static"
+          curl -fsSL --retry 3 https://cache.nixos.org/nar/1pk5cis2zf32vj15w07lb7sjcr2rlyb0sfm3yzyf464j0fbyn1n8.nar.zst -o "$nix.nar.zst"
+          echo "81d37bc383753956b78fd8b415bd8bd650f3f99d85c3c9305bf2bc975044820a  $nix.nar.zst" | sha256sum --check --strict
+          zstd -dc "$nix.nar.zst" | tail -c +401 | head -c 38282248 > "$nix"
+          echo "56279d3f133cd7175da9913fbbffffdc6895a9d2a24b91544f8f690f25cb764f  $nix" | sha256sum --check --strict
+          chmod +x "$nix"
+          worker="$RUNNER_TEMP/factory-worker"
+          curl -fsSL --retry 3 https://registry.npmjs.org/@quantile-co/factory-worker/-/factory-worker-0.9.1.tgz -o "$worker.tgz"
+          echo "74f947c0e180e97aab336d2c31e7f5de6e0b447a5dad7548f4066c517e7e2a38  $worker.tgz" | sha256sum --check --strict
+          tar -xzOf "$worker.tgz" package/dist/factory-worker > "$worker"
+          chmod +x "$worker"
+          "$RUNNER_TEMP/factory-worker" audit volume nix
+
+      - name: Check the caches
+        env:
+          QUANTILE_FACTORY_PUBLIC_KEY: "quantile-co-cache-1:BTf3y3kWIqF9UNZxQa4DeLAnYLHqnHDKhTPPeKbo8bg="
+          QUANTILE_FACTORY_NSC: /nix/store/whn036b911g1mdbmjvwy1i2jis1kyq3x-namespace-cli-0.0.595/bin/nsc
+        run: |
+          # The volume check may leave /nix empty; without /nix/var/nix the
+          # static nix would use a store under the home directory instead.
+          mkdir -p /nix/var/nix
+          # shellcheck disable=SC2086 # The tools are a list of store paths.
+          NIX_CONFIG="experimental-features = nix-command" "$RUNNER_TEMP/nix-static" build --no-link \
+            --option substituters 'https://cache.nixos.org https://quantile-co.cachix.org' \
+            --option trusted-public-keys 'cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY= quantile-co.cachix.org-1:OM+kQzUqP3Ija8QQMUxvQNs97u6PB5/s83ZJe7c9WIQ=' \
+            --option require-sigs true /nix/store/whn036b911g1mdbmjvwy1i2jis1kyq3x-namespace-cli-0.0.595
+          "$RUNNER_TEMP/factory-worker" audit volume
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31.11.5
+        with:
+          install_options: --no-daemon
+          extra_nix_config: |
+            require-sigs = true
+            build-dir = ${{ runner.temp }}
+
+      - name: Set up Cachix
+        uses: cachix/cachix-action@38b082610b782e7e93e209c35fd730d399dee866 # v17
+        with:
+          name: ${{ github.repository_owner }}
+          useDaemon: false
+
+      - name: Run every mutation test
+        env:
+          QUANTILE_FACTORY_NIX_CACHE: cachix
+          QUANTILE_FACTORY_PUBLIC_KEY: "quantile-co-cache-1:BTf3y3kWIqF9UNZxQa4DeLAnYLHqnHDKhTPPeKbo8bg="
+        run: |
+          direnv="$(nix build --no-link --print-out-paths '.#direnv')/bin/direnv"
+          "$direnv" allow .
+          "$direnv" exec . pnpm install --frozen-lockfile
+          "$direnv" exec . "$RUNNER_TEMP/factory-worker" audit mutation

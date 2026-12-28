@@ -86,7 +86,7 @@ let
   checkVolume =
     workflow: source:
     if lib.hasInfix "nscloud-cache-action" source && lib.hasInfix "            /nix\n" source then
-      assert lib.length (lib.splitString install source) == 2;
+      assert lib.length (lib.splitString install source) >= 2;
       builtins.replaceStrings
         [ install ]
         [
@@ -305,6 +305,37 @@ let
       ]) cfg.build.ghcr
     )
   );
+  # A job that runs one of the repository's mutation tasks: Worker runs the
+  # task with the workflow caches. It reads them and leaves nothing for Sign,
+  # because it builds nothing the job before it did not.
+  mutationJob =
+    workflow: step: task: source:
+    let
+      marker = "      - name: ${step}\n        env:\n";
+      script = "exec . pnpm run ${task}\n";
+    in
+    assert lib.assertMsg (
+      lib.length (lib.splitString marker source) == 2
+    ) "Mutation step environment changed";
+    assert lib.assertMsg (
+      lib.length (lib.splitString script source) == 2
+    ) "Mutation step command changed";
+    builtins.replaceStrings
+      [
+        marker
+        script
+        "          TURBO_CACHE: local:rw\n"
+      ]
+      [
+        (
+          marker
+          + "          QUANTILE_FACTORY_NIX_CACHE: ${cfg.nixCache}\n"
+          + "          QUANTILE_FACTORY_PUBLIC_KEY: ${value nixcache.publicKey}\n"
+        )
+        "exec . ${runStep workflow "mutation"}"
+        ""
+      ]
+      source;
   cacheJob =
     workflow: source:
     let
@@ -361,7 +392,7 @@ in
     audit.configFile = lib.mkOption {
       type = lib.types.path;
       default = builtins.toFile "audit.yaml" (
-        # The workflow checks out nothing and fetches the pinned Worker.
+        # Code Quality checks out nothing and fetches the pinned Worker.
         builtins.replaceStrings
           [
             "      - name: Update the tracking issue\n"
@@ -371,9 +402,13 @@ in
             (indent 2 (installTools [ ]) + "      - name: Update the tracking issue\n")
             "        run: |\n          ${runStep "audit" "code-quality"}"
           ]
-          (builtins.readFile ../../../etc/github/workflows/audit.yaml)
+          (
+            mutationJob "audit" "Run every mutation test" "test:mutation" (
+              checkVolume "audit" (builtins.readFile ../../../etc/github/workflows/audit.yaml)
+            )
+          )
       );
-      description = "Nightly Audit workflow, one job per audit; Code Quality keeps one issue tracking open Standard findings.";
+      description = "Nightly Audit workflow, one job per audit; Code Quality keeps one issue tracking open Standard findings, and Mutation runs every mutation test.";
     };
     renovate.configFile = lib.mkOption {
       type = lib.types.path;
@@ -404,9 +439,13 @@ in
     test.configFile = lib.mkOption {
       type = lib.types.path;
       default = builtins.toFile "test.yaml" (
-        cacheJob "test" (checkVolume "test" (ordinaryWorkflow "test"))
+        cacheJob "test" (
+          mutationJob "test" "Run the unit mutation tests" "test:unit:mutation" (
+            checkVolume "test" (ordinaryWorkflow "test")
+          )
+        )
       );
-      description = "Test workflow.";
+      description = "Test workflow: the checks and tests, then the unit mutation tests.";
     };
     build = {
       npm.packages = lib.mkOption {

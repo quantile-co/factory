@@ -1,5 +1,11 @@
-{ lib, pkgs, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 let
+  cfg = config.quantile-co.factory.qlty;
   # Qlty's own release builds. The Linux ones are static, so they run on any
   # Linux, not only on Nix. Each hash is the release's .sha256 file.
   platforms = {
@@ -57,10 +63,33 @@ in
       });
       description = "Qlty CLI: factory check's qlty-smells check runs its smells, and the code map reads its metrics.";
     };
+    exclude = lib.mkOption {
+      type = lib.types.listOf lib.types.nonEmptyStr;
+      default = [ ];
+      example = [ "vendor/**" ];
+      description = "More files Qlty skips, as glob patterns from the repository root, after the ones the template lists.";
+    };
     configFile = lib.mkOption {
       type = lib.types.path;
-      default = ../../etc/qlty/qlty.toml;
-      description = "Qlty configuration template: the files Qlty skips and the smells it reports.";
+      default =
+        let
+          template = builtins.readFile ../../etc/qlty/qlty.toml;
+          last = "  \".semgrep/**\",\n]\n";
+        in
+        assert lib.assertMsg (lib.hasInfix last template) "Qlty template's exclude list changed";
+        builtins.toFile "qlty.toml" (
+          builtins.replaceStrings
+            [ last ]
+            [
+              (
+                "  \".semgrep/**\",\n"
+                + lib.concatMapStrings (pattern: "  ${builtins.toJSON pattern},\n") cfg.exclude
+                + "]\n"
+              )
+            ]
+            template
+        );
+      description = "Qlty configuration: the files Qlty skips and the smells it reports.";
     };
     ignoreFile = lib.mkOption {
       type = lib.types.path;

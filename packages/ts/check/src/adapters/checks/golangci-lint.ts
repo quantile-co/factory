@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { configFlag } from "../../services/repository.ts";
 import type { RepositoryCheck } from "../../services/run.ts";
 import { generatedFiles } from "../../types/check.ts";
-import { goEnvironment } from "../process-tool.ts";
+import { goEnvironment } from "../tool-environment.ts";
 
 export const golangciLint: RepositoryCheck = {
   name: "golangci-lint",

@@ -2,10 +2,10 @@
 // together in the uv workspace, so each resolves the others' imports. Every
 // other Python file is checked on its own, so unrelated scripts never clash
 // as one module.
+import { pythonTool } from "@quantile-co/factory-runner/adapters/project-tool.ts";
 import { configFlag } from "../../services/repository.ts";
 import type { RepositoryCheck } from "../../services/run.ts";
 import { forEachFile, pythonFiles } from "../../types/check.ts";
-import { pythonTool } from "../project-tool.ts";
 
 const workspace = ["apps/py/", "packages/py/"];
 

@@ -2,7 +2,7 @@
   "name": "@quantile-co/factory-test",
   "version": "0.9.1",
   "license": "MIT",
-  "description": "Factory's Test workflow: the tests with the workflow caches.",
+  "description": "Factory's tests: the factory test command, which runs each kind of test and its gates, and the Test workflow's jobs.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/quantile-co/factory.git",
@@ -14,6 +14,18 @@
     "dist"
   ],
   "exports": {
+    "./types/*.ts": {
+      "build": "./dist/types/*.d.ts",
+      "default": "./src/types/*.ts"
+    },
+    "./services/*.ts": {
+      "build": "./dist/services/*.d.ts",
+      "default": "./src/services/*.ts"
+    },
+    "./cli/*.ts": {
+      "build": "./dist/cli/*.d.ts",
+      "default": "./src/cli/*.ts"
+    },
     "./jobs/*.ts": {
       "build": "./dist/jobs/*.d.ts",
       "default": "./src/jobs/*.ts"
@@ -30,6 +42,8 @@
   "dependencies": {
     "@quantile-co/factory-caches": "workspace:*",
     "@quantile-co/factory-config": "workspace:*",
-    "@quantile-co/factory-runner": "workspace:*"
+    "@quantile-co/factory-runner": "workspace:*",
+    "@quantile-co/factory-utils": "workspace:*",
+    "commander": "15.1.0"
   }
 }

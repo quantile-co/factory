@@ -1,8 +1,8 @@
+import { FakeTool } from "@quantile-co/factory-runner/adapters/fakes/fake-tool.ts";
 import { CommandFailure } from "@quantile-co/factory-runner/types/command-failure.ts";
 import { AppError } from "@quantile-co/factory-utils/errors.ts";
 import { expect, it } from "vitest";
 import { FakeRepository } from "../adapters/fakes/fake-repository.ts";
-import { FakeTool } from "../adapters/fakes/fake-tool.ts";
 import { type RepositoryCheck, run } from "./run.ts";
 
 // A catalog of three checks that each run one tool on their paths.

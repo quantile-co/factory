@@ -1,7 +1,7 @@
 // Semgrep rule tests: every rule under .semgrep has a test, and each passes.
 import { CommandFailure } from "@quantile-co/factory-runner/types/command-failure.ts";
 import type { RepositoryCheck } from "../../services/run.ts";
-import { semgrepEnvironment } from "../process-tool.ts";
+import { semgrepEnvironment } from "../tool-environment.ts";
 
 /** The values of the object `value` holds under `key`, if it holds one. */
 function members(value: unknown, key: string): readonly unknown[] | undefined {

@@ -4,9 +4,9 @@
 import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import type { Tool } from "@quantile-co/factory-runner/services/tool.ts";
 import { CommandFailure } from "@quantile-co/factory-runner/types/command-failure.ts";
 import type { Repository } from "../services/repository.ts";
-import type { Tool } from "../services/tool.ts";
 
 /** A package as published: its directory, manifest and packed tarball. */
 export interface PackedPackage {

@@ -2,7 +2,7 @@
 import { CommandFailure } from "@quantile-co/factory-runner/types/command-failure.ts";
 import type { RepositoryCheck } from "../../services/run.ts";
 import { goFiles } from "../../types/check.ts";
-import { goEnvironment } from "../process-tool.ts";
+import { goEnvironment } from "../tool-environment.ts";
 
 const moduleLine = /^module\s+(?<name>\S+)/mu;
 

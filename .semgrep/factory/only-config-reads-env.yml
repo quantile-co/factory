@@ -11,5 +11,6 @@ rules:
         - "packages/ts/*/src/cli/**"
         - "packages/ts/*/src/amp/**"
         - "**/fakes/**"
+        - "packages/ts/*/src/test/**"
         - "*.test.ts"
     pattern: process.env

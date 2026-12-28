@@ -1,0 +1,49 @@
+{
+  "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+  "_comment": "Mutation testing of rings 1 and 2 with the unit tests: pnpm test:unit:mutation. It changes the code in small ways and counts how many changes a test notices.",
+  "testRunner": "vitest",
+  "plugins": ["@stryker-mutator/vitest-runner"],
+  "vitest": {
+    "configFile": "vitest.config.ts"
+  },
+  "mutate": [
+    "packages/ts/*/src/services/**/*.ts",
+    "packages/ts/*/src/types/**/*.ts",
+    "packages/ts/*/src/utils/**/*.ts",
+    "packages/ts/utils/src/*.ts",
+    "!**/*.test.ts"
+  ],
+  "coverageAnalysis": "perTest",
+  "reporters": ["progress", "clear-text", "html", "json"],
+  "clearTextReporter": {
+    "logTests": false,
+    "reportTests": false
+  },
+  "htmlReporter": {
+    "fileName": "out/test/unit/mutation/typescript/index.html"
+  },
+  "jsonReporter": {
+    "fileName": "out/test/unit/mutation/typescript/mutation.json"
+  },
+  "tempDirName": "out/test/unit/mutation/typescript/tmp",
+  "ignorePatterns": [
+    "out",
+    ".agents",
+    ".amp",
+    ".codecharta",
+    ".direnv",
+    ".next",
+    "dist",
+    ".venv",
+    ".turbo",
+    "result",
+    "result-*"
+  ],
+  "thresholds_comment": "break is Stryker's own line for a good score, 80. It does not go higher.",
+  "thresholds": {
+    "high": 80,
+    "low": 60,
+    "break": 80
+  },
+  "incremental_comment": "Not incremental: with it on, changes that a new test would notice kept their old result, and the score read too low."
+}

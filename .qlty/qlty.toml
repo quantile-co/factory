@@ -12,6 +12,7 @@ exclude_patterns = [
   ".oxlint/plugin.ts",
   ".pnpmfile.mjs",
   ".semgrep/**",
+  "etc/vitest/**",
 ]
 
 test_patterns = ["**/*.test.*", "**/tests/**"]

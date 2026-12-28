@@ -12,6 +12,7 @@ import {
   pythonRules,
 } from "@quantile-co/factory-python/cli/python-command.ts";
 import { reportFailure } from "@quantile-co/factory-runner/adapters/exit-code.ts";
+import { testCommand } from "@quantile-co/factory-test/cli/test-command.ts";
 import { Command } from "commander";
 import { version } from "../package.json" with { type: "json" };
 
@@ -24,6 +25,7 @@ try {
     .addCommand(filesCommand)
     .addCommand(nixcacheCommand)
     .addCommand(pythonCommand)
+    .addCommand(testCommand)
     .parseAsync();
 } catch (error) {
   reportFailure(error);

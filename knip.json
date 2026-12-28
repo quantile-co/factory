@@ -3,6 +3,7 @@
   "includeEntryExports": true,
   "ignoreBinaries": [
     "amp",
+    "bwrap",
     "cz",
     "nix",
     "nixcache",
@@ -23,12 +24,18 @@
         ".amp/plugins/*.ts",
         ".dependency-cruiser.ts",
         "etc/**/*.{ts,mjs}",
+        "nix/**/*.test.ts",
         "vercel.ts"
       ],
       "ignore": [".semgrep/tests/**", "nix/semgrep/fixtures/**"],
       "includeEntryExports": false,
       "vitest": {
-        "config": ["vitest.config.ts", "vitest.integration.config.ts"]
+        "config": [
+          "vitest.config.ts",
+          "vitest.integration.config.ts",
+          "vitest.system.config.ts",
+          "vitest.all.config.ts"
+        ]
       }
     },
     "packages/ts/*": {

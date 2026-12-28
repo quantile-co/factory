@@ -73,6 +73,7 @@
       "**/knip.json",
       "**/vite.config.*",
       "**/vitest*.config.*",
+      "**/stryker*.config.*",
       "**/.dependency-cruiser*",
       "**/ruff.toml",
       "**/mypy.ini",

@@ -4,7 +4,7 @@ import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { fakeNixcache } from "./fakes/fake-nixcache.ts";
+import { fakeNixcache } from "../test/fake-nixcache.ts";
 import { startNixcache } from "./nixcache-proxy.ts";
 
 let root: string;

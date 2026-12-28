@@ -1,0 +1,55 @@
+{
+  "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+  "_comment": "Mutation testing of everything we ship with every unit, integration and system test: pnpm test:all:mutation.",
+  "testRunner": "vitest",
+  "plugins": ["@stryker-mutator/vitest-runner"],
+  "vitest": {
+    "configFile": "vitest.all.config.ts",
+    "pool": "forks"
+  },
+  "vitest_comment": "forks: these tests change the working directory and the file mode mask, which a thread may not do.",
+  "mutate": [
+    "packages/ts/*/src/**/*.ts",
+    "packages/ts/*/src/**/*.tsx",
+    "!**/*.test.ts",
+    "!**/*.test.tsx",
+    "!**/*.bombadil.ts",
+    "!**/*.playwright.ts",
+    "!**/fakes/**",
+    "!**/scripts/**",
+    "!**/test/**"
+  ],
+  "coverageAnalysis": "perTest",
+  "reporters": ["progress", "clear-text", "html", "json"],
+  "clearTextReporter": {
+    "logTests": false,
+    "reportTests": false
+  },
+  "htmlReporter": {
+    "fileName": "out/test/all/mutation/typescript/index.html"
+  },
+  "jsonReporter": {
+    "fileName": "out/test/all/mutation/typescript/mutation.json"
+  },
+  "tempDirName": "out/test/all/mutation/typescript/tmp",
+  "ignorePatterns": [
+    "out",
+    ".agents",
+    ".amp",
+    ".codecharta",
+    ".direnv",
+    ".next",
+    "dist",
+    ".venv",
+    ".turbo",
+    "result",
+    "result-*"
+  ],
+  "thresholds_comment": "break is the target for all tests together, 60. It does not go higher.",
+  "thresholds": {
+    "high": 80,
+    "low": 60,
+    "break": 60
+  },
+  "incremental_comment": "Not incremental: with it on, changes that a new test would notice kept their old result, and the score read too low."
+}

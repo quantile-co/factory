@@ -22,17 +22,6 @@ export interface Selection {
   readonly paths?: readonly string[];
 }
 
-/** A check's tool is not on PATH. */
-export class ToolNotInstalled extends Error {
-  readonly command: string;
-
-  constructor(command: string) {
-    super(`${command} is not installed`);
-    this.name = "ToolNotInstalled";
-    this.command = command;
-  }
-}
-
 /** Fail with every problem listed, or pass when there are none. */
 export function failWith(title: string, problems: readonly string[]): void {
   if (problems.length > 0)

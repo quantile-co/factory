@@ -26,7 +26,7 @@ const VERTICAL_DOMAIN = `^packages/ts/(?!${HORIZONTAL}/)[^/]+/`;
 //   1  types, utils                                     what things are
 //   2  services                                         what the app does, and the interfaces it needs
 //   3  adapters | components, hooks, stores, providers  the outside world: servers on one side, React on the other
-//   4  pages, layouts, routes, routers, jobs, scripts, cli, amp
+//   4  pages, layouts, routes, routers, jobs, scripts, cli, amp, test
 //                                                       entry points: they create adapters and pass them to services
 // The folder is the ring. That is why the list of top-level folders is
 // closed, while a domain may make any folders it likes below them.
@@ -37,11 +37,14 @@ const SERVICES = ring("services");
 const ADAPTERS = ring("adapters");
 const REACT = ring("(components|hooks|stores|providers)");
 const ENTRY_POINTS = ring(
-  "(pages|layouts|routes|routers|jobs|scripts|cli|amp)",
+  "(pages|layouts|routes|routers|jobs|scripts|cli|amp|test)",
 );
 // A script is run by a person, through a task in package.json. It is not
 // exported and not built into dist.
 const SCRIPTS = ring("scripts");
+// What tests share: code that helps tests and is not a test itself. It is
+// exported and not built into dist.
+const TEST_FOLDER = ring("test");
 // A command of the factory command-line tool. It is exported and published,
 // and runs on a developer's computer.
 const CLI = [ring("cli"), "^apps/ts/cli/"];
@@ -59,7 +62,10 @@ const BROWSER_LIBS =
 
 // These start things, so they may use anything that is ready to use.
 const STARTERS = ["^apps/ts/", "\\.config\\.ts$"];
-const TESTS = ["\\.test\\.tsx?$"];
+// A *.bombadil.ts file holds rules for the UI walk, and a *.playwright.ts file
+// a scripted path, next to the part of the app they are about. Both are test
+// code.
+const TESTS = ["\\.test\\.tsx?$", "\\.bombadil\\.ts$", "\\.playwright\\.ts$"];
 // Next.js runs these in the browser, even though they live in an app.
 const BROWSER_FILES_IN_WEB =
   "^apps/ts/web/src/.*/(global-)?error\\.tsx$|^apps/ts/web/src/instrumentation-client\\.ts$";
@@ -70,7 +76,7 @@ const BROWSER_FILES_IN_WEB =
 const NEXT_FILES =
   "(page|layout|route|error|global-error|not-found|loading)\\.tsx?$";
 const KINDS =
-  "(types|services|adapters|components|hooks|stores|providers|utils|pages|layouts|routes|routers|jobs|scripts|cli|amp)";
+  "(types|services|adapters|components|hooks|stores|providers|utils|pages|layouts|routes|routers|jobs|scripts|cli|amp|test)";
 const PLACES = [
   "^apps/ts/web/src/(proxy|instrumentation|instrumentation-client)\\.ts$",
   `^apps/ts/web/src/app/${NEXT_FILES}`,
@@ -157,6 +163,20 @@ export default {
       { path: "^apps/ts/", pathNot: "^apps/ts/$1/" },
     ),
     forbid(
+      "only-tests-and-scripts-import-test",
+      "A test folder holds what tests share: code that helps tests and is not a test itself. Only a test, a test's setup, a script or another test folder may import it.",
+      {
+        pathNot: [
+          ...TESTS,
+          TEST_FOLDER,
+          SCRIPTS,
+          "^apps/ts/[^/]+/tests/",
+          "^vitest\\.[^/]+\\.ts$",
+        ],
+      },
+      { path: TEST_FOLDER },
+    ),
+    forbid(
       "apps-mount-entry-points",
       "An app holds no logic. From a vertical domain it imports only entry points: pages, layouts, routes, routers, jobs, commands and Amp plugins.",
       { path: "^apps/ts/" },
@@ -211,7 +231,9 @@ export default {
       "adapters-point-inward",
       "adapters never import React folders or entry points. An entry point passes them what they need, for example an email template.",
       { path: ADAPTERS },
-      { path: [REACT, ENTRY_POINTS] },
+      // A test folder is left to its own rule,
+      // only-tests-and-scripts-import-test: the test of an adapter may use one.
+      { path: [REACT, ENTRY_POINTS], pathNot: TEST_FOLDER },
     ),
     forbid(
       "nothing-below-ring-4-imports-it",
@@ -300,6 +322,29 @@ export default {
       { pathNot: [...TESTS, "/fakes/"] },
       { path: "/fakes/" },
     ),
+    forbid(
+      "adapter-tests-are-integration-tests",
+      "An adapter is tested against the real thing it talks to. Name the file *.integration.test.ts: it then runs with pnpm test:integration and counts for the coverage of adapters.",
+      {
+        path: `${ADAPTERS}.*\\.test\\.tsx?$`,
+        pathNot: "\\.integration\\.test\\.ts$",
+      },
+      {},
+    ),
+    {
+      name: "unit-tests-never-load-the-database",
+      comment:
+        "A unit test checks logic with fakes and needs nothing running. This one loads the database client, itself or through what it imports. Pass in a fake, or name the file *.integration.test.ts or *.system.test.ts.",
+      severity: "error",
+      from: {
+        path: "\\.test\\.tsx?$",
+        pathNot: "\\.(integration|system|e2e)\\.test\\.ts$",
+      },
+      to: {
+        path: "^packages/ts/database/src/adapters/client\\.ts$",
+        reachable: true,
+      },
+    },
     forbid(
       "no-cycles",
       "Two files that need each other are one thing, or the shared part belongs in a third file.",

@@ -1,5 +1,7 @@
 allowBuilds:
   esbuild: false
+  # Hegel's koffi ships a built binary for each platform, so it compiles nothing.
+  koffi: false
   sharp: true
 # Two packages that need each other are one domain, or the part they share
 # belongs in a third.

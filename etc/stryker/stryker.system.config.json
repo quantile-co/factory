@@ -1,0 +1,53 @@
+{
+  "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+  "_comment": "Mutation testing of the entry points (Amp plugins, commands, jobs, routes, routers) with the system tests: pnpm test:system:mutation.",
+  "testRunner": "vitest",
+  "plugins": ["@stryker-mutator/vitest-runner"],
+  "vitest": {
+    "configFile": "vitest.system.config.ts",
+    "pool": "forks"
+  },
+  "vitest_comment": "forks: these tests change the working directory and the file mode mask, which a thread may not do.",
+  "mutate": [
+    "packages/ts/*/src/amp/**/*.ts",
+    "packages/ts/*/src/cli/**/*.ts",
+    "packages/ts/*/src/jobs/**/*.ts",
+    "packages/ts/*/src/routes/**/*.ts",
+    "packages/ts/*/src/routers/**/*.ts",
+    "!**/*.test.ts",
+    "!**/*.playwright.ts"
+  ],
+  "coverageAnalysis": "perTest",
+  "reporters": ["progress", "clear-text", "html", "json"],
+  "clearTextReporter": {
+    "logTests": false,
+    "reportTests": false
+  },
+  "htmlReporter": {
+    "fileName": "out/test/system/mutation/typescript/index.html"
+  },
+  "jsonReporter": {
+    "fileName": "out/test/system/mutation/typescript/mutation.json"
+  },
+  "tempDirName": "out/test/system/mutation/typescript/tmp",
+  "ignorePatterns": [
+    "out",
+    ".agents",
+    ".amp",
+    ".codecharta",
+    ".direnv",
+    ".next",
+    "dist",
+    ".venv",
+    ".turbo",
+    "result",
+    "result-*"
+  ],
+  "thresholds_comment": "break is the target for system tests, 60. It does not go higher.",
+  "thresholds": {
+    "high": 80,
+    "low": 60,
+    "break": 60
+  },
+  "incremental_comment": "Not incremental: with it on, changes that a new test would notice kept their old result, and the score read too low."
+}

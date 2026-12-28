@@ -1,8 +1,8 @@
 // Are the types wrong: each published package's types resolve for a user
 // who imports it. With publint it replaces the pack tests.
+import { nodeTool } from "@quantile-co/factory-runner/adapters/project-tool.ts";
 import type { RepositoryCheck } from "../../services/run.ts";
 import { forEachPackedPackage } from "../pnpm-packer.ts";
-import { nodeTool } from "../project-tool.ts";
 
 export const attw: RepositoryCheck = {
   name: "attw",

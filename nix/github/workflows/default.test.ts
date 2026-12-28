@@ -102,6 +102,34 @@ function expectCacheScript(step: { env?: Record<string, string> }) {
   });
 }
 
+// A mutation job runs repository code like the job before it, so it reads
+// the caches the same way. It builds nothing new, so it names no unsigned
+// directory and nothing of its goes to Sign.
+function expectMutation(
+  job: {
+    steps: Array<{ name?: string; run?: string; env?: Record<string, string> }>;
+  },
+  workflowName: "test" | "audit",
+) {
+  const script = need(job.steps.at(-1));
+  expect(
+    Object.keys(script.env ?? {}).filter((key) =>
+      key.startsWith("QUANTILE_FACTORY_"),
+    ),
+  ).toEqual(["QUANTILE_FACTORY_NIX_CACHE", "QUANTILE_FACTORY_PUBLIC_KEY"]);
+  expectStep(
+    need(job.steps.find((step) => step.name === "Check the cache volume"))
+      .run ?? "",
+    (script.run ?? "")
+      .trimEnd()
+      .split("\n")
+      .at(-1)
+      ?.replace(/^"\$direnv" exec \. /, "") ?? "",
+    workflowName,
+    " mutation",
+  );
+}
+
 // Sign mints the only OIDC token besides Build's Push jobs. It runs after the
 // job that runs repository code on main, on a raw runner without the cache volume, and runs only
 // pinned tools: no checkout, no install and no repository scripts.
@@ -130,8 +158,11 @@ function expectSign(
 ) {
   const all = need(data.jobs[code]);
   const sign = need(data.jobs.sign);
-  // Only Build adds jobs after Sign: its Push jobs.
-  const [first, second, ...rest] = Object.keys(data.jobs);
+  // Test's Mutation job comes before Sign and gives it nothing. Only Build
+  // adds jobs after Sign: its Push jobs.
+  const [first, second, ...rest] = Object.keys(data.jobs).filter(
+    (name) => workflowName !== "test" || name !== "mutation",
+  );
   expect([first, second]).toEqual([code, "sign"]);
   expect(
     rest.every((name) => code === "build" && name.startsWith("push-")),
@@ -285,6 +316,19 @@ it("mounts the repository's volume in every job that runs repository code on eve
           expectPushVcr(job);
           continue;
         }
+        if (id === "mutation") {
+          // Unit mutation changes only code that touches nothing outside,
+          // so it needs no sandbox and no privileged runner.
+          expect(job["runs-on"]).toBe(
+            `namespace-profile-factory-4x8;overrides.cache-tag=repo-\${{ github.repository_id }}`,
+          );
+          expect(job.environment).toBeUndefined();
+          expect(job.if).toBe(
+            "github.event_name == 'workflow_dispatch' && github.ref_type == 'branch'",
+          );
+          expectMutation(job, "test");
+          continue;
+        }
         // Both profiles share one volume per repository.
         expect(job["runs-on"]).toMatch(
           /^namespace-profile-factory-(4x8|8x16);overrides\.cache-tag=repo-\$\{\{ github\.repository_id \}\}$/,
@@ -378,6 +422,8 @@ it("publishes Nix outputs to Cachix or Namespace, never both", () => {
         delete data.jobs.sign;
         if (name === "build") expectPushVcr(data.jobs["push-vcr"]);
         delete data.jobs["push-vcr"];
+        // Test's mutation job publishes nothing.
+        delete data.jobs.mutation;
         for (const job of Object.values<{
           steps: Array<{
             uses?: string;
@@ -419,6 +465,40 @@ it("runs Code Quality from the pinned Worker without a checkout", () => {
     expect(job.steps.some((step: { uses?: string }) => step.uses)).toBe(false);
     expect(job.steps).toHaveLength(2);
     expectStep(job.steps[0]?.run, job.steps[1]?.run, "audit", " code-quality");
+  } finally {
+    rmSync(temporary, { recursive: true, force: true });
+  }
+});
+
+// Audit's Mutation runs repository code on main, so like Check and Test it
+// holds no secret and no OIDC token. All but its unit run happen in a
+// Bubblewrap sandbox, which needs a privileged runner container.
+it("runs every mutation test nightly in a privileged runner without secrets", () => {
+  const temporary = mkdtempSync(join(tmpdir(), "factory-audit-workflow-"));
+  try {
+    const path = join(temporary, "audit.yaml");
+    const source = namespaceWorkflows().audit;
+    writeFileSync(path, source);
+    const data = workflow(path);
+    expect(Object.keys(data.jobs)).toEqual(["code-quality", "mutation"]);
+    const job = data.jobs.mutation;
+    expect(job.if).toBe("github.ref == 'refs/heads/main'");
+    expect(job.environment).toBeUndefined();
+    expect(job.needs).toBeUndefined();
+    expect(job["runs-on"]).toBe(
+      `namespace-profile-factory-8x16;overrides.cache-tag=repo-\${{ github.repository_id }};container.privileged=true`,
+    );
+    expect(job.permissions).toEqual({ contents: "read" });
+    expect(job.steps[0].with["persist-credentials"]).toBe(false);
+    expect(source).not.toMatch(/secrets\./);
+    const names = job.steps.map((step: { name: string }) => step.name);
+    expect(names.indexOf("Check the cache volume")).toBe(
+      names.indexOf("Install Nix") - 2,
+    );
+    expect(names.indexOf("Check the caches")).toBe(
+      names.indexOf("Install Nix") - 1,
+    );
+    expectMutation(job, "audit");
   } finally {
     rmSync(temporary, { recursive: true, force: true });
   }
