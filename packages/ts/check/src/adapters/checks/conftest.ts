@@ -4,8 +4,23 @@
 import { CommandFailure } from "@quantile-co/factory-runner/types/command-failure.ts";
 import type { RepositoryCheck } from "../../services/run.ts";
 
+const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
+  typeof value === "object" && value !== null;
+
 function length(value: unknown): number {
   return Array.isArray(value) ? value.length : 0;
+}
+
+/** How many rules one input's result names, passed or not. */
+function ruleCount(result: unknown): number {
+  if (!isRecord(result)) return 0;
+  const { successes, failures, warnings, exceptions } = result;
+  return (
+    (typeof successes === "number" ? successes : 0) +
+    length(failures) +
+    length(warnings) +
+    length(exceptions)
+  );
 }
 
 /** How many policy rules Conftest's JSON report says it evaluated. */
@@ -14,14 +29,7 @@ function evaluatedRules(report: string): number {
   if (!Array.isArray(results)) return 0;
   const entries: readonly unknown[] = results;
   let total = 0;
-  for (const result of entries) {
-    if (typeof result !== "object" || result === null) continue;
-    if ("successes" in result && typeof result.successes === "number")
-      total += result.successes;
-    if ("failures" in result) total += length(result.failures);
-    if ("warnings" in result) total += length(result.warnings);
-    if ("exceptions" in result) total += length(result.exceptions);
-  }
+  for (const result of entries) total += ruleCount(result);
   return total;
 }
 

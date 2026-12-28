@@ -427,9 +427,6 @@ importers:
 
   packages/ts/check:
     dependencies:
-      '@quantile-co/factory-artifacts':
-        specifier: workspace:*
-        version: link:../artifacts
       '@quantile-co/factory-caches':
         specifier: workspace:*
         version: link:../caches
@@ -530,9 +527,6 @@ importers:
 
   packages/ts/test:
     dependencies:
-      '@quantile-co/factory-artifacts':
-        specifier: workspace:*
-        version: link:../artifacts
       '@quantile-co/factory-caches':
         specifier: workspace:*
         version: link:../caches

@@ -32,6 +32,7 @@
               jq = pkgs.jq;
               nodejs_26 = pkgs.nodejs_26;
               pnpm = tools.pnpm.package;
+              qlty = tools.qlty.package;
             };
             flake.devShell = {
               shellHook = lib.concatStringsSep "\n" [
@@ -46,6 +47,7 @@
                 pkgs.jq
                 pkgs.nodejs_26
                 tools.pnpm.package
+                tools.qlty.package
               ];
             };
             files.entries = {
@@ -80,6 +82,8 @@
               ".pnpmfile.mjs" = copy tools.pnpm.pnpmfile;
               ".dependency-cruiser.ts" = seed tools.dependency-cruiser.configFile;
               "knip.json" = seed tools.knip.configFile;
+              ".qlty/qlty.toml" = seed tools.qlty.configFile;
+              ".qlty/.gitignore" = copy tools.qlty.ignoreFile;
               "vitest.config.ts" = seed tools.vitest.configFile;
               "vitest.integration.config.ts" = seed tools.vitest.integrationConfigFile;
             };
@@ -89,7 +93,11 @@
         system:
         (lib.evalModules {
           specialArgs = {
-            pkgs = import nixpkgs { inherit system; };
+            pkgs = import nixpkgs {
+              inherit system;
+              # Qlty's license allows every use but reselling Qlty itself.
+              config.allowUnfreePredicate = package: lib.getName package == "qlty";
+            };
             factoryInputs = factory.inputs;
           };
           modules = [

@@ -13,7 +13,8 @@
     "oxlint",
     "oxfmt",
     "dependency-cruiser",
-    "knip"
+    "knip",
+    "qlty-smells"
   ],
   "check-squared": {
     "protectedPaths": [
@@ -47,6 +48,7 @@
       "**/.editorconfig-checker.json",
       "**/taplo.toml",
       "**/statix.toml",
+      ".qlty/**",
       "**/.cz.toml",
       "**/knip.json",
       "**/vite.config.*",

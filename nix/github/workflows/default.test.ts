@@ -321,6 +321,43 @@ it("mounts the repository's volume in every job that runs repository code on eve
   }
 });
 
+// A job reads Cachix without a token, and its one cache script publishes to
+// the named Nix cache.
+function expectNixPublisher(
+  job: {
+    steps: Array<{
+      uses?: string;
+      with?: Record<string, string>;
+      env?: Record<string, string>;
+    }>;
+  },
+  nixCache: "cachix" | "namespace",
+) {
+  const cachix = job.steps.find(
+    (step) => step.uses?.startsWith("cachix/cachix-action@") === true,
+  );
+  expect(cachix?.with?.name).toBe(`\${{ github.repository_owner }}`);
+  expect(cachix?.with?.authToken).toBeUndefined();
+  const scripts = job.steps.filter(
+    (step) => step.env?.QUANTILE_FACTORY_NIX_CACHE !== undefined,
+  );
+  expect(scripts).toHaveLength(1);
+  if (nixCache === "namespace") expectCacheScript(need(scripts[0]));
+  else
+    expect(
+      Object.keys(scripts[0]?.env ?? {}).filter((key) =>
+        key.startsWith("QUANTILE_FACTORY_"),
+      ),
+    ).toEqual([
+      "QUANTILE_FACTORY_NIX_CACHE",
+      "QUANTILE_FACTORY_PUBLIC_KEY",
+      "QUANTILE_FACTORY_UNSIGNED_DIR",
+    ]);
+  expect(scripts[0]?.env?.QUANTILE_FACTORY_UNSIGNED_DIR).toBe(
+    `\${{ github.ref == 'refs/heads/main' && format('{0}/unsigned', runner.temp) || '' }}`,
+  );
+}
+
 // Each Nix output goes to one cache: public repositories push to Cachix,
 // private ones push to Namespace and only read Cachix.
 it("publishes Nix outputs to Cachix or Namespace, never both", () => {
@@ -348,29 +385,7 @@ it("publishes Nix outputs to Cachix or Namespace, never both", () => {
             env?: Record<string, string>;
           }>;
         }>(data.jobs)) {
-          const cachix = job.steps.find(
-            (step) => step.uses?.startsWith("cachix/cachix-action@") === true,
-          );
-          expect(cachix?.with?.name).toBe(`\${{ github.repository_owner }}`);
-          expect(cachix?.with?.authToken).toBeUndefined();
-          const scripts = job.steps.filter(
-            (step) => step.env?.QUANTILE_FACTORY_NIX_CACHE !== undefined,
-          );
-          expect(scripts).toHaveLength(1);
-          if (nixCache === "namespace") expectCacheScript(need(scripts[0]));
-          else
-            expect(
-              Object.keys(scripts[0]?.env ?? {}).filter((key) =>
-                key.startsWith("QUANTILE_FACTORY_"),
-              ),
-            ).toEqual([
-              "QUANTILE_FACTORY_NIX_CACHE",
-              "QUANTILE_FACTORY_PUBLIC_KEY",
-              "QUANTILE_FACTORY_UNSIGNED_DIR",
-            ]);
-          expect(scripts[0]?.env?.QUANTILE_FACTORY_UNSIGNED_DIR).toBe(
-            `\${{ github.ref == 'refs/heads/main' && format('{0}/unsigned', runner.temp) || '' }}`,
-          );
+          expectNixPublisher(job, nixCache);
         }
       }
     }

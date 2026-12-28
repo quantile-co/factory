@@ -6,7 +6,8 @@ import {
   rankMatches,
   recallTerms,
 } from "../types/recall.ts";
-import { formatSession, reminder } from "../types/turn.ts";
+import { formatSession } from "../types/session.ts";
+import { reminder } from "../types/turn.ts";
 import type { TraceStore } from "./trace-store.ts";
 
 /**

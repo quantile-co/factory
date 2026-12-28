@@ -11,7 +11,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, expect, it } from "vitest";
-import { checkPnpm, PnpmCache, pnpmReport, rowHash } from "./pnpm-cache.ts";
+import { checkPnpm, PnpmCache, pnpmReport } from "./pnpm-cache.ts";
+import { rowHash } from "./pnpm-row.ts";
 
 const roots: string[] = [];
 afterEach(() => {

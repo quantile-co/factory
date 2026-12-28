@@ -1,13 +1,8 @@
 import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
 import { NodeSpanSource } from "../adapters/node-span-source.ts";
-import {
-  formatSession,
-  sessionTag,
-  type Turn,
-  threadCreatedAt,
-  turnSpans,
-} from "./turn.ts";
+import { formatSession } from "./session.ts";
+import { sessionTag, type Turn, threadCreatedAt, turnSpans } from "./turn.ts";
 
 const release = "1.2.3";
 const spansOf = (turn: Omit<Turn, "release">): ReturnType<typeof turnSpans> =>

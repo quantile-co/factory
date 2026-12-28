@@ -44,9 +44,10 @@ export function githubIdentity(env: Readonly<NodeJS.ProcessEnv>): Identity {
   const workflow = /\/\.github\/workflows\/([\w.-]+)\.ya?ml@/.exec(
     required(env, "GITHUB_WORKFLOW_REF"),
   )?.[1];
+  const owned =
+    /^[\w-]+\/[\w.-]+$/.test(repository) && repository.startsWith(`${owner}/`);
   if (
-    !/^[\w-]+\/[\w.-]+$/.test(repository) ||
-    !repository.startsWith(`${owner}/`) ||
+    !owned ||
     !/^[0-9]+$/.test(run) ||
     !/^[0-9a-f]{40}$/.test(commit) ||
     workflow === undefined

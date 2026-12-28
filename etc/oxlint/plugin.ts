@@ -8,11 +8,58 @@ const rule = (message: string, visit: (report: Report) => Visitor): Rule => ({
   create: (context) => visit((node) => context.report({ node, message })),
 });
 
+/** A rule that reports every comment `matches` accepts. */
+const commentRule = (
+  message: string,
+  matches: (comment: ESTree.Comment) => boolean,
+): Rule => ({
+  create: (context) => ({
+    Program() {
+      for (const comment of context.sourceCode.getAllComments())
+        if (matches(comment)) context.report({ loc: comment.loc, message });
+    },
+  }),
+});
+
 const nullable = (type: ESTree.TSType): boolean =>
   type.type === "TSNullKeyword" ||
   type.type === "TSUndefinedKeyword" ||
   (type.type === "TSParenthesizedType" && nullable(type.typeAnnotation)) ||
   (type.type === "TSUnionType" && type.types.some(nullable));
+
+// A declaration with no value yet: no initializer, null or undefined.
+const empty = (init: ESTree.Expression | null): boolean =>
+  init === null ||
+  (init.type === "Literal" && init.value === null) ||
+  (init.type === "Identifier" && init.name === "undefined");
+
+const constAssertion = (type: ESTree.TSType): boolean =>
+  type.type === "TSTypeReference" &&
+  type.typeName.type === "Identifier" &&
+  type.typeName.name === "const";
+
+const blocks = new Set(["Program", "BlockStatement", "SwitchCase"]);
+
+/** The statement `node` is part of. */
+function statementOf(node: ESTree.Node): ESTree.Node {
+  let statement = node;
+  for (
+    let { parent } = node;
+    parent !== null && !blocks.has(parent.type);
+    { parent } = parent
+  )
+    statement = parent;
+  return statement;
+}
+
+/** Every line a comment spans. */
+function linesOf(comment: ESTree.Comment): number[] {
+  const { start, end } = comment.loc;
+  return Array.from(
+    { length: end.line - start.line + 1 },
+    (_, index) => start.line + index,
+  );
+}
 
 const plugin: Plugin = {
   meta: { name: "factory" },
@@ -79,12 +126,8 @@ const plugin: Plugin = {
           const loop =
             parent.parent.type === "ForInStatement" ||
             parent.parent.type === "ForOfStatement";
-          const empty =
-            init === null ||
-            (init.type === "Literal" && init.value === null) ||
-            (init.type === "Identifier" && init.name === "undefined");
           if (
-            (parent.kind !== "const" && empty && !loop) ||
+            (parent.kind !== "const" && empty(init) && !loop) ||
             (init?.type === "ArrayExpression" && init.elements.length === 0)
           )
             report(node);
@@ -92,25 +135,13 @@ const plugin: Plugin = {
       }),
     ),
     // Item 31: the signature already states the types.
-    "no-jsdoc-types": {
-      create: (context) => ({
-        Program() {
-          for (const comment of context.sourceCode.getAllComments()) {
-            if (
-              comment.type === "Block" &&
-              comment.value.startsWith("*") &&
-              /@(?:param|returns?|type|typedef|property)\s*\{/.test(
-                comment.value,
-              )
-            )
-              context.report({
-                loc: comment.loc,
-                message: "Leave types out of TSDoc; the signature states them.",
-              });
-          }
-        },
-      }),
-    },
+    "no-jsdoc-types": commentRule(
+      "Leave types out of TSDoc; the signature states them.",
+      ({ type, value }) =>
+        type === "Block" &&
+        value.startsWith("*") &&
+        /@(?:param|returns?|type|typedef|property)\s*\{/.test(value),
+    ),
     // Item 9: a type assertion needs a comment saying why it is valid.
     "explain-type-assertions": {
       create: (context) => {
@@ -118,26 +149,10 @@ const plugin: Plugin = {
         const check = (
           node: ESTree.TSAsExpression | ESTree.TSTypeAssertion,
         ) => {
-          const type = node.typeAnnotation;
-          if (
-            type.type === "TSTypeReference" &&
-            type.typeName.type === "Identifier" &&
-            type.typeName.name === "const"
-          )
-            return;
+          if (constAssertion(node.typeAnnotation)) return;
           // The comment may sit above the statement or on any line it spans.
-          let statement: ESTree.Node = node;
-          while (
-            statement.parent.type !== "Program" &&
-            statement.parent.type !== "BlockStatement" &&
-            statement.parent.type !== "SwitchCase"
-          )
-            statement = statement.parent;
-          for (
-            let line = statement.loc.start.line - 1;
-            line <= node.loc.end.line;
-            line++
-          )
+          const first = statementOf(node).loc.start.line - 1;
+          for (let line = first; line <= node.loc.end.line; line++)
             if (commented.has(line)) return;
           context.report({
             node,
@@ -148,12 +163,7 @@ const plugin: Plugin = {
           Program() {
             commented.clear();
             for (const comment of context.sourceCode.getAllComments())
-              for (
-                let line = comment.loc.start.line;
-                line <= comment.loc.end.line;
-                line++
-              )
-                commented.add(line);
+              for (const line of linesOf(comment)) commented.add(line);
           },
           TSAsExpression: check,
           TSTypeAssertion: check,
@@ -161,22 +171,11 @@ const plugin: Plugin = {
       },
     },
     // Items 9 and 45: say why a suppressed unsafe assertion or any is valid.
-    "require-disable-reason": {
-      create: (context) => ({
-        Program() {
-          for (const comment of context.sourceCode.getAllComments()) {
-            if (
-              /^\s*(?:oxlint|eslint)-disable/.test(comment.value) &&
-              !/\s--\s+\S/.test(comment.value)
-            )
-              context.report({
-                loc: comment.loc,
-                message: "Explain the suppression after ` -- `.",
-              });
-          }
-        },
-      }),
-    },
+    "require-disable-reason": commentRule(
+      "Explain the suppression after ` -- `.",
+      ({ value }) =>
+        /^\s*(?:oxlint|eslint)-disable/.test(value) && !/\s--\s+\S/.test(value),
+    ),
   },
 };
 

@@ -32,8 +32,12 @@ export interface RunDeps extends Omit<CheckContext, "paths"> {
   readonly catalog: readonly RepositoryCheck[];
 }
 
-export function run(deps: RunDeps, selection: Selection = {}): void {
-  const { catalog, ...context } = deps;
+/** The checks `selection` runs: the one it names, or every listed one. */
+function selected(
+  catalog: readonly RepositoryCheck[],
+  repository: Repository,
+  selection: Selection,
+): readonly RepositoryCheck[] {
   const { only, paths = [] } = selection;
   const names = catalog.map(({ name }) => name);
   const chosen = catalog.find(({ name }) => name === only);
@@ -49,18 +53,21 @@ export function run(deps: RunDeps, selection: Selection = {}): void {
         ? "Paths need one check name"
         : `${only} takes no paths`,
     );
-  const listed = listedChecks(
-    context.repository.read(factoryConfigFile),
-    names,
-  );
+  const listed = listedChecks(repository.read(factoryConfigFile), names);
   if (only !== undefined && !listed.has(only))
     throw new AppError(
       "invalid",
       `${only} is not listed in ${factoryConfigFile}`,
     );
-  for (const check of catalog) {
-    if (only === undefined ? !listed.has(check.name) : check.name !== only)
-      continue;
+  return chosen === undefined
+    ? catalog.filter(({ name }) => listed.has(name))
+    : [chosen];
+}
+
+export function run(deps: RunDeps, selection: Selection = {}): void {
+  const { catalog, ...context } = deps;
+  const { paths = [] } = selection;
+  for (const check of selected(catalog, context.repository, selection)) {
     try {
       check.run({
         ...context,

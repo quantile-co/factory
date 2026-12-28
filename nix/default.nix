@@ -33,6 +33,7 @@
     ./protoc
     ./pylint
     ./python
+    ./qlty
     ./readme
     ./renovate
     ./resend-cli

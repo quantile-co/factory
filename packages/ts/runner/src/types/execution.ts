@@ -1,5 +1,5 @@
 /** How a command runs. */
-interface Execution {
+export interface Execution {
   readonly input?: string;
   /** Working directory; defaults to this process's. */
   readonly cwd?: string;

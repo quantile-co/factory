@@ -116,6 +116,7 @@
               namespace-cli = pkgs.namespace-cli;
               renovate = factory.renovate.package;
               commitizen = factory.commitizen.package;
+              qlty = factory.qlty.package;
               nixcache = factory.nixcache.package;
               shfmt = pkgs.shfmt;
               age = pkgs.age;
@@ -208,6 +209,7 @@
                 pkgs.nixfmt
                 pkgs.deadnix
                 pkgs.statix
+                factory.qlty.package
                 factory.editorconfig.checker.package
                 factory.markdownlint-cli2.package
               ];
@@ -256,6 +258,8 @@
               };
               ".shellcheckrc" = copy factory.shellcheck.configFile;
               "statix.toml" = copy factory.statix.configFile;
+              ".qlty/qlty.toml" = copy factory.qlty.configFile;
+              ".qlty/.gitignore" = copy factory.qlty.ignoreFile;
               "taplo.toml" = copy factory.taplo.configFile;
               "trivy.yaml" = copy factory.trivy.configFile;
               "typos.toml" = copy factory.typos.configFile;
@@ -375,6 +379,7 @@
         protoc = ./nix/protoc;
         pylint = ./nix/pylint;
         python = ./nix/python;
+        qlty = ./nix/qlty;
         readme = ./nix/readme;
         renovate = ./nix/renovate;
         resend-cli = ./nix/resend-cli;

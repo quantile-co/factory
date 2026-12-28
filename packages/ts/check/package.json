@@ -48,7 +48,6 @@
     "check": "tsc"
   },
   "dependencies": {
-    "@quantile-co/factory-artifacts": "workspace:*",
     "@quantile-co/factory-caches": "workspace:*",
     "@quantile-co/factory-config": "workspace:*",
     "@quantile-co/factory-github": "workspace:*",

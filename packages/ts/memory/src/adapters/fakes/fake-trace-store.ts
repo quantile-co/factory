@@ -1,7 +1,8 @@
 // A TraceStore for tests: it keeps what it was sent, answers searches from
 // the rows a test gives it, and fails on request.
 import type { TraceStore } from "../../services/trace-store.ts";
-import type { Media, Observation, Span } from "../../types/turn.ts";
+import type { Observation } from "../../types/session.ts";
+import type { Media, Span } from "../../types/turn.ts";
 
 export class FakeTraceStore implements TraceStore {
   /** Each turn's spans, in the order sent. */

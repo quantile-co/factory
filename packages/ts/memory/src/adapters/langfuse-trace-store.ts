@@ -5,10 +5,10 @@
 // enters the orb.
 import { AppError } from "@quantile-co/factory-utils/errors.ts";
 import type { TraceStore } from "../services/trace-store.ts";
+import type { Observation } from "../types/session.ts";
 import {
   attributes,
   type Media,
-  type Observation,
   type Span,
   sessionTag,
   threadCreatedAt,

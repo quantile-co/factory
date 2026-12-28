@@ -17,8 +17,12 @@ function jsonProblems(source: string): string[] {
   } catch (error) {
     return [error instanceof Error ? error.message : String(error)];
   }
-  // The document is valid, so its strings and brackets are enough to track
-  // which strings are keys; numbers and literals never hold either.
+  return duplicateKeys(source);
+}
+
+// The document is valid, so its strings and brackets are enough to track
+// which strings are keys; numbers and literals never hold either.
+function duplicateKeys(source: string): string[] {
   const problems: string[] = [];
   const objects: (OpenObject | undefined)[] = [];
   for (const [token] of source.matchAll(/"(?:[^"\\]|\\.)*"|[{}[\]:,]/gu)) {

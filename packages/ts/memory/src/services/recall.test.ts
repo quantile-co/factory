@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { FakeTraceStore } from "../adapters/fakes/fake-trace-store.ts";
-import { type Observation, reminder } from "../types/turn.ts";
+import type { Observation } from "../types/session.ts";
+import { reminder } from "../types/turn.ts";
 import { read, recall, search } from "./recall.ts";
 
 const current = "T-019b2c3d-4e5f-7a6b-8c9d-0e1f2a3b4c5d";

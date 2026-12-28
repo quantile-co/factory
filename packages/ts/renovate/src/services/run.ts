@@ -144,47 +144,48 @@ async function passed(
   return true;
 }
 
-/**
- * Run Renovate, check each update and merge those that pass. Returns whether
- * every update passed and every passing batch reached main.
- */
-export async function run(deps: RunDeps): Promise<boolean> {
+/** How one batch ended: on main, failing Check, or passing but not merged. */
+type BatchOutcome = "merged" | "failing" | "refused";
+
+// Build, check and merge one batch. The factory app fast-forwards main only
+// to a batch of its marked commits that passes Check squared.
+async function mergeBatch(
+  deps: RunDeps,
+  name: string,
+  group: readonly Candidate[],
+): Promise<BatchOutcome> {
   const { gateway, factoryApp, log } = deps;
-  let failed = false;
-  // Build, check and merge one batch. The factory app fast-forwards main only
-  // to a batch of its marked commits that passes Check squared.
-  let round = 0;
-  const merge = async (group: readonly Candidate[]): Promise<boolean> => {
-    round += 1;
-    const outcome = await pass(deps, { name: `batch-${round}`, batch: group });
-    if (outcome.failure !== undefined) log(outcome.failure);
-    const sha = outcome.commits
-      .filter(([branch]) => branch === batchBranch)
-      .at(-1)?.[1];
-    if (sha === undefined) {
-      log(
-        `::warning::Renovate could not build ${batchBranch} from ${group.map((candidate) => candidate.branchName).join(", ")}`,
-      );
-      return false;
-    }
-    if (!(await passed(deps, batchBranch, sha))) return false;
-    try {
-      await factoryApp.merge(sha);
-      await gateway.deleteBranch(batchBranch);
-    } catch (error) {
-      log(message(error));
-      log(
-        `::error::${batchBranch} passed Check but the factory app did not fast-forward main to it`,
-      );
-      failed = true;
-    }
-    return true;
-  };
+  const outcome = await pass(deps, { name, batch: group });
+  if (outcome.failure !== undefined) log(outcome.failure);
+  const sha = outcome.commits
+    .filter(([branch]) => branch === batchBranch)
+    .at(-1)?.[1];
+  if (sha === undefined) {
+    log(
+      `::warning::Renovate could not build ${batchBranch} from ${group.map((candidate) => candidate.branchName).join(", ")}`,
+    );
+    return "failing";
+  }
+  if (!(await passed(deps, batchBranch, sha))) return "failing";
+  try {
+    await factoryApp.merge(sha);
+    await gateway.deleteBranch(batchBranch);
+    return "merged";
+  } catch (error) {
+    log(message(error));
+    log(
+      `::error::${batchBranch} passed Check but the factory app did not fast-forward main to it`,
+    );
+    return "refused";
+  }
+}
 
-  // 1. Renovate builds a branch per ticked update; each gets a Check.
-  const first = await requiredPass(deps, "first");
-
-  // 2. Wait for the Check on every update branch Renovate still has.
+/** Renovate's update branches after its first pass, each with a Check. */
+async function checkedUpdates(
+  deps: RunDeps,
+  first: PassOutcome,
+): Promise<Candidate[]> {
+  const { gateway } = deps;
   const branches = (await gateway.branches()).filter(
     ([branch]) => branch !== batchBranch,
   );
@@ -195,22 +196,50 @@ export async function run(deps: RunDeps): Promise<boolean> {
   for (const candidate of checked)
     if ((await gateway.checkRun(candidate.sha)) === undefined)
       await gateway.dispatch(candidate.branchName);
+  return checked;
+}
+
+/** The updates in `checked` whose own Check passes; the rest are reported. */
+async function greenUpdates(
+  deps: RunDeps,
+  checked: readonly Candidate[],
+): Promise<Candidate[]> {
   const green: Candidate[] = [];
   for (const candidate of checked)
     if (await passed(deps, candidate.branchName, candidate.sha))
       green.push(candidate);
-    else {
-      log(
+    else
+      deps.log(
         `::error::${candidate.branchName} does not pass Check; it stays on the Dependency Dashboard`,
       );
-      failed = true;
-    }
+  return green;
+}
+
+/**
+ * Run Renovate, check each update and merge those that pass. Returns whether
+ * every update passed and every passing batch reached main.
+ */
+export async function run(deps: RunDeps): Promise<boolean> {
+  // 1. Renovate builds a branch per ticked update; each gets a Check.
+  const first = await requiredPass(deps, "first");
+
+  // 2. Wait for the Check on every update branch Renovate still has.
+  const checked = await checkedUpdates(deps, first);
+  const green = await greenUpdates(deps, checked);
+  let failed = green.length < checked.length;
   if (green.length === 0) return !failed;
 
   // 3. Rebuild all green updates from main as one batch with one Check and
   // one fast-forward.
+  let round = 0;
+  const merge = async (group: readonly Candidate[]): Promise<boolean> => {
+    round += 1;
+    const outcome = await mergeBatch(deps, `batch-${round}`, group);
+    if (outcome === "refused") failed = true;
+    return outcome !== "failing";
+  };
   for (const candidate of await bisect(green, merge)) {
-    log(
+    deps.log(
       `::error::${candidate.branchName} fails Check when rebuilt on main; it stays on the Dependency Dashboard`,
     );
     failed = true;

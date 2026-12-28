@@ -90,10 +90,7 @@ export async function pushJob(
               : store)();
           return readSigned(
             await artifacts,
-            repository,
-            commit,
-            pushableKey(kind, name),
-            sha256,
+            { repository, commit, name: pushableKey(kind, name), sha256 },
             work,
           );
         },

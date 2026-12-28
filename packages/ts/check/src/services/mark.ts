@@ -6,6 +6,7 @@
 import { isJobTokenCommit } from "../types/commit.ts";
 import { isDependencyFile } from "../types/dependency-file.ts";
 import { renovateMark } from "../types/mark.ts";
+import type { CommitChange } from "./commit-reader.ts";
 import { type EvaluateDeps, evaluate } from "./evaluate.ts";
 
 /** Which of the reported commits got the mark. */
@@ -13,6 +14,12 @@ export interface Marked {
   readonly marked: readonly string[];
   readonly rejected: readonly string[];
 }
+
+// A commit whose whole list of changed files is dependency files.
+const changesOnlyDependencies = (change: CommitChange): boolean =>
+  change.files.length > 0 &&
+  !change.partial &&
+  change.files.every(isDependencyFile);
 
 export async function mark(
   deps: EvaluateDeps,
@@ -26,9 +33,7 @@ export async function mark(
     if (
       found === undefined ||
       !isJobTokenCommit(found.commit) ||
-      found.files.length === 0 ||
-      found.partial ||
-      !found.files.every(isDependencyFile)
+      !changesOnlyDependencies(found)
     ) {
       rejected.push(sha);
       continue;

@@ -3,6 +3,16 @@ import { CommandFailure } from "@quantile-co/factory-runner/types/command-failur
 import type { RepositoryCheck } from "../../services/run.ts";
 import { semgrepEnvironment } from "../process-tool.ts";
 
+/** The values of the object `value` holds under `key`, if it holds one. */
+function members(value: unknown, key: string): readonly unknown[] | undefined {
+  if (typeof value !== "object" || value === null || !(key in value))
+    return undefined;
+  const member: unknown = Reflect.get(value, key);
+  return typeof member === "object" && member !== null
+    ? Object.values(member)
+    : undefined;
+}
+
 /**
  * Whether each rule test in Semgrep's `--test --json` report passed; nothing
  * when the report has another shape.
@@ -14,18 +24,12 @@ function testOutcomes(report: string): boolean[] | undefined {
   } catch {
     return undefined;
   }
-  if (typeof parsed !== "object" || parsed === null || !("results" in parsed))
-    return undefined;
-  const { results } = parsed;
-  if (typeof results !== "object" || results === null) return undefined;
+  const files = members(parsed, "results");
+  if (files === undefined) return undefined;
   const outcomes: boolean[] = [];
-  const files: readonly unknown[] = Object.values(results);
   for (const file of files) {
-    if (typeof file !== "object" || file === null || !("checks" in file))
-      return undefined;
-    const { checks } = file;
-    if (typeof checks !== "object" || checks === null) return undefined;
-    const rules: readonly unknown[] = Object.values(checks);
+    const rules = members(file, "checks");
+    if (rules === undefined) return undefined;
     for (const rule of rules) {
       if (typeof rule !== "object" || rule === null || !("passed" in rule))
         return undefined;

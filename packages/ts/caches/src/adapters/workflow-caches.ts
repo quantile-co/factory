@@ -3,6 +3,7 @@
 // volume and Sign jobs check and sign them.
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { NamespaceArtifactStore } from "@quantile-co/factory-artifacts/adapters/namespace-artifact-store.ts";
 import { writeUnsigned } from "@quantile-co/factory-artifacts/adapters/unsigned-artifact.ts";
 import type { ArtifactStore } from "@quantile-co/factory-artifacts/services/artifact-store.ts";
 import { manifestKey } from "@quantile-co/factory-artifacts/types/artifact-key.ts";
@@ -10,11 +11,13 @@ import {
   required,
   type WorkflowEnv,
 } from "@quantile-co/factory-config/adapters/workflow-env.ts";
+import { withWork } from "@quantile-co/factory-runner/adapters/github-actions.ts";
+import { namespaceRunner } from "@quantile-co/factory-runner/adapters/namespace-runner.ts";
 import type { Runner } from "@quantile-co/factory-runner/services/runner.ts";
 import type { Command } from "@quantile-co/factory-runner/types/execution.ts";
 import type { BinaryCache } from "../services/binary-cache.ts";
 import type { Cache } from "../services/cache.ts";
-import type { RunDeps } from "../services/run.ts";
+import { type RunDeps, run } from "../services/run.ts";
 import type { SignedManifest } from "../services/verify.ts";
 import { CachixBinaryCache, cachixUrl } from "./cachix-binary-cache.ts";
 import { NamespaceBinaryCache } from "./namespace-binary-cache.ts";
@@ -132,6 +135,27 @@ export function jobCaches(
       );
     },
   };
+}
+
+/**
+ * Run `job` as a workflow job that runs repository code: in a private work
+ * directory, on the Namespace runner, with the workflow caches attached.
+ */
+export async function runWorkflow<T>(
+  env: WorkflowEnv,
+  job: (jobEnv: NodeJS.ProcessEnv, runner: Runner) => Promise<T>,
+  signal?: AbortSignal,
+): Promise<T> {
+  return withWork(env.temp, async (work) => {
+    const { runner, nsc } = namespaceRunner(env, work);
+    const artifacts = new NamespaceArtifactStore(nsc);
+    const caches = jobCaches({ env, runner, nsc, artifacts });
+    return run(
+      { runner, ...caches, log: console.log },
+      async (jobEnv) => job(jobEnv, runner),
+      signal,
+    );
+  });
 }
 
 /** The volume check's caches: `/nix` alone, or the ones the manifest lists. */

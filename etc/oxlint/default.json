@@ -33,6 +33,7 @@
         "allowVoid": true
       }
     ],
+    "eslint/complexity": ["error", 15],
     "eslint/default-case-last": "error",
     "eslint/eqeqeq": [
       "error",
@@ -41,6 +42,16 @@
         "null": "ignore"
       }
     ],
+    "eslint/max-depth": ["error", 4],
+    "eslint/max-lines-per-function": [
+      "error",
+      {
+        "max": 100,
+        "skipBlankLines": true,
+        "skipComments": true
+      }
+    ],
+    "eslint/max-params": ["error", 5],
     "eslint/no-array-constructor": "error",
     "eslint/no-case-declarations": "error",
     "eslint/no-constructor-return": "error",
@@ -257,7 +268,15 @@
         ],
         "vitest/no-duplicate-hooks": "error",
         "vitest/no-focused-tests": "error",
-        "vitest/no-identical-title": "error"
+        "vitest/no-identical-title": "error",
+        "eslint/max-lines-per-function": "off",
+        "vitest/no-restricted-matchers": [
+          "error",
+          {
+            "toMatchSnapshot": "Use toMatchInlineSnapshot() for short output, or toMatchFileSnapshot('./__snapshots__/name.ext') for long output.",
+            "toThrowErrorMatchingSnapshot": "Use toThrowErrorMatchingInlineSnapshot()."
+          }
+        ]
       }
     },
     {

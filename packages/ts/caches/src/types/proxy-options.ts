@@ -19,6 +19,12 @@ export interface NixcacheOptions {
   readonly cacheHome: string;
 }
 
+const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
+  typeof value === "object" && value !== null;
+
+const isName = (value: unknown): value is string =>
+  typeof value === "string" && value !== "";
+
 /** The reader's config Nix wrote at `source`, merged with the user's directories. */
 export function parseNixcacheOptions(
   text: string,
@@ -26,23 +32,18 @@ export function parseNixcacheOptions(
   directories: Pick<NixcacheOptions, "configHome" | "cacheHome">,
 ): NixcacheOptions {
   const config: unknown = JSON.parse(text);
+  const record: Readonly<Record<string, unknown>> = isRecord(config)
+    ? config
+    : {};
+  const { tenant, publicKey, port, audience } = record;
   if (
-    typeof config !== "object" ||
-    config === null ||
-    !("tenant" in config) ||
-    typeof config.tenant !== "string" ||
-    config.tenant === "" ||
-    !("publicKey" in config) ||
-    typeof config.publicKey !== "string" ||
-    config.publicKey === "" ||
-    !("port" in config) ||
-    typeof config.port !== "number" ||
-    !("audience" in config) ||
-    typeof config.audience !== "string"
+    !isName(tenant) ||
+    !isName(publicKey) ||
+    typeof port !== "number" ||
+    typeof audience !== "string"
   )
     throw new Error(
       `${source} needs a tenant, publicKey, port and audience for the Namespace cache reader`,
     );
-  const { tenant, publicKey, port, audience } = config;
   return { tenant, publicKey, port, audience, ...directories };
 }

@@ -7,6 +7,17 @@ import { generatedFiles } from "../../types/check.ts";
 
 const database = "compile_commands.json";
 
+interface Compiled {
+  readonly directory: string;
+  readonly file: string;
+}
+
+function isCompiled(entry: unknown): entry is Compiled {
+  if (typeof entry !== "object" || entry === null) return false;
+  if (!("directory" in entry) || !("file" in entry)) return false;
+  return typeof entry.directory === "string" && typeof entry.file === "string";
+}
+
 /** The files a compilation database compiles, by absolute path. */
 function compiledFiles(source: string | undefined): ReadonlySet<string> {
   if (source === undefined)
@@ -16,16 +27,9 @@ function compiledFiles(source: string | undefined): ReadonlySet<string> {
     );
   const entries: unknown = JSON.parse(source);
   const files = Array.isArray(entries)
-    ? entries.flatMap((entry: unknown) =>
-        typeof entry === "object" &&
-        entry !== null &&
-        "directory" in entry &&
-        "file" in entry &&
-        typeof entry.directory === "string" &&
-        typeof entry.file === "string"
-          ? [resolve(entry.directory, entry.file)]
-          : [],
-      )
+    ? entries
+        .filter(isCompiled)
+        .map((entry) => resolve(entry.directory, entry.file))
     : [];
   if (!Array.isArray(entries) || files.length !== entries.length)
     throw new CommandFailure(1, `${database} has no valid entries`);

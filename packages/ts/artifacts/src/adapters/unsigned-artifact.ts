@@ -81,6 +81,53 @@ export function pack(directory: string, path: string): string {
   return fileSha256(path);
 }
 
+/** Fill `buffer` from `fd`; returns false only at the end of the file. */
+function fill(fd: number, buffer: Buffer, atEnd: boolean): boolean {
+  let offset = 0;
+  while (offset < buffer.length) {
+    const count = readSync(fd, buffer, offset, buffer.length - offset, null);
+    if (count === 0 && atEnd && offset === 0) return false;
+    if (count === 0) throw new Error("Truncated unsigned file");
+    offset += count;
+  }
+  return true;
+}
+
+function read(fd: number, length: number): Buffer {
+  const buffer = Buffer.alloc(length);
+  fill(fd, buffer, false);
+  return buffer;
+}
+
+/** The next item in `fd`, or undefined at the end of the file. */
+function item(fd: number): { name: string; data: Buffer } | undefined {
+  const header = Buffer.alloc(12);
+  if (!fill(fd, header, true)) return undefined;
+  const name = read(fd, header.readUInt32BE(0)).toString();
+  const size = header.readUInt32BE(4) * 2 ** 32 + header.readUInt32BE(8);
+  return { name, data: read(fd, size) };
+}
+
+/** Write the items left in `fd` into `directory`, each checked against `list`. */
+function unpackItems(
+  fd: number,
+  directory: string,
+  list: Readonly<Record<string, unknown>>,
+): string[] {
+  const names: string[] = [];
+  for (let next = item(fd); next !== undefined; next = item(fd)) {
+    const { name, data } = next;
+    const listed = itemName.test(name) && list[name] === sha256(data);
+    if (!listed || names.includes(name))
+      throw new Error(`Unsigned item ${name} does not match its list`);
+    const target = join(directory, name);
+    mkdirSync(dirname(target), { recursive: true });
+    writeFileSync(target, data, { flag: "wx" });
+    names.push(name);
+  }
+  return names;
+}
+
 /**
  * Unpack `path` into `directory` if its SHA-256 is `expected` and every item
  * matches the list inside it; returns the items' names.
@@ -97,53 +144,15 @@ export function unpack(
       "The unsigned file does not match the SHA-256 its job reported",
     );
   const fd = openSync(path, "r");
-  // Fill `buffer`; returns false only at the end of the file.
-  const fill = (buffer: Buffer, atEnd: boolean): boolean => {
-    let offset = 0;
-    while (offset < buffer.length) {
-      const count = readSync(fd, buffer, offset, buffer.length - offset, null);
-      if (count === 0) {
-        if (atEnd && offset === 0) return false;
-        throw new Error("Truncated unsigned file");
-      }
-      offset += count;
-    }
-    return true;
-  };
-  const read = (length: number): Buffer => {
-    const buffer = Buffer.alloc(length);
-    fill(buffer, false);
-    return buffer;
-  };
-  const item = (): { name: string; data: Buffer } | undefined => {
-    const header = Buffer.alloc(12);
-    if (!fill(header, true)) return undefined;
-    const name = read(header.readUInt32BE(0)).toString();
-    const size = header.readUInt32BE(4) * 2 ** 32 + header.readUInt32BE(8);
-    return { name, data: read(size) };
-  };
   try {
-    if (!read(magic.length).equals(magic))
+    if (!read(fd, magic.length).equals(magic))
       throw new Error("Not an unsigned file");
-    const first = item();
+    const first = item(fd);
     if (first?.name !== listName)
       throw new Error("The unsigned file has no list");
-    // The list maps names to hashes; each is checked below.
+    // The list maps names to hashes; unpackItems checks each.
     const list = JSON.parse(first.data.toString()) as Record<string, unknown>;
-    const names: string[] = [];
-    for (let next = item(); next !== undefined; next = item()) {
-      const { name, data } = next;
-      if (
-        !itemName.test(name) ||
-        names.includes(name) ||
-        list[name] !== sha256(data)
-      )
-        throw new Error(`Unsigned item ${name} does not match its list`);
-      const target = join(directory, name);
-      mkdirSync(dirname(target), { recursive: true });
-      writeFileSync(target, data, { flag: "wx" });
-      names.push(name);
-    }
+    const names = unpackItems(fd, directory, list);
     if (names.length !== Object.keys(list).length)
       throw new Error("The unsigned file is missing items its list names");
     return names;
@@ -168,20 +177,32 @@ export function writeUnsigned(
   store.upload("unsigned", unsignedKey(repository, run), file, "24h");
   return sha256;
 }
+/** A run's unsigned file, with the SHA-256 its job passed as a job output. */
+export interface UnsignedFile {
+  /** `owner/name`. */
+  readonly repository: string;
+  readonly run: string;
+  readonly sha256: string;
+}
+
 /**
- * Download `run`'s unsigned file and unpack it into `directory` if it
- * matches `expected`; returns the items' names.
+ * Download `unsigned` and unpack it into `directory` if it matches its
+ * SHA-256; returns the items' names.
  */
 export function readUnsigned(
   store: ArtifactStore,
-  repository: string,
-  run: string,
+  unsigned: UnsignedFile,
   directory: string,
-  expected: string,
   work: string,
 ): string[] {
   const file = join(work, "unsigned");
-  if (!store.download("unsigned", unsignedKey(repository, run), file))
+  if (
+    !store.download(
+      "unsigned",
+      unsignedKey(unsigned.repository, unsigned.run),
+      file,
+    )
+  )
     throw new Error("The job left no unsigned file");
-  return unpack(file, directory, expected);
+  return unpack(file, directory, unsigned.sha256);
 }

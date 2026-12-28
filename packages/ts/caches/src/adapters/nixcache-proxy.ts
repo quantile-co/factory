@@ -35,6 +35,20 @@ export interface NixcacheProcess {
   readonly environment: Readonly<NodeJS.ProcessEnv>;
 }
 
+/** Whether the proxy at `url` serves its cache info yet. */
+async function answers(url: string): Promise<boolean> {
+  try {
+    const response = await fetch(`${url}/nix-cache-info`, {
+      signal: AbortSignal.timeout(2_000),
+    });
+    await response.body?.cancel();
+    return response.ok;
+  } catch {
+    // Not listening yet.
+    return false;
+  }
+}
+
 /** Start a local proxy for the workspace's Nix cache; returns its URL and stop. */
 export async function startNixcache(
   options: NixcacheProcess,
@@ -76,18 +90,9 @@ export async function startNixcache(
     if (!exited) child.kill("SIGKILL");
   };
   try {
-    for (let attempt = 0; ; attempt++) {
+    for (let attempt = 0; !(await answers(url)); attempt++) {
       signal?.throwIfAborted();
       if (exited) throw new Error("nixcache exited");
-      try {
-        const response = await fetch(`${url}/nix-cache-info`, {
-          signal: AbortSignal.timeout(2_000),
-        });
-        await response.body?.cancel();
-        if (response.ok) break;
-      } catch {
-        /* Not listening yet. */
-      }
       if (attempt > 150) throw new Error("nixcache did not become ready");
       await delay(100);
     }

@@ -104,19 +104,7 @@ export const checkWorkflow = (
   ...overrides,
 });
 
-/** A fake GitHub REST API for one repository, recording every call. */
-export function github({
-  files = ["README.md"],
-  commits = [person],
-  role = "admin",
-  runs = [checkWorkflow()],
-  statuses = [],
-  marks = [],
-  config,
-  compared = "ahead",
-  moved = false,
-  lagging = false,
-}: {
+interface FakeGitHubOptions {
   readonly files?: readonly string[];
   readonly commits?: readonly FakeCommit[];
   readonly role?: string;
@@ -135,84 +123,149 @@ export function github({
   readonly moved?: boolean;
   /** GitHub does not list the check runs the app posts yet. */
   readonly lagging?: boolean;
-} = {}): FakeGitHub {
-  const calls: { method: string; path: string; body: unknown }[] = [];
+}
+
+/** One call to the fake, with the path inside the repository. */
+interface Call {
+  readonly method: string;
+  readonly path: string;
+  readonly url: URL;
+  readonly body: unknown;
+}
+
+/** What the fake holds: its options with defaults, and the posted check runs. */
+interface State extends Required<Omit<FakeGitHubOptions, "config">> {
+  readonly config: string | undefined;
+  /** Every check run there is: the marks, then what the app posted. */
+  readonly posted: () => readonly Posted[];
+  readonly post: (run: Posted) => void;
+}
+
+const missing = (status = 404): Response => new Response("", { status });
+
+// The repository itself, its branches and who may act on it.
+function repositoryReply(state: State, call: Call): Response | undefined {
+  const { path, method, url, body } = call;
+  if (path.endsWith("/access_tokens"))
+    return Response.json(
+      { token: "ghs_factory", expires_at: "2030-01-01T00:00:00Z" },
+      { status: 201 },
+    );
+  if (path === "/installation") return Response.json({ id: 9 });
+  if (path === "") return Response.json(repository);
+  if (path.startsWith("/compare/"))
+    return Response.json({
+      status: state.compared,
+      files: state.files.map((filename) => ({ filename })),
+      commits: state.commits,
+      total_commits: state.commits.length,
+    });
+  if (path === "/contents/factory.json")
+    return state.config === undefined || url.searchParams.get("ref") !== "main"
+      ? missing()
+      : Response.json({
+          content: Buffer.from(state.config).toString("base64"),
+        });
+  if (path === "/git/refs/heads/main" && method === "PATCH")
+    return state.moved ? missing(422) : Response.json({ object: body });
+  if (path.startsWith("/orgs/") && path.includes("/memberships/"))
+    return state.role === "none"
+      ? missing()
+      : Response.json({ role: state.role, state: "active" });
+  return undefined;
+}
+
+// One commit, its statuses and its check runs.
+function commitReply(state: State, call: Call): Response | undefined {
+  const match = /^\/commits\/(\w+)(\/.*)?$/.exec(call.path);
+  if (match === null) return undefined;
+  const [, sha, rest] = match;
+  if (rest === "/status") return Response.json({ statuses: state.statuses });
+  if (rest === "/check-runs") {
+    const listed = state.lagging
+      ? state.posted().slice(0, state.marks.length)
+      : state.posted();
+    return Response.json({
+      check_runs:
+        call.url.searchParams.get("app_id") === "4242"
+          ? listed.filter(({ head_sha }) => head_sha === sha)
+          : [],
+    });
+  }
+  const commit = state.commits.find((candidate) => candidate.sha === sha);
+  return commit === undefined
+    ? missing(422)
+    : Response.json({
+        ...commit,
+        files: state.files.map((filename) => ({ filename })),
+      });
+}
+
+// Workflow runs, their jobs, and the check runs the app posts.
+function runReply(state: State, call: Call): Response | undefined {
+  const { path, method, url, body } = call;
+  if (path === "/actions/runs")
+    return Response.json({
+      workflow_runs: state.runs.filter(
+        ({ head_sha }) => head_sha === url.searchParams.get("head_sha"),
+      ),
+    });
+  const jobs = /^\/actions\/runs\/(\d+)\/jobs$/.exec(path);
+  if (jobs !== null)
+    return Response.json({
+      jobs: state.runs.find(({ id }) => id === Number(jobs[1]))?.jobs ?? [],
+    });
+  if (path === "/check-runs" && method === "POST") {
+    // The app under test posts check runs in this shape.
+    state.post(body as Posted);
+    return Response.json({}, { status: 201 });
+  }
+  return undefined;
+}
+
+/** A fake GitHub REST API for one repository, recording every call. */
+export function github(options: FakeGitHubOptions = {}): FakeGitHub {
+  const marks = options.marks ?? [];
   const posted: Posted[] = marks.map(({ name, sha, title = "" }) => ({
     name,
     head_sha: sha,
     conclusion: "success",
     output: { title },
   }));
+  const state: State = {
+    files: ["README.md"],
+    commits: [person],
+    role: "admin",
+    runs: [checkWorkflow()],
+    statuses: [],
+    compared: "ahead",
+    moved: false,
+    lagging: false,
+    ...options,
+    config: options.config,
+    marks,
+    posted: () => posted,
+    post: (run) => posted.push(run),
+  };
+  const calls: { method: string; path: string; body: unknown }[] = [];
   const request: typeof fetch = async (input, init) => {
     const url = new URL(input instanceof Request ? input.url : input);
     const method = init?.method ?? "GET";
     const body: unknown =
       typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
     calls.push({ method, path: url.pathname, body });
-    const path = url.pathname.replace("/repos/quantile-co/factory", "");
-    if (path.endsWith("/access_tokens"))
-      return Response.json(
-        { token: "ghs_factory", expires_at: "2030-01-01T00:00:00Z" },
-        { status: 201 },
-      );
-    if (path === "/installation") return Response.json({ id: 9 });
-    if (path === "") return Response.json(repository);
-    if (path.startsWith("/compare/"))
-      return Response.json({
-        status: compared,
-        files: files.map((filename) => ({ filename })),
-        commits,
-        total_commits: commits.length,
-      });
-    if (path === "/contents/factory.json")
-      return config === undefined || url.searchParams.get("ref") !== "main"
-        ? new Response("", { status: 404 })
-        : Response.json({ content: Buffer.from(config).toString("base64") });
-    if (path === "/git/refs/heads/main" && method === "PATCH")
-      return moved
-        ? new Response("", { status: 422 })
-        : Response.json({ object: body });
-    if (path.startsWith("/orgs/") && path.includes("/memberships/"))
-      return role === "none"
-        ? new Response("", { status: 404 })
-        : Response.json({ role, state: "active" });
-    const commitPath = /^\/commits\/(\w+)(\/.*)?$/.exec(path);
-    if (commitPath?.[2] === "/status") return Response.json({ statuses });
-    if (commitPath?.[2] === "/check-runs")
-      return Response.json({
-        check_runs:
-          url.searchParams.get("app_id") === "4242"
-            ? (lagging ? posted.slice(0, marks.length) : posted).filter(
-                ({ head_sha }) => head_sha === commitPath[1],
-              )
-            : [],
-      });
-    if (commitPath !== null) {
-      const commit = commits.find(({ sha }) => sha === commitPath[1]);
-      return commit === undefined
-        ? new Response("", { status: 422 })
-        : Response.json({
-            ...commit,
-            files: files.map((filename) => ({ filename })),
-          });
-    }
-    if (path === "/actions/runs")
-      return Response.json({
-        workflow_runs: runs.filter(
-          ({ head_sha }) => head_sha === url.searchParams.get("head_sha"),
-        ),
-      });
-    const jobs = /^\/actions\/runs\/(\d+)\/jobs$/.exec(path);
-    if (jobs !== null)
-      return Response.json({
-        jobs: runs.find(({ id }) => id === Number(jobs[1]))?.jobs ?? [],
-      });
-    if (path === "/check-runs" && method === "POST") {
-      // The app under test posts check runs in this shape.
-      posted.push(body as Posted);
-      return Response.json({}, { status: 201 });
-    }
-    return new Response("", { status: 404 });
+    const call = {
+      method,
+      path: url.pathname.replace("/repos/quantile-co/factory", ""),
+      url,
+      body,
+    };
+    return (
+      repositoryReply(state, call) ??
+      commitReply(state, call) ??
+      runReply(state, call) ??
+      missing()
+    );
   };
   const check = (): Posted[] => posted.slice(marks.length);
   return { calls, request, check };

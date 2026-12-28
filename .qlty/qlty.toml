@@ -1,0 +1,29 @@
+# Qlty measures the code: `factory check` runs its smells as the qlty-smells
+# check. It runs none of its plugins: the linters are checks of their own.
+config_version = "0"
+
+# Not our code, or a copy that Factory writes from a file measured elsewhere.
+exclude_patterns = [
+  "**/node_modules/**",
+  "**/.next/**",
+  "**/.venv/**",
+  "**/dist/**",
+  "**/*.d.ts",
+  ".oxlint/plugin.ts",
+  ".pnpmfile.mjs",
+  ".semgrep/**",
+]
+
+test_patterns = ["**/*.test.*", "**/tests/**"]
+
+[smells]
+mode = "block"
+
+# A function that leaves early at each thing it refuses has many returns and
+# is easier to read for it. Oxlint and Pylint set no such limit either.
+[smells.return_statements]
+enabled = false
+
+[[source]]
+default = true
+name    = "default"

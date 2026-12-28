@@ -462,6 +462,51 @@ echo "$CONFTEST_RESULTS"`,
   expect(evaluated.status, evaluated.stderr).toBe(0);
 });
 
+it("fails on each smell in Qlty's report, since Qlty exits 0 with smells", () => {
+  list("qlty-smells");
+  script(
+    "qlty",
+    `printf '%s\\n' "$(printf '["qlty","%s"]' "$*")" >> "$REPO_LOG"
+echo "$QLTY_TELEMETRY" >> "$REPO_LOG.telemetry"
+echo "$QLTY_REPORT"`,
+  );
+  const smell = (file: string, text: string): unknown => ({
+    ruleId: "qlty:function-complexity",
+    message: { text },
+    locations: [
+      {
+        physicalLocation: {
+          artifactLocation: { uri: file },
+          region: { startLine: 7 },
+        },
+      },
+    ],
+  });
+  const printed = vi.spyOn(console, "log").mockImplementation(() => {});
+  const found = check([], {
+    QLTY_REPORT: JSON.stringify({
+      runs: [{ results: [smell("a.ts", "complex"), smell("b.py", "nested")] }],
+    }),
+  });
+  expect(found.status).toBe(1);
+  expect(found.stderr).toBe("Qlty found 2 smells");
+  expect(printed.mock.calls).toEqual([["a.ts:7: complex"], ["b.py:7: nested"]]);
+  printed.mockRestore();
+  expect(found.calls).toEqual([
+    [
+      "qlty",
+      "smells --all --sarif --quiet --no-upgrade-check --no-cloud-config",
+    ],
+  ]);
+  expect(readFileSync(`${log}.telemetry`, "utf8")).toBe("off\n");
+  const clean = check([], { QLTY_REPORT: '{"runs":[{"results":[]}]}' });
+  expect(clean.status, clean.stderr).toBe(0);
+  // A report without a result list is not a clean one.
+  const empty = check([], { QLTY_REPORT: "{}" });
+  expect(empty.status).toBe(1);
+  expect(empty.stderr).toBe("Qlty's report lists no results");
+});
+
 it("runs the files and python-rules checks with the functions the factory command passes it", () => {
   list("files", "python-rules");
   // Without them, as outside the dev shell, the listed check fails.

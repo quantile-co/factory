@@ -24,6 +24,46 @@ interface Claims extends OidcClaims {
 const decode = (part: string): unknown =>
   JSON.parse(Buffer.from(part, "base64url").toString());
 
+interface Jwt {
+  /** The header and payload as sent, which the signature covers. */
+  readonly signed: string;
+  readonly signature: string;
+  readonly kid: unknown;
+  readonly claims: Claims;
+}
+
+/** The parts of an RS256 JWT; undefined for anything else. */
+function parse(token: string): Jwt | undefined {
+  const [header, payload, signature, extra] = token.split(".");
+  if (
+    header === undefined ||
+    payload === undefined ||
+    signature === undefined ||
+    extra !== undefined
+  )
+    return undefined;
+  try {
+    // A JWT header is a JSON object; unknown fields are checked by the caller.
+    const parsed = decode(header) as { alg?: unknown; kid?: unknown };
+    if (parsed.alg !== "RS256") return undefined;
+    return {
+      signed: `${header}.${payload}`,
+      signature,
+      kid: parsed.kid,
+      // A JWT payload is a JSON object, and Claims leaves every field unknown.
+      claims: decode(payload) as Claims,
+    };
+  } catch {
+    return undefined;
+  }
+}
+
+/** Whether `now`, in seconds, is inside the token's lifetime, with a minute's skew. */
+function isCurrent({ exp, nbf }: Claims, now: number): boolean {
+  if (typeof exp !== "number" || exp <= now) return false;
+  return nbf === undefined || (typeof nbf === "number" && nbf <= now + 60);
+}
+
 /**
  * The token's claims if GitHub Actions signed it for `audience` and it is
  * current at `now`, in seconds; undefined for any other token.
@@ -34,26 +74,9 @@ export async function verifyActionsToken(
   request: typeof fetch,
   now: number,
 ): Promise<OidcClaims | undefined> {
-  const [header, payload, signature, extra] = token.split(".");
-  if (
-    header === undefined ||
-    payload === undefined ||
-    signature === undefined ||
-    extra !== undefined
-  )
-    return undefined;
-  let kid: unknown;
-  let claims: Claims;
-  try {
-    // A JWT header is a JSON object; unknown fields are checked below.
-    const parsed = decode(header) as { alg?: unknown; kid?: unknown };
-    if (parsed.alg !== "RS256") return undefined;
-    kid = parsed.kid;
-    // A JWT payload is a JSON object, and Claims leaves every field unknown.
-    claims = decode(payload) as Claims;
-  } catch {
-    return undefined;
-  }
+  const jwt = parse(token);
+  if (jwt === undefined) return undefined;
+  const { signed, signature, kid, claims } = jwt;
   const response = await request(`${issuer}/.well-known/jwks`);
   if (!response.ok) throw new GitHubError("jwks", response.status);
   // GitHub publishes its Actions signing keys as a JWK set.
@@ -65,18 +88,12 @@ export async function verifyActionsToken(
     key === undefined ||
     !verify(
       "sha256",
-      Buffer.from(`${header}.${payload}`),
+      Buffer.from(signed),
       createPublicKey({ key, format: "jwk" }),
       Buffer.from(signature, "base64url"),
     )
   )
     return undefined;
-  const current =
-    claims.iss === issuer &&
-    claims.aud === audience &&
-    typeof claims.exp === "number" &&
-    claims.exp > now &&
-    (claims.nbf === undefined ||
-      (typeof claims.nbf === "number" && claims.nbf <= now + 60));
-  return current ? claims : undefined;
+  const issued = claims.iss === issuer && claims.aud === audience;
+  return issued && isCurrent(claims, now) ? claims : undefined;
 }

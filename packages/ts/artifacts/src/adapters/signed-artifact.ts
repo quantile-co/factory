@@ -38,22 +38,30 @@ export function writeSigned(
   return hashes;
 }
 
+/** One file Sign wrote for a commit, with the SHA-256 Sign passed for it. */
+export interface SignedFile {
+  /** `owner/name`. */
+  readonly repository: string;
+  readonly commit: string;
+  /** `<kind>/<name>`. */
+  readonly name: string;
+  readonly sha256: string;
+}
+
 /**
- * Download `name` from the commit's push key into `work` and check it
- * against the SHA-256 Sign passed; returns the local path.
+ * Download `signed` from its commit's push key into `work` and check it
+ * against its SHA-256; returns the local path.
  */
 export function readSigned(
   store: ArtifactStore,
-  repository: string,
-  commit: string,
-  name: string,
-  expected: string,
+  signed: SignedFile,
   work: string,
 ): string {
+  const { repository, commit, name } = signed;
   const file = join(work, basename(name));
   if (!store.download("signed", `${pushKey(repository, commit)}/${name}`, file))
     throw new Error(`Sign left no ${name}`);
-  if (sha256(file) !== expected)
+  if (sha256(file) !== signed.sha256)
     throw new Error(`${name} does not match the SHA-256 Sign passed`);
   return file;
 }

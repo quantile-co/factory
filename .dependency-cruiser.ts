@@ -84,12 +84,11 @@ const PLACES = [
 ];
 const OUR_CODE = "^(apps|packages)/ts/[^/]+/src/";
 
+/* oxlint-disable typescript/prefer-readonly-parameter-types -- Dependency Cruiser's rule types are mutable */
 const forbid = (
   name: string,
   comment: string,
-  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- Dependency Cruiser's rule types are mutable
   from: From,
-  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- Dependency Cruiser's rule types are mutable
   to: To,
 ): IRegularForbiddenRuleType => ({
   name,
@@ -98,6 +97,7 @@ const forbid = (
   from,
   to,
 });
+/* oxlint-enable typescript/prefer-readonly-parameter-types */
 
 export default {
   forbidden: [

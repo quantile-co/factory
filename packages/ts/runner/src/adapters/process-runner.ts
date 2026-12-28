@@ -2,12 +2,12 @@
 // its outputs, the runner provider supplies login; this runs commands, the
 // job's script and the hooks around it. Commands never see the job's OIDC
 // request.
-import { spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { closeSync, openSync } from "node:fs";
 import { constants } from "node:os";
 import type { Runner } from "../services/runner.ts";
 import { CommandFailure } from "../types/command-failure.ts";
-import type { Execute } from "../types/execution.ts";
+import type { Execute, Execution } from "../types/execution.ts";
 import type { Hook } from "../types/hook.ts";
 import type { Identity } from "../types/identity.ts";
 import type { Login } from "../types/login.ts";
@@ -22,99 +22,142 @@ function commandEnvironment(
   return result;
 }
 
-/** Run commands with exactly `environment`; they inherit nothing else. */
-export function processExecute(environment: NodeJS.ProcessEnv): Execute {
-  return async (program, args, options = {}) =>
-    new Promise((resolve, reject) => {
-      if (options.signal?.aborted === true) {
-        reject(new CommandFailure(130, "Command cancelled"));
-        return;
-      }
-      const fd =
-        options.logFile === undefined
-          ? undefined
-          : openSync(
-              options.logFile,
-              options.append === true ? "a" : "w",
-              0o600,
-            );
-      // A separate process group owns descendants of wrappers such as pnpm, too.
-      const grouped = process.platform !== "win32";
-      const child = spawn(program, [...args], {
-        env: environment,
-        cwd: options.cwd,
-        detached: grouped,
-        stdio: [
-          options.input === undefined ? "ignore" : "pipe",
-          fd ?? "pipe",
-          fd ?? (options.inheritStderr === true ? "inherit" : "pipe"),
-        ],
-      });
-      let cancelled = false;
-      let failedToSpawn = false;
-      let failedToWriteInput = false;
-      let killTimer: ReturnType<typeof setTimeout> | undefined;
-      const terminate = (signal: NodeJS.Signals) => {
-        if (child.pid === undefined) return;
+/** A closed process's exit status, the way a shell reports it. */
+function exitStatus(
+  code: number | null,
+  signal: NodeJS.Signals | null,
+  cancelled: boolean,
+  failed: boolean,
+): number {
+  if (code !== null && code > 0) return code;
+  if (signal) return 128 + constants.signals[signal];
+  if (cancelled) return 130;
+  return failed ? 1 : 0;
+}
+
+// skopeo's login and copy take credentials as arguments, so a failure names
+// only the subcommand.
+function commandName(program: string, args: readonly string[]): string {
+  return program.endsWith("skopeo") &&
+    (args[0] === "login" || args[0] === "copy")
+    ? `skopeo ${args[0]}`
+    : program;
+}
+
+// A separate process group owns descendants of wrappers such as pnpm, too.
+const grouped = process.platform !== "win32";
+
+function openLog(execution: Execution): number | undefined {
+  if (execution.logFile === undefined) return undefined;
+  return openSync(
+    execution.logFile,
+    execution.append === true ? "a" : "w",
+    0o600,
+  );
+}
+
+/** One spawned command, from its start to the status it closes with. */
+class Spawned {
+  readonly #name: string;
+  readonly #child: ChildProcess;
+  readonly #fd: number | undefined;
+  readonly #output: Buffer[] = [];
+  #cancelled = false;
+  #failed = false;
+  #killTimer: ReturnType<typeof setTimeout> | undefined;
+
+  constructor(
+    program: string,
+    args: readonly string[],
+    environment: Readonly<NodeJS.ProcessEnv>,
+    execution: Execution,
+  ) {
+    this.#name = commandName(program, args);
+    this.#fd = openLog(execution);
+    const errors =
+      this.#fd ?? (execution.inheritStderr === true ? "inherit" : "pipe");
+    this.#child = spawn(program, [...args], {
+      env: environment,
+      cwd: execution.cwd,
+      detached: grouped,
+      stdio: [
+        execution.input === undefined ? "ignore" : "pipe",
+        this.#fd ?? "pipe",
+        errors,
+      ],
+    });
+    const fail = (): void => {
+      this.#failed = true;
+    };
+    this.#child.stdout?.on("data", (data: Buffer) => this.#output.push(data));
+    // Diagnostics from unlogged commands are deliberately not forwarded.
+    this.#child.stderr?.resume();
+    this.#child.stdin?.on("error", fail);
+    if (execution.input !== undefined) this.#child.stdin?.end(execution.input);
+    // Spawn/abort errors must not settle the command before the process closes.
+    this.#child.on("error", fail);
+  }
+
+  #terminate(signal: NodeJS.Signals): void {
+    const { pid } = this.#child;
+    if (pid === undefined) return;
+    try {
+      if (grouped) process.kill(-pid, signal);
+      else this.#child.kill(signal);
+    } catch (error) {
+      // process.kill throws only Node system errors, which carry a code.
+      if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+    }
+  }
+
+  readonly #cancel = (): void => {
+    this.#cancelled = true;
+    this.#terminate("SIGTERM");
+    this.#killTimer = setTimeout(() => {
+      this.#terminate("SIGKILL");
+    }, 5_000);
+    this.#killTimer.unref();
+  };
+
+  /** The command's trimmed stdout once it closed; throws a CommandFailure. */
+  #close(code: number | null, signal: NodeJS.Signals | null): string {
+    if (this.#killTimer) clearTimeout(this.#killTimer);
+    if (this.#cancelled) this.#terminate("SIGKILL");
+    if (this.#fd !== undefined) closeSync(this.#fd);
+    const status = exitStatus(code, signal, this.#cancelled, this.#failed);
+    if (status === 0)
+      return Buffer.concat(this.#output).toString("utf8").trim();
+    throw new CommandFailure(
+      status,
+      this.#cancelled ? "Command cancelled" : `${this.#name} failed`,
+    );
+  }
+
+  /** The command's trimmed stdout; aborting `signal` stops its process group. */
+  async output(signal?: AbortSignal): Promise<string> {
+    return new Promise((resolve, reject) => {
+      signal?.addEventListener("abort", this.#cancel, { once: true });
+      this.#child.on("close", (code, killedBy) => {
+        signal?.removeEventListener("abort", this.#cancel);
         try {
-          if (grouped) process.kill(-child.pid, signal);
-          else child.kill(signal);
+          resolve(this.#close(code, killedBy));
         } catch (error) {
-          // process.kill throws only Node system errors, which carry a code.
-          if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
-        }
-      };
-      const cancel = () => {
-        cancelled = true;
-        terminate("SIGTERM");
-        killTimer = setTimeout(() => terminate("SIGKILL"), 5_000);
-        killTimer.unref();
-      };
-      options.signal?.addEventListener("abort", cancel, { once: true });
-      const output: Buffer[] = [];
-      child.stdout?.on("data", (data: Buffer) => output.push(data));
-      // Diagnostics from unlogged commands are deliberately not forwarded.
-      child.stderr?.resume();
-      child.stdin?.on("error", () => {
-        failedToWriteInput = true;
-      });
-      if (options.input !== undefined) child.stdin?.end(options.input);
-      // Spawn/abort errors must not settle the command before the process closes.
-      child.on("error", () => {
-        failedToSpawn = true;
-      });
-      child.on("close", (code, signal) => {
-        options.signal?.removeEventListener("abort", cancel);
-        if (killTimer) clearTimeout(killTimer);
-        if (cancelled) terminate("SIGKILL");
-        if (fd !== undefined) closeSync(fd);
-        const status =
-          code !== null && code > 0
-            ? code
-            : signal
-              ? 128 + constants.signals[signal]
-              : cancelled
-                ? 130
-                : failedToSpawn || failedToWriteInput
-                  ? 1
-                  : 0;
-        if (status === 0)
-          resolve(Buffer.concat(output).toString("utf8").trim());
-        else {
-          const command =
-            program.endsWith("skopeo") &&
-            (args[0] === "login" || args[0] === "copy")
-              ? `skopeo ${args[0]}`
-              : program;
-          reject(
-            new CommandFailure(
-              status,
-              cancelled ? "Command cancelled" : `${command} failed`,
-            ),
-          );
+          reject(error);
         }
       });
     });
+  }
+}
+
+/** Run commands with exactly `environment`; they inherit nothing else. */
+export function processExecute(environment: NodeJS.ProcessEnv): Execute {
+  return async (program, args, execution = {}) => {
+    if (execution.signal?.aborted === true)
+      throw new CommandFailure(130, "Command cancelled");
+    return new Spawned(program, args, environment, execution).output(
+      execution.signal,
+    );
+  };
 }
 
 export interface RunnerOptions {

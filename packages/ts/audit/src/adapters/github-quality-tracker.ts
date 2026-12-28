@@ -25,29 +25,35 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
+const unexpected = (): AppError =>
+  new AppError("upstream", "Unexpected GitHub Code Quality finding");
+
+const isLine = (value: unknown): value is number | null | undefined =>
+  value === undefined || value === null || Number.isSafeInteger(value);
+
 // A finding as GitHub lists it, or a failure: Audit reports nothing from a
 // list it does not understand.
 function finding(item: unknown): Finding {
   const rule = isRecord(item) ? item.rule : undefined;
   const location = isRecord(item) ? item.location : undefined;
+  if (!isRecord(item) || !isRecord(rule) || !isRecord(location))
+    throw unexpected();
+  const { number } = item;
+  const { severity } = rule;
+  const { path, start_line: line } = location;
   if (
-    !isRecord(item) ||
-    !Number.isSafeInteger(item.number) ||
-    !isRecord(rule) ||
-    !isSeverity(rule.severity) ||
-    !isRecord(location) ||
-    typeof location.path !== "string" ||
-    (location.start_line !== undefined &&
-      location.start_line !== null &&
-      !Number.isSafeInteger(location.start_line))
+    !Number.isSafeInteger(number) ||
+    !isSeverity(severity) ||
+    typeof path !== "string" ||
+    !isLine(line)
   )
-    throw new AppError("upstream", "Unexpected GitHub Code Quality finding");
+    throw unexpected();
   return {
-    // Checked above: a safe integer, and a safe integer when present.
-    number: item.number as number,
-    severity: rule.severity,
-    path: location.path,
-    line: (location.start_line ?? undefined) as number | undefined,
+    // Checked above: a safe integer.
+    number: number as number,
+    severity,
+    path,
+    line: line ?? undefined,
   };
 }
 

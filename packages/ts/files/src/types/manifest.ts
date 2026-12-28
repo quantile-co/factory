@@ -17,6 +17,17 @@ export interface FileEntry {
 /** The manifest Nix writes: every managed path, by name. */
 export type Manifest = readonly FileEntry[];
 
+function isFileEntry(entry: unknown): entry is FileEntry {
+  if (typeof entry !== "object" || entry === null) return false;
+  if (!("name" in entry) || !("mode" in entry) || !("source" in entry))
+    return false;
+  return (
+    typeof entry.name === "string" &&
+    typeof entry.source === "string" &&
+    (entry.mode === "copy" || entry.mode === "seed")
+  );
+}
+
 /** The manifest Nix wrote at `path`, from its text, validated entry by entry. */
 export function parseManifest(text: string, path: string): Manifest {
   let manifest: unknown;
@@ -32,16 +43,7 @@ export function parseManifest(text: string, path: string): Manifest {
   if (!Array.isArray(manifest))
     throw new AppError("invalid", `${path} is not a list of managed files`);
   return manifest.map((entry: unknown): FileEntry => {
-    if (
-      typeof entry !== "object" ||
-      entry === null ||
-      !("name" in entry) ||
-      !("mode" in entry) ||
-      !("source" in entry) ||
-      typeof entry.name !== "string" ||
-      typeof entry.source !== "string" ||
-      (entry.mode !== "copy" && entry.mode !== "seed")
-    )
+    if (!isFileEntry(entry))
       throw new AppError(
         "invalid",
         `Invalid file entry in ${path}: ${JSON.stringify(entry)}`,

@@ -31,24 +31,29 @@ export function evaluatedSha(
   payload: WebhookPayload,
   appId: string,
 ): string | undefined {
-  const { action, check_run: checkRun } = payload;
+  const { action } = payload;
   if (event === "check_suite" && ["requested", "rerequested"].includes(action))
     return payload.check_suite?.head_sha;
-  if (
-    event === "check_run" &&
-    action === "rerequested" &&
-    String(checkRun?.app.id) === appId
-  )
+  if (event === "check_run") return evaluatedRunSha(payload, appId);
+  // Evaluate again when a status named All appears.
+  if (event === "status" && payload.context === ciCheck) return payload.sha;
+  return undefined;
+}
+
+function evaluatedRunSha(
+  payload: WebhookPayload,
+  appId: string,
+): string | undefined {
+  const { action, check_run: checkRun } = payload;
+  if (action === "rerequested" && String(checkRun?.app.id) === appId)
     return checkRun?.head_sha;
-  // Evaluate again when an All job finishes or a status named All appears.
+  // Evaluate again when an All job finishes.
   if (
-    event === "check_run" &&
     action === "completed" &&
     checkRun?.app.id === actionsAppId &&
     checkRun.name === ciCheck
   )
     return checkRun.head_sha;
-  if (event === "status" && payload.context === ciCheck) return payload.sha;
   return undefined;
 }
 

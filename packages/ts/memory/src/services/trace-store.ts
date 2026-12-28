@@ -1,6 +1,7 @@
 // Where Amp sessions are kept: each turn as a trace, found again by the
 // words of its prompt or reply, and read back by its thread.
-import type { Media, Observation, Span } from "../types/turn.ts";
+import type { Observation } from "../types/session.ts";
+import type { Media, Span } from "../types/turn.ts";
 
 export interface TraceStore {
   /** Store one turn's spans. */

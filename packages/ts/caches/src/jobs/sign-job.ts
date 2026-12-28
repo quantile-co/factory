@@ -35,10 +35,8 @@ export async function signCaches(workflow: Workflow): Promise<string> {
   const { repository, run } = runner.identity;
   readUnsigned(
     artifacts,
-    repository,
-    run,
+    { repository, run, sha256: env.unsignedSha256 },
     unsigned,
-    env.unsignedSha256,
     runner.work,
   );
   const manifest = storedManifest(workflow);

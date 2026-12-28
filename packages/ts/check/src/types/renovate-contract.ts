@@ -63,11 +63,12 @@ export function renovateRepository(claims: WorkflowClaims): string | undefined {
   const { repository } = claims;
   if (typeof repository !== "string") return undefined;
   const workflow = `${repository}/.github/workflows/renovate.yaml@refs/heads/main`;
-  return claims.repository_owner_id === organizationId &&
-    repository.startsWith(`${organization}/`) &&
+  const ours =
+    claims.repository_owner_id === organizationId &&
+    repository.startsWith(`${organization}/`);
+  const onMain =
     claims.ref === "refs/heads/main" &&
     claims.workflow_ref === workflow &&
-    claims.job_workflow_ref === workflow
-    ? repository
-    : undefined;
+    claims.job_workflow_ref === workflow;
+  return ours && onMain ? repository : undefined;
 }

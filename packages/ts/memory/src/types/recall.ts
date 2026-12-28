@@ -1,6 +1,6 @@
 // Finding past threads by the words of a prompt: which words to search for,
 // how the turns found rank as threads, and how a thread is listed.
-import { type Observation, parse, show } from "./turn.ts";
+import { type Observation, parse, show } from "./session.ts";
 
 /** A past thread whose turns matched a search. */
 export interface Match {
