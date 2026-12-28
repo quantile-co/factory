@@ -1,9 +1,14 @@
 allowBuilds:
   esbuild: false
   sharp: true
+# Two packages that need each other are one domain, or the part they share
+# belongs in a third.
+disallowWorkspaceCycles: true
 minimumReleaseAgeExclude:
   - '@ampcode/plugin@0.0.0-20261217001202-gded3075'
 packages:
-  - apps/*
-  - packages/*
+  - apps/ts/*
+  # One package per kind of computer, each holding the compiled factory command.
+  - apps/ts/cli/platforms/*
+  - packages/ts/*
 verifyDepsBeforeRun: false

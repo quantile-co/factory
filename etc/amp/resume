@@ -30,5 +30,5 @@ unset profile
 # Start the Namespace Nix cache reader with the config the dev shell exports;
 # it is a no-op until the cache's public key is configured, and never blocks
 # resume.
-direnv exec . pnpm exec factory amp nixcache start ||
+direnv exec . pnpm exec factory nixcache start ||
     echo 'Namespace Nix cache: orb reader did not start.' >&2

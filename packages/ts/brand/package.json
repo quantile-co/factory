@@ -1,0 +1,35 @@
+{
+  "name": "@quantile-co/factory-brand",
+  "version": "0.9.1",
+  "license": "MIT",
+  "description": "The Quantile brand assets, and the quantile-brand skill that generates them.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/quantile-co/factory.git",
+    "directory": "packages/ts/brand"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "assets",
+    "skills"
+  ],
+  "exports": {
+    "./*": "./assets/*"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "scripts": {
+    "brand": "node skills/quantile-brand/generate.ts assets",
+    "check": "tsc"
+  },
+  "devDependencies": {
+    "@fontsource/prompt": "5.3.1",
+    "@types/fontkit": "^2.0.9",
+    "fontkit": "2.0.4",
+    "png-to-ico": "3.0.2",
+    "sharp": "0.35.6"
+  }
+}

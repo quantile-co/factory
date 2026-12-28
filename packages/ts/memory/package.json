@@ -1,0 +1,52 @@
+{
+  "name": "@quantile-co/factory-memory",
+  "version": "0.9.1",
+  "license": "MIT",
+  "description": "Factory's memory for Amp: record turns as traces and recall earlier sessions.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/quantile-co/factory.git",
+    "directory": "packages/ts/memory"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    "./types/*.ts": {
+      "build": "./dist/types/*.d.ts",
+      "default": "./src/types/*.ts"
+    },
+    "./services/*.ts": {
+      "build": "./dist/services/*.d.ts",
+      "default": "./src/services/*.ts"
+    },
+    "./amp/*.ts": {
+      "build": "./dist/amp/*.d.ts",
+      "default": "./src/amp/*.ts"
+    }
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "check": "tsc"
+  },
+  "dependencies": {
+    "@quantile-co/factory-utils": "workspace:*"
+  },
+  "peerDependencies": {
+    "@ampcode/plugin": "0.0.0-20261217001202-gded3075"
+  },
+  "peerDependenciesMeta": {
+    "@ampcode/plugin": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@ampcode/plugin": "0.0.0-20261217001202-gded3075"
+  }
+}

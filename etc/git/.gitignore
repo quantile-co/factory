@@ -15,6 +15,19 @@ next-env.d.ts
 # Bun build scratch files left by an interrupted compile.
 *.bun-build
 
+# The command-line tool compiled for each kind of computer, beside the
+# package.json it is published with.
+/apps/ts/cli/platforms/*/*
+!/apps/ts/cli/platforms/*/package.json
+
+# Python environments and tool caches.
+.venv/
+__pycache__/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.import_linter_cache/
+
 # Skills that orb setup copies from Factory's packages, and the lockfile it writes.
 /.agents/skills/quantile-brand/
 /skills-lock.json

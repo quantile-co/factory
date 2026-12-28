@@ -1,0 +1,15 @@
+rules:
+  - id: only-config-reads-env
+    languages: [typescript]
+    severity: ERROR
+    message: Only the config package's adapters, commands and Amp plugins read environment variables. Take the value as a typed option and let the entry point pass it in.
+    paths:
+      include:
+        - "packages/ts/**"
+      exclude:
+        - "packages/ts/config/src/adapters/**"
+        - "packages/ts/*/src/cli/**"
+        - "packages/ts/*/src/amp/**"
+        - "**/fakes/**"
+        - "*.test.ts"
+    pattern: process.env

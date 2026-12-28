@@ -1,0 +1,35 @@
+{
+  "name": "@quantile-co/factory-telemetry",
+  "version": "0.9.1",
+  "license": "MIT",
+  "description": "Factory's tracing for the factory app's routes.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/quantile-co/factory.git",
+    "directory": "packages/ts/telemetry"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    "./*.ts": {
+      "build": "./dist/*.d.ts",
+      "default": "./src/*.ts"
+    }
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "check": "tsc"
+  },
+  "dependencies": {
+    "@opentelemetry/api": "1.10.0",
+    "@opentelemetry/sdk-trace-base": "2.12.2",
+    "@vercel/otel": "2.3.0"
+  }
+}

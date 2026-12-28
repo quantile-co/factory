@@ -181,7 +181,7 @@ let
               QUANTILE_FACTORY_CACHIX_VAULT_OBJECT: sec_b5pvt4t10o
             run: |
               ${runStep workflow "sign"}'';
-  # Build's Push jobs push what Sign handed over, in the push environment,
+  # Build's Push jobs push what Sign signed, in the push environment,
   # with pinned tools and Worker's Build entry point alone.
   pushStep = target: env: ''
         - name: Push
@@ -413,7 +413,7 @@ in
         type = lib.types.attrsOf lib.types.nonEmptyStr;
         default = { };
         example = {
-          "@quantile-co/factory-shared" = "packages/shared";
+          "@quantile-co/factory-check" = "packages/ts/check";
         };
         description = "npm packages Build's Push > npm stages with `npm stage publish` through trusted publishing, for a package maintainer to approve with 2FA: each package name mapped to the directory, relative to the repository root, Build packs it from.";
       };

@@ -10,7 +10,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
-import { checkNames } from "../../packages/shared/src/features/check/server/checkRunner.ts";
+import { checkNames } from "../../packages/ts/check/src/adapters/check-catalog.ts";
 
 it("wires explicit packages and local/generated files without repository policy", () => {
   const root = mkdtempSync(join(tmpdir(), "factory-flake-"));
@@ -206,7 +206,7 @@ it("initializes the native downstream starter and preserves repository-owned wor
     expect(manifest.devDependencies["@quantile-co/factory-cli"]).toBe(
       JSON.parse(
         readFileSync(
-          new URL("../../apps/cli/package.json", import.meta.url),
+          new URL("../../apps/ts/cli/package.json", import.meta.url),
           "utf8",
         ),
       ).version,
@@ -215,7 +215,7 @@ it("initializes the native downstream starter and preserves repository-owned wor
       readFileSync(join(root, ".oxlintrc.json"), "utf8"),
     ) as { jsPlugins: string[] };
     expect(oxlint.jsPlugins).toEqual(["./.oxlint/plugin.ts"]);
-    expect(existsSync(join(root, oxlint.jsPlugins[0]))).toBe(true);
+    expect(existsSync(join(root, ".oxlint/plugin.ts"))).toBe(true);
     expect(existsSync(join(root, ".oxfmtrc.json"))).toBe(true);
     expect(readFileSync(join(root, ".envrc"), "utf8")).toContain("use flake");
     // The seeded factory.json lists only checks factory check knows.

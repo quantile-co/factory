@@ -8,6 +8,7 @@
     ./cli
     ./clickhousectl
     ./commitizen
+    ./dependency-cruiser
     ./direnv
     ./editorconfig
     ./emscripten
@@ -31,12 +32,14 @@
     ./prettier
     ./protoc
     ./pylint
+    ./python
     ./readme
     ./renovate
     ./resend-cli
     ./ruff
     ./semgrep
     ./shellcheck
+    ./statix
     ./taplo
     ./trivy
     ./turbo
@@ -44,6 +47,7 @@
     ./typos
     ./uv
     ./vale
+    ./vitest
     ./web
     ./yamllint
   ];

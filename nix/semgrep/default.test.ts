@@ -39,11 +39,11 @@ it("tests selected Semgrep fixtures and scans source without modifying it", () =
       JSON.stringify({ check: ["semgrep-tests", "semgrep"] }),
     );
     const repo = fileURLToPath(
-      new URL("../../apps/cli/src/index.ts", import.meta.url),
+      new URL("../../apps/ts/cli/src/index.ts", import.meta.url),
     );
     const tsx = import.meta.resolve("tsx");
     const tsconfig = fileURLToPath(
-      new URL("../../apps/cli/tsconfig.json", import.meta.url),
+      new URL("../../apps/ts/cli/tsconfig.json", import.meta.url),
     );
     const run = (task: string, args: string[] = []) => {
       const result = spawnSync(

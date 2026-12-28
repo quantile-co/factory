@@ -32,5 +32,10 @@ in
       default = ../../etc/pnpm/pnpm-workspace.yaml;
       description = "Native workspace and dependency-build-policy seed.";
     };
+    pnpmfile = lib.mkOption {
+      type = lib.types.path;
+      default = ../../etc/pnpm/.pnpmfile.mjs;
+      description = "pnpm hook file: when a package is packed, points its exports at dist instead of src.";
+    };
   };
 }

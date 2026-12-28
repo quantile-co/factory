@@ -1,0 +1,33 @@
+{
+  "name": "@quantile-co/factory-config",
+  "version": "0.9.1",
+  "license": "MIT",
+  "description": "Factory's settings: the variables a workflow passes Worker and the factory app's variables.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/quantile-co/factory.git",
+    "directory": "packages/ts/config"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    "./*.ts": {
+      "build": "./dist/*.d.ts",
+      "default": "./src/*.ts"
+    }
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "check": "tsc"
+  },
+  "dependencies": {
+    "zod": "4.6.7"
+  }
+}

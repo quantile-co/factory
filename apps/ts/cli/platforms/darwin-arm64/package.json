@@ -1,0 +1,24 @@
+{
+  "name": "@quantile-co/factory-cli-darwin-arm64",
+  "version": "0.9.1",
+  "license": "MIT",
+  "description": "The factory command, compiled for darwin-arm64. Install @quantile-co/factory-cli instead.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/quantile-co/factory.git",
+    "directory": "apps/ts/cli/platforms/darwin-arm64"
+  },
+  "os": [
+    "darwin"
+  ],
+  "cpu": [
+    "arm64"
+  ],
+  "files": [
+    "factory"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "name": "@quantile-co/factory-files",
+  "version": "0.9.1",
+  "license": "MIT",
+  "description": "Factory's managed files: copy or seed them, and report drift.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/quantile-co/factory.git",
+    "directory": "packages/ts/files"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    "./types/*.ts": {
+      "build": "./dist/types/*.d.ts",
+      "default": "./src/types/*.ts"
+    },
+    "./services/*.ts": {
+      "build": "./dist/services/*.d.ts",
+      "default": "./src/services/*.ts"
+    },
+    "./cli/*.ts": {
+      "build": "./dist/cli/*.d.ts",
+      "default": "./src/cli/*.ts"
+    }
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "check": "tsc"
+  },
+  "dependencies": {
+    "@quantile-co/factory-utils": "workspace:*",
+    "commander": "15.1.0"
+  }
+}

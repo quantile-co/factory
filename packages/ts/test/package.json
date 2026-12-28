@@ -1,0 +1,36 @@
+{
+  "name": "@quantile-co/factory-test",
+  "version": "0.9.1",
+  "license": "MIT",
+  "description": "Factory's Test workflow: the tests with the workflow caches.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/quantile-co/factory.git",
+    "directory": "packages/ts/test"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    "./jobs/*.ts": {
+      "build": "./dist/jobs/*.d.ts",
+      "default": "./src/jobs/*.ts"
+    }
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "check": "tsc"
+  },
+  "dependencies": {
+    "@quantile-co/factory-artifacts": "workspace:*",
+    "@quantile-co/factory-caches": "workspace:*",
+    "@quantile-co/factory-config": "workspace:*",
+    "@quantile-co/factory-runner": "workspace:*"
+  }
+}

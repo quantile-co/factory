@@ -1,5 +1,12 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -18,6 +25,12 @@ function expectStep(fetch: string, run: string, workflow: string, args = "") {
     /curl -fsSL --retry 3 https:\/\/registry\.npmjs\.org\/@quantile-co\/factory-worker\/-\/factory-worker-[.0-9]+\.tgz -o "\$worker\.tgz"\necho "[0-9a-f]{64} {2}\$worker\.tgz" \| sha256sum --check --strict\n/,
   );
 }
+// The value, which the workflow under test must have.
+function need<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("The workflow lacks a job or step");
+  return value;
+}
+
 function workflow(path: string) {
   return parseWorkflow(readFileSync(path, "utf8"));
 }
@@ -31,7 +44,7 @@ function expectProtected(job: { if: string; environment?: string }) {
 
 function namespaceWorkflows(
   nixCache: "cachix" | "namespace" = "namespace",
-): Record<string, string> {
+): Record<"check" | "test" | "build" | "audit" | "renovate", string> {
   return JSON.parse(
     execFileSync(
       "nix",
@@ -115,7 +128,8 @@ function expectSign(
   code = "all",
   workflowName = code === "build" ? "build" : "check",
 ) {
-  const { [code]: all, sign } = data.jobs;
+  const all = need(data.jobs[code]);
+  const sign = need(data.jobs.sign);
   // Only Build adds jobs after Sign: its Push jobs.
   const [first, second, ...rest] = Object.keys(data.jobs);
   expect([first, second]).toEqual([code, "sign"]);
@@ -129,19 +143,19 @@ function expectSign(
   expect(sign["runs-on"]).toBe("nscloud-ubuntu-24.04-amd64-2x4");
   expect(sign.permissions).toEqual({ contents: "read", "id-token": "write" });
   expect(sign.steps.some((step) => step.uses !== undefined)).toBe(false);
-  expect(sign.steps[0].run).toContain("sha256sum --check --strict");
+  expect(sign.steps[0]?.run).toContain("sha256sum --check --strict");
   // Sign runs Worker's entry point for its workflow and never
   // checks out or runs repository tools.
   expect(sign.steps).toHaveLength(2);
   expectStep(
-    sign.steps[0].run ?? "",
-    sign.steps[1].run ?? "",
+    sign.steps[0]?.run ?? "",
+    sign.steps[1]?.run ?? "",
     workflowName,
     " sign",
   );
   // Sign trusts only the unsigned file whose SHA-256 All passed it, and
   // every Sign in the repository runs one at a time.
-  expect(sign.steps[1].env?.QUANTILE_FACTORY_UNSIGNED_SHA256).toBe(
+  expect(sign.steps[1]?.env?.QUANTILE_FACTORY_UNSIGNED_SHA256).toBe(
     `\${{ needs.${code}.outputs.unsigned }}`,
   );
   expect(all.outputs).toEqual({
@@ -155,7 +169,7 @@ function expectSign(
 }
 
 // Push > VCR mounts no volume, runs only pinned tools and Build's Push in the push
-// environment, and pushes only what Sign handed over.
+// environment, and pushes only what Sign signed.
 function expectPushVcr(job: {
   name?: string;
   needs?: string;
@@ -172,8 +186,8 @@ function expectPushVcr(job: {
   expect(job["runs-on"]).toBe("namespace-profile-factory-4x8");
   expect(job.permissions).toEqual({ contents: "read", "id-token": "write" });
   expect(job.steps.some((step) => step.uses !== undefined)).toBe(false);
-  expect(job.steps[0].run).toContain("sha256sum --check --strict");
-  expect(job.steps[1].env).toMatchObject({
+  expect(job.steps[0]?.run).toContain("sha256sum --check --strict");
+  expect(job.steps[1]?.env).toMatchObject({
     QUANTILE_FACTORY_PUSH_HASHES: `\${{ needs.sign.outputs.push }}`,
     QUANTILE_FACTORY_VERCEL_TEAM_ID: "team_fixture",
     QUANTILE_FACTORY_VERCEL_TEAM_SLUG: "acme",
@@ -181,8 +195,8 @@ function expectPushVcr(job: {
   });
   expect(job.steps).toHaveLength(2);
   expectStep(
-    job.steps[0].run ?? "",
-    job.steps[1].run ?? "",
+    job.steps[0]?.run ?? "",
+    job.steps[1]?.run ?? "",
     "build",
     " push vcr",
   );
@@ -192,7 +206,7 @@ it("keeps Check and Test free of secrets, with an environment only on Sign, whil
   const files = namespaceWorkflows();
   const temporary = mkdtempSync(join(tmpdir(), "factory-public-workflow-"));
   try {
-    for (const name of ["check", "test"]) {
+    for (const name of ["check", "test"] as const) {
       const path = join(temporary, `${name}.yaml`);
       writeFileSync(path, files[name]);
       const data = workflow(path);
@@ -285,11 +299,11 @@ it("mounts the repository's volume in every job that runs repository code on eve
         const scripts = job.steps.filter(
           (step) => step.env?.QUANTILE_FACTORY_NIX_CACHE === "namespace",
         );
-        expect(job.steps[0].name).toBe("Check out repository");
+        expect(job.steps[0]?.name).toBe("Check out repository");
         expect(job.environment).toBeUndefined();
         expect(source).not.toMatch(/^\s+TURBO_(?!TEAM: main$)/m);
         expect(scripts).toHaveLength(1);
-        expectCacheScript(scripts[0]);
+        expectCacheScript(need(scripts[0]));
         if (ordinary) {
           expect(job.if).toBe(
             name === "check"
@@ -314,14 +328,14 @@ it("publishes Nix outputs to Cachix or Namespace, never both", () => {
   try {
     for (const nixCache of ["cachix", "namespace"] as const) {
       const files = namespaceWorkflows(nixCache);
-      for (const name of ["check", "test", "build"]) {
+      for (const name of ["check", "test", "build"] as const) {
         const path = join(temporary, `${nixCache}-${name}.yaml`);
         writeFileSync(path, files[name]);
         const data = workflow(path);
         expect(data.permissions["id-token"]).toBeUndefined();
         expect(files[name]).not.toMatch(/^\s+TURBO_(?!TEAM: main$)/m);
         expectSign(data, name === "build" ? "build" : "all", name);
-        expect(data.jobs.sign.steps[1].env).toMatchObject({
+        expect(data.jobs.sign.steps[1]?.env).toMatchObject({
           QUANTILE_FACTORY_NIX_CACHE: nixCache,
         });
         delete data.jobs.sign;
@@ -343,10 +357,10 @@ it("publishes Nix outputs to Cachix or Namespace, never both", () => {
             (step) => step.env?.QUANTILE_FACTORY_NIX_CACHE !== undefined,
           );
           expect(scripts).toHaveLength(1);
-          if (nixCache === "namespace") expectCacheScript(scripts[0]);
+          if (nixCache === "namespace") expectCacheScript(need(scripts[0]));
           else
             expect(
-              Object.keys(scripts[0].env ?? {}).filter((key) =>
+              Object.keys(scripts[0]?.env ?? {}).filter((key) =>
                 key.startsWith("QUANTILE_FACTORY_"),
               ),
             ).toEqual([
@@ -354,7 +368,7 @@ it("publishes Nix outputs to Cachix or Namespace, never both", () => {
               "QUANTILE_FACTORY_PUBLIC_KEY",
               "QUANTILE_FACTORY_UNSIGNED_DIR",
             ]);
-          expect(scripts[0].env?.QUANTILE_FACTORY_UNSIGNED_DIR).toBe(
+          expect(scripts[0]?.env?.QUANTILE_FACTORY_UNSIGNED_DIR).toBe(
             `\${{ github.ref == 'refs/heads/main' && format('{0}/unsigned', runner.temp) || '' }}`,
           );
         }
@@ -389,7 +403,7 @@ it("runs Code Quality from the pinned Worker without a checkout", () => {
     });
     expect(job.steps.some((step: { uses?: string }) => step.uses)).toBe(false);
     expect(job.steps).toHaveLength(2);
-    expectStep(job.steps[0].run, job.steps[1].run, "audit", " code-quality");
+    expectStep(job.steps[0]?.run, job.steps[1]?.run, "audit", " code-quality");
   } finally {
     rmSync(temporary, { recursive: true, force: true });
   }
@@ -420,7 +434,7 @@ it("checks the cache volume with Worker before installing Nix", () => {
 
 it("keeps protected deployment gates and signed Nix substitutions", () => {
   for (const directory of [".github/workflows", "etc/github/workflows"]) {
-    for (const name of ["check", "test", "build"]) {
+    for (const name of ["check", "test", "build"] as const) {
       const path = join(root, directory, `${name}.yaml`);
       const data = workflow(path);
       // No job that runs repository code can reveal a writer token.
@@ -455,7 +469,22 @@ it("keeps protected deployment gates and signed Nix substitutions", () => {
 
 // Push jobs run only pinned tools and Build's Push in the push environment, and
 // take what they push only from Sign, checked against the hashes Sign passed.
-it("pushes Factory's npm package from Sign's output with OIDC on a GitHub-hosted runner", () => {
+// Every package in the workspace that is not private, by its directory.
+const packages = ["apps/ts", "apps/ts/cli/platforms", "packages/ts"]
+  .flatMap((place) =>
+    readdirSync(join(root, place)).map((name) => `${place}/${name}`),
+  )
+  .filter((directory) => existsSync(join(root, directory, "package.json")))
+  .map((directory) => ({
+    directory,
+    ...(JSON.parse(
+      readFileSync(join(root, directory, "package.json"), "utf8"),
+    ) as { name: string; private?: boolean }),
+  }))
+  .filter((manifest) => manifest.private !== true)
+  .sort((a, b) => (a.directory < b.directory ? -1 : 1));
+
+it("pushes Factory's npm packages from Sign's output with OIDC on a GitHub-hosted runner", () => {
   const data = workflow(join(root, ".github/workflows/build.yaml"));
   expect(data.on).toEqual({ workflow_dispatch: null });
   expect(data.concurrency).toEqual({
@@ -472,8 +501,16 @@ it("pushes Factory's npm package from Sign's output with OIDC on a GitHub-hosted
     "push-npm",
     "push-ghcr",
   ]);
+  // Build packs every package: the domains, the apps that ship and the
+  // factory command's binary for each kind of computer.
+  const packed = [...build.steps.at(-1).run.matchAll(/--npm (\S+)/gu)].map(
+    ([, directory]: string[]) => directory ?? "",
+  );
+  expect(packed.sort((a, b) => (a < b ? -1 : 1))).toEqual(
+    packages.map(({ directory }) => directory),
+  );
   expect(build.steps.at(-1).run).toMatch(
-    /"\$RUNNER_TEMP\/factory-worker" build --npm apps\/amp --npm apps\/cli --npm packages\/shared --npm apps\/worker --ghcr 'factory-web=\.#web-image'\n$/,
+    /"\$RUNNER_TEMP\/factory-worker" build --npm .* --ghcr 'factory-web=\.#web-image'\n$/u,
   );
   expect(sign.outputs).toEqual({ push: `\${{ steps.sign.outputs.push }}` });
   expect(push.name).toBe("Push > npm");
@@ -492,12 +529,9 @@ it("pushes Factory's npm package from Sign's output with OIDC on a GitHub-hosted
   const step = push.steps[1];
   expect(step.env).toMatchObject({
     QUANTILE_FACTORY_PUSH_HASHES: `\${{ needs.sign.outputs.push }}`,
-    QUANTILE_FACTORY_NPM_PACKAGES: JSON.stringify([
-      "@quantile-co/factory-amp",
-      "@quantile-co/factory-cli",
-      "@quantile-co/factory-shared",
-      "@quantile-co/factory-worker",
-    ]),
+    QUANTILE_FACTORY_NPM_PACKAGES: JSON.stringify(
+      packages.map(({ name }) => name).sort(),
+    ),
   });
   expect(push.steps).toHaveLength(2);
   expectStep(push.steps[0].run, step.run, "build", " push npm");
@@ -523,11 +557,14 @@ it("pushes Factory's npm package from Sign's output with OIDC on a GitHub-hosted
   expectStep(ghcr.steps[0].run, ghcr.steps[1].run, "build", " push ghcr");
 });
 
-it("passes Worker exactly the QUANTILE_FACTORY_ variables its index.ts reads", () => {
+it("passes Worker exactly the QUANTILE_FACTORY_ variables the config domain reads for it", () => {
   const names = (text: string) =>
     new Set(text.match(/QUANTILE_FACTORY_[A-Z0-9_]+/g));
   const read = names(
-    readFileSync(join(root, "apps/worker/src/index.ts"), "utf8"),
+    readFileSync(
+      join(root, "packages/ts/config/src/adapters/workflow-env.ts"),
+      "utf8",
+    ),
   );
   const written = new Set<string>();
   // The fixture sets no npm packages, so Factory's own Build adds Push > npm.

@@ -1,4 +1,34 @@
 line-length = 120
 
 [lint]
-select = ["E", "F", "I", "UP", "B", "SIM", "S"]
+# Only the preview rules named in select are on, not every preview rule.
+explicit-preview-rules = true
+preview = true
+select = [
+  "E",
+  "F",
+  "I",
+  "UP",
+  "B",
+  "SIM",
+  "S",
+  "N",
+  "ANN",     # every function has types, and none of them is Any
+  "ASYNC",   # nothing blocks the event loop
+  "PLC0415", # imports are always at the top of the file
+  "TID251",  # fakes are only for tests, see banned-api
+  "TID252",  # import a package by its name, never with dots
+  "SLF001",  # thing._name is private to its class
+  "PLC2701", # a _name, _file.py or _folder is private to its package (a preview rule)
+]
+
+# Fakes are the test version of an adapter. `factory python rules` writes
+# banned-api here: the fakes folder of every package that has one. Only tests
+# and the fakes themselves may import them.
+[lint.flake8-tidy-imports]
+ban-relative-imports = "all"
+
+[lint.per-file-ignores]
+"**/_adapters/fakes/*.py" = ["TID251"]
+"**/adapters/fakes/*.py"  = ["TID251"]
+"*_test.py"               = ["TID251"]

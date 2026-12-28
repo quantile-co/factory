@@ -1,2 +1,17 @@
+# One version for every package. `cz bump` works out the next one from the
+# commits since the last release, writes it to each file in version_files
+# and to CHANGELOG.md, and makes the release commit. Each entry is a file
+# and the line that carries the version.
 [tool.commitizen]
+bump_message = "build(factory): release $new_version"
+major_version_zero = true
 name = "cz_conventional_commits"
+tag_format = "factory-v$version"
+update_changelog_on_bump = true
+version = "0.9.1"
+version_files = [
+  "apps/ts/*/package.json:^  \"version\"",
+  "apps/ts/cli/platforms/*/package.json:^  \"version\"",
+  "packages/ts/*/package.json:^  \"version\"",
+  "etc/pnpm/package.json:\"@quantile-co/factory-",
+]

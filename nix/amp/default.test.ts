@@ -142,7 +142,7 @@ esac`,
         encoding: "utf8",
       },
     );
-    const [shell, path] = login.stdout.split("\n");
+    const [shell, path = ""] = login.stdout.split("\n");
     expect(shell).toBe(repo);
     const entries = path.split(":");
     expect(entries[0]).toBe(join(home, ".amp/bin"));

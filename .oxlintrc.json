@@ -1,6 +1,15 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["eslint", "typescript", "unicorn", "oxc"],
+  "plugins": [
+    "eslint",
+    "typescript",
+    "unicorn",
+    "oxc",
+    "import",
+    "react",
+    "nextjs",
+    "jsx-a11y"
+  ],
   "jsPlugins": ["./.oxlint/plugin.ts"],
   "categories": {
     "correctness": "error"
@@ -9,6 +18,12 @@
     "typeAware": true,
     "denyWarnings": true,
     "reportUnusedDisableDirectives": "error"
+  },
+  "ignorePatterns": ["**/.next/**", "**/dist/**", "**/next-env.d.ts"],
+  "settings": {
+    "next": {
+      "rootDir": "apps/ts/web"
+    }
   },
   "rules": {
     "eslint/array-callback-return": [
@@ -49,7 +64,12 @@
     "eslint/no-object-constructor": "error",
     "eslint/no-proto": "error",
     "eslint/no-prototype-builtins": "error",
-    "eslint/no-redeclare": "error",
+    "eslint/no-redeclare": [
+      "error",
+      {
+        "ignoreDeclarationMerge": false
+      }
+    ],
     "eslint/no-regex-spaces": "error",
     "eslint/no-script-url": "error",
     "eslint/no-self-compare": "error",
@@ -79,6 +99,20 @@
     "oxc/approx-constant": "error",
     "oxc/misrefactored-assign-op": "error",
     "oxc/no-accumulating-spread": "error",
+    "oxc/no-barrel-file": [
+      "error",
+      {
+        "threshold": 0
+      }
+    ],
+    "react/exhaustive-deps": "error",
+    "react/rules-of-hooks": "error",
+    "unicorn/filename-case": [
+      "error",
+      {
+        "case": "kebabCase"
+      }
+    ],
     "unicorn/new-for-builtins": "error",
     "unicorn/no-document-cookie": "error",
     "unicorn/no-instanceof-array": "error",
@@ -141,6 +175,7 @@
           }
         ],
         "typescript/no-explicit-any": "error",
+        "typescript/no-floating-promises": "error",
         "typescript/no-inferrable-types": "error",
         "typescript/no-invalid-void-type": "error",
         "typescript/no-misused-promises": "error",
@@ -195,7 +230,17 @@
         "typescript/unified-signatures": "error",
         "typescript/use-unknown-in-catch-callback-variable": "error"
       },
-      "plugins": ["eslint", "typescript", "unicorn", "oxc", "promise"]
+      "plugins": [
+        "eslint",
+        "typescript",
+        "unicorn",
+        "oxc",
+        "import",
+        "react",
+        "nextjs",
+        "jsx-a11y",
+        "promise"
+      ]
     },
     {
       "files": ["**/*.{test,spec}.{js,jsx,mjs,cjs,ts,tsx,mts,cts}"],
@@ -232,6 +277,24 @@
       "files": ["etc/oxlint/*.ts", ".oxlint/*.ts"],
       "rules": {
         "typescript/prefer-readonly-parameter-types": "off"
+      }
+    },
+    {
+      "files": [
+        "packages/ts/*/src/**/types/**",
+        "packages/ts/*/src/**/services/**",
+        "packages/ts/*/src/**/utils/**",
+        "packages/ts/utils/src/**"
+      ],
+      "rules": {
+        "eslint/no-restricted-globals": [
+          "error",
+          "fetch",
+          "process",
+          "window",
+          "document",
+          "localStorage"
+        ]
       }
     }
   ]

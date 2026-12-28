@@ -1,7 +1,11 @@
 {
   "$schema": "https://turbo.build/schema.json",
   "cacheDir": ".turbo/cache",
-  "globalDependencies": ["flake.lock", "tsconfig.json"],
+  "globalDependencies": [
+    "flake.lock",
+    "tsconfig.base.json",
+    "tsconfig.build.json"
+  ],
   "globalPassThroughEnv": [
     "NIX_CONFIG",
     "NIX_PATH",
@@ -17,10 +21,6 @@
     },
     "check": {
       "dependsOn": ["^build"],
-      "cache": false
-    },
-    "test": {
-      "dependsOn": ["build"],
       "cache": false
     },
     "build": {

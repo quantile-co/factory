@@ -9,7 +9,13 @@
     configFile = lib.mkOption {
       type = lib.types.path;
       default = ../../etc/typescript/tsconfig.base.json;
-      description = "TypeScript base configuration template.";
+      description = "TypeScript base configuration template: the compiler options every app and package extends.";
+    };
+
+    buildConfigFile = lib.mkOption {
+      type = lib.types.path;
+      default = ../../etc/typescript/tsconfig.build.json;
+      description = "TypeScript build configuration template: the options each package's tsconfig.build.json extends to write dist.";
     };
 
     withOverrides = lib.mkOption {

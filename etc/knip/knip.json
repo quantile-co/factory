@@ -1,4 +1,19 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "ignoreBinaries": ["nix"]
+  "includeEntryExports": true,
+  "ignoreBinaries": ["nix"],
+  "workspaces": {
+    ".": {
+      "entry": [".amp/plugins/*.ts", ".dependency-cruiser.ts"],
+      "includeEntryExports": false,
+      "vitest": {
+        "config": ["vitest.config.ts", "vitest.integration.config.ts"]
+      }
+    },
+    "packages/ts/*": {
+      "entry": ["src/scripts/*.ts"],
+      "project": ["src/**/*.{ts,tsx}"]
+    },
+    "apps/ts/*": {}
+  }
 }

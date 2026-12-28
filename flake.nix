@@ -28,16 +28,71 @@
             inherit source;
             mode = "copy";
           };
+          # Bun's release runtime for each target `bun build --compile` writes
+          # a binary for, named as Bun names the target. nixpkgs pins three;
+          # the other two are pinned here at the same version, so a Bun
+          # update needs their hashes updated.
+          bunRelease =
+            name: hash:
+            pkgs.fetchurl {
+              url = "https://github.com/oven-sh/bun/releases/download/bun-v${pkgs.bun.version}/${name}.zip";
+              inherit hash;
+            };
+          bunRuntimes =
+            pkgs.runCommand "bun-runtimes-${pkgs.bun.version}" { nativeBuildInputs = [ pkgs.unzip ]; }
+              ''
+                mkdir $out
+                unzip -p ${pkgs.bun.passthru.sources.x86_64-linux} '*/bun' > $out/linux-x64
+                unzip -p ${pkgs.bun.passthru.sources.aarch64-linux} '*/bun' > $out/linux-arm64
+                unzip -p ${pkgs.bun.passthru.sources.aarch64-darwin} '*/bun' > $out/darwin-arm64
+                unzip -p ${bunRelease "bun-darwin-x64-baseline" "sha256-1KFVrfv9CRVes7oFyeOlRPOSl9emhhbTx3WfZ6tcR9w="} '*/bun' > $out/darwin-x64
+                unzip -p ${bunRelease "bun-windows-x64-baseline" "sha256-DyDOZnTU8tvMjF1Z/fmfe6RfjDs2fg9Xgcv6MKHHjZk="} '*/bun.exe' > $out/windows-x64
+                chmod +x $out/*
+              '';
         in
         {
           quantile-co.factory = {
             github.workflows = {
-              build.npm.packages = {
-                "@quantile-co/factory-shared" = "packages/shared";
-                "@quantile-co/factory-cli" = "apps/cli";
-                "@quantile-co/factory-worker" = "apps/worker";
-                "@quantile-co/factory-amp" = "apps/amp";
-              };
+              # Every package is published at one version: each domain, the
+              # apps that ship, and the factory command's binary for each kind
+              # of computer.
+              build.npm.packages =
+                lib.genAttrs' [
+                  "artifacts"
+                  "audit"
+                  "brand"
+                  "build"
+                  "caches"
+                  "check"
+                  "config"
+                  "files"
+                  "github"
+                  "memory"
+                  "python"
+                  "renovate"
+                  "runner"
+                  "telemetry"
+                  "test"
+                  "utils"
+                ] (name: lib.nameValuePair "@quantile-co/factory-${name}" "packages/ts/${name}")
+                //
+                  lib.genAttrs'
+                    [
+                      "darwin-arm64"
+                      "darwin-x64"
+                      "linux-arm64"
+                      "linux-x64"
+                      "windows-x64"
+                    ]
+                    (
+                      platform:
+                      lib.nameValuePair "@quantile-co/factory-cli-${platform}" "apps/ts/cli/platforms/${platform}"
+                    )
+                // {
+                  "@quantile-co/factory-cli" = "apps/ts/cli";
+                  "@quantile-co/factory-worker" = "apps/ts/worker";
+                  "@quantile-co/factory-amp" = "apps/ts/amp";
+                };
               build.ghcr.factory-web = ".#web-image";
             };
 
@@ -106,14 +161,11 @@
                 factory.amp.nixcache.shellHook
                 factory.uv.shellHook
                 factory.turbo.shellHook
-                # Worker compiles with the pinned Bun's unpatched release
-                # runtime, which loads the system's /lib64 loader, so the
-                # binary runs on any glibc Linux, not only on Nix.
-                "export QUANTILE_FACTORY_BUN_RUNTIME=${
-                  pkgs.runCommand "bun-runtime" { nativeBuildInputs = [ pkgs.unzip ]; } ''
-                    unzip -j ${pkgs.bun.src} '*/bun' -d $out
-                  ''
-                }/bun"
+                # Worker and the factory command compile with the pinned Bun's
+                # unpatched release runtimes, one for each kind of computer.
+                # The Linux ones load the system's /lib64 loader, so the
+                # binaries run on any glibc Linux, not only on Nix.
+                "export QUANTILE_FACTORY_BUN_RUNTIMES=${bunRuntimes}"
               ];
               packages = [
                 pkgs.bash
@@ -131,6 +183,10 @@
                 pkgs.nodejs_26
                 pkgs.bun
                 pkgs.pnpm
+                # The Python seeds are tested on a small workspace.
+                pkgs.uv
+                factory.ruff.package
+                factory.mypy.package
                 pkgs.gh
                 pkgs.gitleaks
                 pkgs.actionlint
@@ -192,14 +248,13 @@
               ".editorconfig-checker.json" = copy factory.editorconfig.checker.configFile;
               ".markdownlint-cli2.jsonc" = copy factory.markdownlint-cli2.configFile;
               ".gitleaks.toml" = copy factory.gitleaks.configFile;
-              ".cz.toml" = copy factory.commitizen.configFile;
+              # Factory's own version files and tag differ from the seed's.
+              ".cz.toml" = {
+                source = factory.commitizen.configFile;
+                mode = "seed";
+              };
               ".shellcheckrc" = copy factory.shellcheck.configFile;
-              "statix.toml" = copy (
-                pkgs.writeText "statix.toml" ''
-                  # Prefer explicit, qualified package assignments in this repository.
-                  disabled = ["manual_inherit_from"]
-                ''
-              );
+              "statix.toml" = copy factory.statix.configFile;
               "taplo.toml" = copy factory.taplo.configFile;
               "trivy.yaml" = copy factory.trivy.configFile;
               "typos.toml" = copy factory.typos.configFile;
@@ -209,31 +264,45 @@
               ".oxlintrc.json" = copy factory.oxlint.configFile;
               ".oxlint/plugin.ts" = copy factory.oxlint.pluginFile;
               ".oxfmtrc.json" = copy factory.oxfmt.configFile;
+              "tsconfig.base.json" = copy factory.typescript.configFile;
+              "tsconfig.build.json" = copy factory.typescript.buildConfigFile;
+              # The root project: the tests of the Nix modules and the
+              # configuration written in TypeScript. Each app and package
+              # checks its own source.
               "tsconfig.json" = copy (
                 factory.typescript.withOverrides {
-                  compilerOptions = {
-                    module = "ESNext";
-                    moduleResolution = "Bundler";
-                    allowImportingTsExtensions = true;
-                    resolveJsonModule = true;
-                    types = [ "node" ];
-                  };
+                  compilerOptions.types = [ "node" ];
                   include = [
-                    "*.test.ts"
+                    "*.ts"
+                    ".dependency-cruiser.ts"
+                    ".amp/plugins/*.ts"
+                    ".oxlint/*.ts"
                     "nix/**/*.test.ts"
-                    "apps/**/*.ts"
-                    "packages/**/*.ts"
-                    "etc/oxlint/*.ts"
-                    "etc/pnpm/**/*.ts"
+                    "etc/**/*.ts"
                   ];
                   exclude = [
                     "**/dist/**"
                     "**/node_modules/**"
-                    # The factory web app is a Next.js project with its own tsconfig.
-                    "apps/web/**"
                   ];
                 }
               );
+              ".pnpmfile.mjs" = copy factory.pnpm.pnpmfile;
+              ".dependency-cruiser.ts" = {
+                source = factory.dependency-cruiser.configFile;
+                mode = "seed";
+              };
+              "knip.json" = {
+                source = factory.knip.configFile;
+                mode = "seed";
+              };
+              "vitest.config.ts" = {
+                source = factory.vitest.configFile;
+                mode = "seed";
+              };
+              "vitest.integration.config.ts" = {
+                source = factory.vitest.integrationConfigFile;
+                mode = "seed";
+              };
               ".github/actionlint.yaml" = copy factory.actionlint.configFile;
               ".github/workflows/check.yaml" = copy factory.github.workflows.check.configFile;
               ".github/workflows/audit.yaml" = copy factory.github.workflows.audit.configFile;
@@ -281,6 +350,7 @@
         cli = ./nix/cli;
         clickhousectl = ./nix/clickhousectl;
         commitizen = ./nix/commitizen;
+        dependency-cruiser = ./nix/dependency-cruiser;
         direnv = ./nix/direnv;
         editorconfig = ./nix/editorconfig;
         emscripten = ./nix/emscripten;
@@ -303,12 +373,14 @@
         prettier = ./nix/prettier;
         protoc = ./nix/protoc;
         pylint = ./nix/pylint;
+        python = ./nix/python;
         readme = ./nix/readme;
         renovate = ./nix/renovate;
         resend-cli = ./nix/resend-cli;
         ruff = ./nix/ruff;
         semgrep = ./nix/semgrep;
         shellcheck = ./nix/shellcheck;
+        statix = ./nix/statix;
         taplo = ./nix/taplo;
         trivy = ./nix/trivy;
         turbo = ./nix/turbo;
@@ -316,6 +388,7 @@
         typos = ./nix/typos;
         uv = ./nix/uv;
         vale = ./nix/vale;
+        vitest = ./nix/vitest;
         web = ./nix/web;
         yamllint = ./nix/yamllint;
       };

@@ -1,0 +1,71 @@
+{
+  "name": "@quantile-co/factory-check",
+  "version": "0.9.1",
+  "license": "MIT",
+  "description": "Factory's repository checks, Check squared, and the factory app's routes.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/quantile-co/factory.git",
+    "directory": "packages/ts/check"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    "./types/*.ts": {
+      "build": "./dist/types/*.d.ts",
+      "default": "./src/types/*.ts"
+    },
+    "./services/*.ts": {
+      "build": "./dist/services/*.d.ts",
+      "default": "./src/services/*.ts"
+    },
+    "./amp/*.ts": {
+      "build": "./dist/amp/*.d.ts",
+      "default": "./src/amp/*.ts"
+    },
+    "./cli/*.ts": {
+      "build": "./dist/cli/*.d.ts",
+      "default": "./src/cli/*.ts"
+    },
+    "./jobs/*.ts": {
+      "build": "./dist/jobs/*.d.ts",
+      "default": "./src/jobs/*.ts"
+    },
+    "./routes/*.ts": {
+      "build": "./dist/routes/*.d.ts",
+      "default": "./src/routes/*.ts"
+    }
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "check": "tsc"
+  },
+  "dependencies": {
+    "@quantile-co/factory-artifacts": "workspace:*",
+    "@quantile-co/factory-caches": "workspace:*",
+    "@quantile-co/factory-config": "workspace:*",
+    "@quantile-co/factory-github": "workspace:*",
+    "@quantile-co/factory-runner": "workspace:*",
+    "@quantile-co/factory-telemetry": "workspace:*",
+    "@quantile-co/factory-utils": "workspace:*",
+    "commander": "15.1.0"
+  },
+  "peerDependencies": {
+    "@ampcode/plugin": "0.0.0-20261217001202-gded3075"
+  },
+  "peerDependenciesMeta": {
+    "@ampcode/plugin": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@ampcode/plugin": "0.0.0-20261217001202-gded3075"
+  }
+}

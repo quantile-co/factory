@@ -1,0 +1,30 @@
+{
+  "name": "@quantile-co/factory-utils",
+  "version": "0.9.1",
+  "license": "MIT",
+  "description": "Factory's errors: AppError and the kinds an entry point turns into a status or an exit code.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/quantile-co/factory.git",
+    "directory": "packages/ts/utils"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    "./*.ts": {
+      "build": "./dist/*.d.ts",
+      "default": "./src/*.ts"
+    }
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "check": "tsc"
+  }
+}

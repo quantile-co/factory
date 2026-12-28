@@ -1,0 +1,45 @@
+{
+  "name": "@quantile-co/factory-build",
+  "version": "0.9.1",
+  "license": "MIT",
+  "description": "Factory's Build workflow: what each Push job pushes, and the pushes.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/quantile-co/factory.git",
+    "directory": "packages/ts/build"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    "./types/*.ts": {
+      "build": "./dist/types/*.d.ts",
+      "default": "./src/types/*.ts"
+    },
+    "./services/*.ts": {
+      "build": "./dist/services/*.d.ts",
+      "default": "./src/services/*.ts"
+    },
+    "./jobs/*.ts": {
+      "build": "./dist/jobs/*.d.ts",
+      "default": "./src/jobs/*.ts"
+    }
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "check": "tsc"
+  },
+  "dependencies": {
+    "@quantile-co/factory-artifacts": "workspace:*",
+    "@quantile-co/factory-caches": "workspace:*",
+    "@quantile-co/factory-config": "workspace:*",
+    "@quantile-co/factory-runner": "workspace:*",
+    "@quantile-co/factory-utils": "workspace:*"
+  }
+}

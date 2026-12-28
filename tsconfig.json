@@ -1,22 +1,26 @@
 {
   "compilerOptions": {
     "allowImportingTsExtensions": true,
+    "esModuleInterop": true,
+    "isolatedModules": true,
     "module": "ESNext",
+    "moduleDetection": "force",
     "moduleResolution": "Bundler",
     "noEmit": true,
+    "noUncheckedIndexedAccess": true,
     "resolveJsonModule": true,
     "skipLibCheck": true,
     "strict": true,
     "target": "ES2022",
     "types": ["node"]
   },
-  "exclude": ["**/dist/**", "**/node_modules/**", "apps/web/**"],
+  "exclude": ["**/dist/**", "**/node_modules/**"],
   "include": [
-    "*.test.ts",
+    "*.ts",
+    ".dependency-cruiser.ts",
+    ".amp/plugins/*.ts",
+    ".oxlint/*.ts",
     "nix/**/*.test.ts",
-    "apps/**/*.ts",
-    "packages/**/*.ts",
-    "etc/oxlint/*.ts",
-    "etc/pnpm/**/*.ts"
+    "etc/**/*.ts"
   ]
 }

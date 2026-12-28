@@ -1,0 +1,39 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "includeEntryExports": true,
+  "ignoreBinaries": ["amp", "nix", "nixcache", "nsc", "semgrep", "shellcheck"],
+  "ignoreDependencies": [
+    "@arethetypeswrong/cli",
+    "oxlint",
+    "oxlint-tsgolint",
+    "publint"
+  ],
+  "workspaces": {
+    ".": {
+      "entry": [
+        ".amp/plugins/*.ts",
+        ".dependency-cruiser.ts",
+        "etc/**/*.{ts,mjs}",
+        "vercel.ts"
+      ],
+      "ignore": [".semgrep/tests/**", "nix/semgrep/fixtures/**"],
+      "includeEntryExports": false,
+      "vitest": {
+        "config": ["vitest.config.ts", "vitest.integration.config.ts"]
+      }
+    },
+    "packages/ts/*": {
+      "project": ["src/**/*.{ts,tsx}"]
+    },
+    "apps/ts/amp": {
+      "includeEntryExports": false
+    },
+    "apps/ts/cli": {
+      "entry": ["src/index.ts", "src/launcher.ts"]
+    },
+    "apps/ts/web": {},
+    "apps/ts/worker": {
+      "entry": ["src/index.ts"]
+    }
+  }
+}

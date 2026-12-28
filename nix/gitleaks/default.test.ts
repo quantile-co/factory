@@ -26,7 +26,10 @@ it("allows a Namespace Vault ID as the Nix cache signing secret, and nothing els
     );
     if (built.error) throw built.error;
     expect(built.status, built.stderr).toBe(0);
-    const { config, bin } = JSON.parse(built.stdout) as Record<string, string>;
+    const { config, bin } = JSON.parse(built.stdout) as {
+      config: string;
+      bin: string;
+    };
     const leaks = (text: string) => {
       const dir = mkdtempSync(join(work, "scan-"));
       writeFileSync(join(dir, "file"), `${text}\n`);

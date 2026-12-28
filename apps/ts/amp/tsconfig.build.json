@@ -1,0 +1,11 @@
+{
+  // Writes the plugin's declarations, dist/index.d.ts, so a repository's
+  // .amp/plugins/factory.ts type-checks. Bun writes the code beside them.
+  "extends": "../../../tsconfig.build.json",
+  "compilerOptions": {
+    "emitDeclarationOnly": true,
+    "outDir": "dist",
+    "rootDir": "src"
+  },
+  "include": ["src"]
+}

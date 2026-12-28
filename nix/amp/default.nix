@@ -34,19 +34,19 @@ in
       configFile = lib.mkOption {
         type = lib.types.package;
         readOnly = true;
-        default = pkgs.writeText "factory-amp-nixcache.json" (
+        default = pkgs.writeText "factory-nixcache.json" (
           builtins.toJSON {
             inherit (nixcache) tenant publicKey port;
             inherit (cfg.nixcache) audience;
           }
         );
-        description = "The reader config `factory amp nixcache` reads.";
+        description = "The reader config `factory nixcache` reads.";
       };
       shellHook = lib.mkOption {
         type = lib.types.lines;
         readOnly = true;
-        default = "export QUANTILE_FACTORY_AMP_NIXCACHE=${cfg.nixcache.configFile}";
-        description = "Exports the reader config for `factory amp nixcache`.";
+        default = "export QUANTILE_FACTORY_NIXCACHE_CONFIG=${cfg.nixcache.configFile}";
+        description = "Exports the reader config for `factory nixcache`.";
       };
     };
   };

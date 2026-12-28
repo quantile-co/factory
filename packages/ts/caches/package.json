@@ -1,0 +1,36 @@
+{
+  "name": "@quantile-co/factory-caches",
+  "version": "0.9.1",
+  "license": "MIT",
+  "description": "Factory's workflow caches: the signed manifest, the volume check, Sign and the orb's Nix cache reader.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/quantile-co/factory.git",
+    "directory": "packages/ts/caches"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    "./*.ts": {
+      "build": "./dist/*.d.ts",
+      "default": "./src/*.ts"
+    }
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "check": "tsc"
+  },
+  "dependencies": {
+    "@quantile-co/factory-artifacts": "workspace:*",
+    "@quantile-co/factory-config": "workspace:*",
+    "@quantile-co/factory-runner": "workspace:*",
+    "commander": "15.1.0"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  // How a domain package becomes JavaScript and declarations for publishing.
+  // Each package's tsconfig.build.json extends this and names its src and dist.
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    // Another domain is read from its dist, the way an outside user gets it:
+    // see "exports" in a package.json.
+    "customConditions": ["build"],
+    "declaration": true,
+    "incremental": false,
+    "noEmit": false,
+    // "../services/evaluate.ts" becomes "../services/evaluate.js" in dist.
+    "rewriteRelativeImportExtensions": true,
+    "types": ["node"]
+  }
+}

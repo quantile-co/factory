@@ -1,8 +1,30 @@
 { lib, pkgs, ... }:
 let
   root = ../..;
-  # The workspace manifests pnpm needs to read the lockfile, and the source
-  # Web builds from: itself and the Shared package it imports.
+  # Every package in the workspace, which pnpm needs a manifest for to read
+  # the lockfile.
+  workspace =
+    map (name: "packages/ts/${name}") (lib.attrNames (builtins.readDir (root + "/packages/ts")))
+    ++ map (name: "apps/ts/cli/platforms/${name}") (
+      lib.attrNames (builtins.readDir (root + "/apps/ts/cli/platforms"))
+    )
+    ++ [
+      "apps/ts/amp"
+      "apps/ts/cli"
+      "apps/ts/worker"
+    ];
+  # The domains Web's routes load, which Next compiles from their source:
+  # check and every domain check uses.
+  domains = [
+    "artifacts"
+    "caches"
+    "check"
+    "config"
+    "github"
+    "runner"
+    "telemetry"
+    "utils"
+  ];
   src = lib.fileset.toSource {
     inherit root;
     fileset = lib.fileset.unions (
@@ -10,25 +32,25 @@ let
         (root + "/package.json")
         (root + "/pnpm-lock.yaml")
         (root + "/pnpm-workspace.yaml")
-        (root + "/tsconfig.json")
-        (root + "/apps/web")
-        (root + "/packages/shared/src")
+        (root + "/.pnpmfile.mjs")
+        (root + "/tsconfig.base.json")
+        (root + "/apps/ts/web")
       ]
-      ++ map (directory: root + "/${directory}/package.json") [
-        "apps/amp"
-        "apps/cli"
-        "apps/worker"
-        "packages/shared"
-      ]
+      ++ map (directory: root + "/${directory}/package.json") workspace
+      ++ map (name: root + "/packages/ts/${name}/src") domains
     );
   };
   # Next's standalone server and its traced packages, built from the
   # lockfile: pnpm installs Web's dependencies, pinned by one hash.
   standalone = pkgs.stdenvNoCC.mkDerivation (finalAttrs: {
     pname = "factory-web";
-    version = (lib.importJSON (root + "/apps/web/package.json")).version;
+    version = (lib.importJSON (root + "/apps/ts/web/package.json")).version;
     inherit src;
-    pnpmWorkspaces = [ "@quantile-co/factory-web" ];
+    # Web and the domains it compiles, each with its own dependencies.
+    pnpmWorkspaces = [
+      "@quantile-co/factory-web"
+    ]
+    ++ map (name: "@quantile-co/factory-${name}") domains;
     pnpmDeps = pkgs.fetchPnpmDeps {
       inherit (finalAttrs)
         pname
@@ -38,7 +60,7 @@ let
         ;
       inherit (pkgs) pnpm;
       fetcherVersion = 5;
-      hash = "sha256-B9Pq7xb2eELQY4Z/9K/Jt4ey+ScBiXZ3uJ1TlohPva0=";
+      hash = "sha256-xuePyDwXHHgW0CZ4hYZIFzOEX/AUKRcartT6Hqk5d88=";
     };
     nativeBuildInputs = [
       pkgs.nodejs_26
@@ -53,8 +75,8 @@ let
     '';
     installPhase = ''
       runHook preInstall
-      cp -r apps/web/.next/standalone "$out"
-      cp -r apps/web/.next/static "$out/apps/web/.next/static"
+      cp -r apps/ts/web/.next/standalone "$out"
+      cp -r apps/ts/web/.next/static "$out/apps/ts/web/.next/static"
       runHook postInstall
     '';
   });
@@ -70,9 +92,9 @@ in
       config = {
         Cmd = [
           (lib.getExe pkgs.nodejs_26)
-          "/app/apps/web/server.js"
+          "/app/apps/ts/web/server.js"
         ];
-        WorkingDir = "/app/apps/web";
+        WorkingDir = "/app/apps/ts/web";
         Env = [
           "NODE_ENV=production"
           "PORT=3000"

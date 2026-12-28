@@ -1,0 +1,41 @@
+{
+  "name": "@quantile-co/factory-cli",
+  "version": "0.9.1",
+  "license": "MIT",
+  "description": "The factory command: repository checks. A small launcher that runs the binary Bun compiled for this kind of computer.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/quantile-co/factory.git",
+    "directory": "apps/ts/cli"
+  },
+  "bin": {
+    "factory": "./dist/factory.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "scripts": {
+    "build": "bun build src/launcher.ts --target=node --outfile dist/factory.js && for target in linux-x64 linux-arm64 darwin-x64 darwin-arm64 windows-x64; do bun build src/index.ts --compile --compile-executable-path=\"$QUANTILE_FACTORY_BUN_RUNTIMES/$target\" --no-compile-autoload-dotenv --no-compile-autoload-bunfig --target=\"bun-$target\" --outfile \"platforms/$target/factory\" || exit; done",
+    "check": "tsc"
+  },
+  "optionalDependencies": {
+    "@quantile-co/factory-cli-linux-x64": "workspace:*",
+    "@quantile-co/factory-cli-linux-arm64": "workspace:*",
+    "@quantile-co/factory-cli-darwin-x64": "workspace:*",
+    "@quantile-co/factory-cli-darwin-arm64": "workspace:*",
+    "@quantile-co/factory-cli-windows-x64": "workspace:*"
+  },
+  "devDependencies": {
+    "@quantile-co/factory-caches": "workspace:*",
+    "@quantile-co/factory-check": "workspace:*",
+    "@quantile-co/factory-files": "workspace:*",
+    "@quantile-co/factory-python": "workspace:*",
+    "@quantile-co/factory-runner": "workspace:*",
+    "commander": "15.1.0"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  }
+}

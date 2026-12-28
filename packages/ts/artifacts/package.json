@@ -1,0 +1,33 @@
+{
+  "name": "@quantile-co/factory-artifacts",
+  "version": "0.9.1",
+  "license": "MIT",
+  "description": "The artifact store Factory's jobs pass files through: the unsigned and signed areas.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/quantile-co/factory.git",
+    "directory": "packages/ts/artifacts"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    "./*.ts": {
+      "build": "./dist/*.d.ts",
+      "default": "./src/*.ts"
+    }
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "check": "tsc"
+  },
+  "dependencies": {
+    "@quantile-co/factory-runner": "workspace:*"
+  }
+}

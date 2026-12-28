@@ -1,0 +1,37 @@
+{
+  "name": "@quantile-co/factory-amp",
+  "version": "0.9.1",
+  "license": "MIT",
+  "description": "Factory's Amp plugin, bundled into one file, dist/index.js, with no dependencies, and its declarations in dist/index.d.ts.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/quantile-co/factory.git",
+    "directory": "apps/ts/amp"
+  },
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "scripts": {
+    "build": "bun build --target=bun --external @ampcode/plugin src/index.ts --outfile dist/index.js && tsc -p tsconfig.build.json",
+    "check": "tsc"
+  },
+  "devDependencies": {
+    "@ampcode/plugin": "0.0.0-20261217001202-gded3075",
+    "@quantile-co/factory-check": "workspace:*",
+    "@quantile-co/factory-memory": "workspace:*"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      }
+    }
+  }
+}

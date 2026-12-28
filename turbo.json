@@ -1,7 +1,11 @@
 {
   "$schema": "https://turbo.build/schema.json",
   "cacheDir": ".turbo/cache",
-  "globalDependencies": ["flake.lock", "tsconfig.json"],
+  "globalDependencies": [
+    "flake.lock",
+    "tsconfig.base.json",
+    "tsconfig.build.json"
+  ],
   "globalPassThroughEnv": [
     "NIX_CONFIG",
     "NIX_PATH",
@@ -23,10 +27,6 @@
       "dependsOn": ["^build"],
       "cache": false
     },
-    "test": {
-      "dependsOn": ["build"],
-      "cache": false
-    },
     "build": {
       "dependsOn": ["^build"],
       "passThroughEnv": ["OTEL_*"],
@@ -39,13 +39,13 @@
     },
     "@quantile-co/factory-worker#build": {
       "dependsOn": ["^build"],
-      "passThroughEnv": ["QUANTILE_FACTORY_BUN_RUNTIME"],
+      "passThroughEnv": ["QUANTILE_FACTORY_BUN_RUNTIMES"],
       "outputs": ["dist/**"]
     },
     "@quantile-co/factory-cli#build": {
       "dependsOn": ["^build"],
-      "passThroughEnv": ["QUANTILE_FACTORY_BUN_RUNTIME"],
-      "outputs": ["dist/**"]
+      "passThroughEnv": ["QUANTILE_FACTORY_BUN_RUNTIMES"],
+      "outputs": ["dist/**", "platforms/*/factory", "platforms/*/factory.exe"]
     }
   }
 }

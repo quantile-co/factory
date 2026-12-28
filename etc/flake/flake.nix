@@ -62,7 +62,26 @@
               "pnpm-workspace.yaml" = seed tools.pnpm.workspaceFile;
               "turbo.json" = seed tools.turbo.configFile;
               "factory.json" = seed tools.flake.factoryJsonFile;
-              "tsconfig.json" = seed tools.typescript.configFile;
+              "tsconfig.base.json" = copy tools.typescript.configFile;
+              "tsconfig.build.json" = copy tools.typescript.buildConfigFile;
+              # The root project: the configuration written in TypeScript.
+              # Each app and package checks its own source.
+              "tsconfig.json" = seed (
+                tools.typescript.withOverrides {
+                  compilerOptions.types = [ "node" ];
+                  include = [
+                    "*.ts"
+                    ".dependency-cruiser.ts"
+                    ".amp/plugins/*.ts"
+                    ".oxlint/*.ts"
+                  ];
+                }
+              );
+              ".pnpmfile.mjs" = copy tools.pnpm.pnpmfile;
+              ".dependency-cruiser.ts" = seed tools.dependency-cruiser.configFile;
+              "knip.json" = seed tools.knip.configFile;
+              "vitest.config.ts" = seed tools.vitest.configFile;
+              "vitest.integration.config.ts" = seed tools.vitest.integrationConfigFile;
             };
           };
         };
