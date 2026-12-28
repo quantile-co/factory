@@ -5,6 +5,7 @@
 import { configFlag } from "../../services/repository.ts";
 import type { RepositoryCheck } from "../../services/run.ts";
 import { forEachFile, pythonFiles } from "../../types/check.ts";
+import { pythonTool } from "../project-tool.ts";
 
 const workspace = ["apps/py/", "packages/py/"];
 
@@ -14,7 +15,8 @@ const packaged = (file: string): boolean =>
 export const mypy: RepositoryCheck = {
   name: "mypy",
   paths: pythonFiles,
-  run: ({ repository, tool, paths }) => {
+  run: (project) => {
+    const { repository, tool, paths } = project;
     const files = repository.files(paths, true);
     const flags = [
       ...configFlag(repository, "--config-file", "mypy.ini"),
@@ -29,14 +31,7 @@ export const mypy: RepositoryCheck = {
     ];
     forEachFile(runs, (file) => {
       if (file === "")
-        tool.run("uv", [
-          "run",
-          "--all-packages",
-          "mypy",
-          ...flags,
-          "--",
-          ...packages,
-        ]);
+        pythonTool(project, "mypy", [...flags, "--", ...packages]);
       else
         tool.run("mypy", [
           ...flags,

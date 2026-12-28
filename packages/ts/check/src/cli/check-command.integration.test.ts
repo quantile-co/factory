@@ -531,6 +531,52 @@ it("runs the files and python-rules checks with the functions the factory comman
   expect(roots).toEqual([`files ${top}`, `python-rules ${top}`]);
 });
 
+it("runs the Python tools from the uv workspace's environment, never from PATH", () => {
+  list("mypy", "pylint", "import-linter", "vulture", "deptry");
+  // A repository without Python runs none of them, with no uv at all.
+  const typescriptOnly = check([]);
+  expect(typescriptOnly.status, typescriptOnly.stderr).toBe(0);
+  expect(typescriptOnly.calls).toEqual([]);
+  write("pyproject.toml", "");
+  write("packages/py/one/pyproject.toml", "");
+  write("packages/py/one/src/one/main.py", "");
+  // The fake uv runs the launcher the way Python would: it finds the tool
+  // only in UV_TOOLS, the environment's own programs.
+  script(
+    "uv",
+    `[ "$4" = -c ] && shift 5 || shift 7
+case " $UV_TOOLS " in *" $1 "*) ;; *) exit 127 ;; esac
+[ "$1" = "$UV_FAILS" ] && exit 3
+printf '["%s"]\\n' "$*" >> "$REPO_LOG"`,
+  );
+  const passed = check([], {
+    UV_TOOLS: "mypy pylint lint-imports vulture deptry",
+  });
+  expect(passed.status, passed.stderr).toBe(0);
+  expect(passed.tools).toEqual([
+    "mypy --cache-dir /dev/null -- packages/py/one/src/one/main.py",
+    "pylint --recursive=y -- packages/py",
+    "lint-imports",
+    "vulture",
+    "deptry src",
+  ]);
+  // mypy on PATH does not count: the project's environment lacks it.
+  fake("mypy");
+  const missing = check([], { UV_TOOLS: "pylint" });
+  expect(missing.status).toBe(1);
+  expect(missing.stderr).toBe(
+    "mypy is not installed; install it or remove mypy from factory.json",
+  );
+  expect(missing.calls).toEqual([]);
+  // A tool that fails is named, not uv.
+  const failed = check(["--only", "pylint"], {
+    UV_TOOLS: "pylint",
+    UV_FAILS: "pylint",
+  });
+  expect(failed.status).toBe(3);
+  expect(failed.stderr).toBe("pylint failed");
+});
+
 it("runs the structure and packaging checks through pnpm", () => {
   list("dependency-cruiser", "knip", "publint", "attw");
   write(".dependency-cruiser.ts", "export default {};\n");
@@ -547,6 +593,16 @@ it("runs the structure and packaging checks through pnpm", () => {
     JSON.stringify({ name: "hidden", version: "1.0.0", private: true }),
   );
   git("add", ".");
+  // A dev dependency the repository has not installed is not installed,
+  // though pnpm itself is there.
+  const bare = check([]);
+  expect(bare.status).toBe(1);
+  expect(bare.stderr).toBe(
+    "depcruise is not installed; install it or remove dependency-cruiser from factory.json",
+  );
+  expect(bare.calls).toEqual([]);
+  for (const tool of ["depcruise", "knip", "publint", "attw"])
+    write(`node_modules/.bin/${tool}`, "");
   // Like pnpm, the fake writes a tarball where `pack` is told to.
   writeFileSync(
     join(tools, "pnpm"),

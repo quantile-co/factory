@@ -1,9 +1,10 @@
 // TypeScript: the root project type-checks.
 import type { RepositoryCheck } from "../../services/run.ts";
+import { nodeTool } from "../project-tool.ts";
 
 export const typescript: RepositoryCheck = {
   name: "typescript",
-  run: ({ tool }) => {
-    tool.run("pnpm", ["exec", "tsc", "--noEmit"]);
+  run: (project) => {
+    nodeTool(project, "tsc", ["--noEmit"]);
   },
 };

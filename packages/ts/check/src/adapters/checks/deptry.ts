@@ -2,6 +2,7 @@
 // every dependency is used. One package at a time.
 import type { RepositoryCheck } from "../../services/run.ts";
 import { forEachFile } from "../../types/check.ts";
+import { pythonTool } from "../project-tool.ts";
 
 const manifest = "/pyproject.toml";
 
@@ -11,15 +12,10 @@ export const deptry: RepositoryCheck = {
     ":(glob)apps/py/*/pyproject.toml",
     ":(glob)packages/py/*/pyproject.toml",
   ],
-  run: ({ repository, tool, paths }) => {
+  run: (project) => {
+    const { repository, paths } = project;
     forEachFile(repository.files(paths, true), (file) => {
-      tool.run("uv", [
-        "run",
-        "--directory",
-        file.slice(0, -manifest.length),
-        "deptry",
-        "src",
-      ]);
+      pythonTool(project, "deptry", ["src"], file.slice(0, -manifest.length));
     });
   },
 };
