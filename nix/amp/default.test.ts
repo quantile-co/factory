@@ -56,7 +56,7 @@ it.each(["setup", "resume"] as const)(
 );
 
 it("setup installs, then syncs skills, stops on failure and retires the old plugin and synced skills", () => {
-  for (const failure of ["install", "skills:sync", ""]) {
+  for (const failure of ["install", "skills", ""]) {
     const { home, repo, tool, run } = hook("setup");
     try {
       tool(
@@ -67,7 +67,7 @@ it("setup installs, then syncs skills, stops on failure and retires the old plug
         "pnpm",
         `case "$*" in
   'install --frozen-lockfile') test "$FAIL" != install || exit 17; echo install >> "$HOME/order" ;;
-  'run --if-present skills:sync') test "$FAIL" != skills:sync || exit 17; echo skills >> "$HOME/order" ;;
+  'run --if-present skills') test "$FAIL" != skills || exit 17; echo skills >> "$HOME/order" ;;
   *) exit 92 ;;
 esac`,
       );
@@ -90,9 +90,7 @@ esac`,
         ? readFileSync(join(home, "order"), "utf8")
         : "";
       expect(order).toBe(
-        { install: "", "skills:sync": "install\n", "": "install\nskills\n" }[
-          failure
-        ],
+        { install: "", skills: "install\n", "": "install\nskills\n" }[failure],
       );
       expect(existsSync(join(skills, "synced"))).toBe(false);
       expect(readFileSync(join(skills, "owned/SKILL.md"), "utf8")).toBe(

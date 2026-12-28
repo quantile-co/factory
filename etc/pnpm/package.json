@@ -8,12 +8,14 @@
     "check": "turbo run check && factory check",
     "test": "pnpm run check && vitest run && vitest run --config vitest.integration.config.ts",
     "build": "turbo run build",
+    "bump": "cz bump",
     "prepare": "husky",
-    "skills:sync": "skills sync --agent amp --copy --yes --no-telemetry --no-frozen-lockfile --no-gitignore --no-remote --include '@quantile-co/factory-*'"
+    "skills": "skills sync --agent amp --copy --yes --no-telemetry --no-frozen-lockfile --no-gitignore --no-remote --include '@quantile-co/factory-*'"
   },
   "devDependencies": {
     "@oxlint/plugins": "1.97.0",
     "@quantile-co/factory-amp": "0.9.1",
+    "@quantile-co/factory-brand": "0.9.1",
     "@quantile-co/factory-cli": "0.9.1",
     "@types/node": "26.6.12",
     "dependency-cruiser": "18.9.1",

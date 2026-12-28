@@ -25,4 +25,4 @@ command -v direnv >/dev/null ||
 direnv allow .
 direnv exec . pnpm install --frozen-lockfile
 # Copy the skills Factory's packages ship into .agents/skills, where Amp finds them.
-direnv exec . pnpm run --if-present skills:sync
+direnv exec . pnpm run --if-present skills

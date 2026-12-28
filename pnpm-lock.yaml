@@ -196,6 +196,9 @@ importers:
       '@quantile-co/factory-amp':
         specifier: workspace:*
         version: link:apps/ts/amp
+      '@quantile-co/factory-brand':
+        specifier: workspace:*
+        version: link:packages/ts/brand
       '@quantile-co/factory-cli':
         specifier: workspace:*
         version: link:apps/ts/cli

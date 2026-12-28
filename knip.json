@@ -1,9 +1,18 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "includeEntryExports": true,
-  "ignoreBinaries": ["amp", "nix", "nixcache", "nsc", "semgrep", "shellcheck"],
+  "ignoreBinaries": [
+    "amp",
+    "cz",
+    "nix",
+    "nixcache",
+    "nsc",
+    "semgrep",
+    "shellcheck"
+  ],
   "ignoreDependencies": [
     "@arethetypeswrong/cli",
+    "@quantile-co/factory-brand",
     "oxlint",
     "oxlint-tsgolint",
     "publint"
