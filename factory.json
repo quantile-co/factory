@@ -21,6 +21,7 @@
     "shfmt",
     "markdown",
     "actionlint",
+    "zizmor",
     "semgrep-tests",
     "semgrep",
     "trivy",

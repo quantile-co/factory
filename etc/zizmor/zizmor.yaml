@@ -1,0 +1,7 @@
+rules:
+  unpinned-uses:
+    config:
+      policies:
+        # Every action is named by its commit, GitHub's own included. A tag
+        # can move to other code; Renovate moves the commit and its comment.
+        "*": hash-pin

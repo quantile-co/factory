@@ -196,6 +196,7 @@
                 pkgs.gh
                 pkgs.gitleaks
                 pkgs.actionlint
+                factory.zizmor.package
                 pkgs.semgrep
                 pkgs.shellcheck
                 pkgs.shfmt
@@ -361,6 +362,7 @@
               "pylint.toml" = copy factory.pylint.configFile;
               "conftest.py" = copy factory.python.conftestFile;
               ".github/actionlint.yaml" = copy factory.actionlint.configFile;
+              ".github/zizmor.yaml" = copy factory.zizmor.configFile;
               ".github/workflows/check.yaml" = copy factory.github.workflows.check.configFile;
               ".github/workflows/audit.yaml" = copy factory.github.workflows.audit.configFile;
               ".github/workflows/test.yaml" = copy factory.github.workflows.test.configFile;
@@ -451,6 +453,7 @@
         vitest = ./nix/vitest;
         web = ./nix/web;
         yamllint = ./nix/yamllint;
+        zizmor = ./nix/zizmor;
       };
 
       templates.default = {

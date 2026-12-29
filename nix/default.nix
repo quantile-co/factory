@@ -53,6 +53,7 @@
     ./vitest
     ./web
     ./yamllint
+    ./zizmor
   ];
   _module.args = {
     llmAgents = factoryInputs.llm-agents;

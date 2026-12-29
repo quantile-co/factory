@@ -486,6 +486,31 @@ echo "$CONFTEST_RESULTS"`,
   expect(evaluated.status, evaluated.stderr).toBe(0);
 });
 
+it("audits workflow, action and Dependabot files offline, with the repository's zizmor config when it has one", () => {
+  list("zizmor");
+  fake("zizmor");
+  // No workflow or action file: zizmor would fail on an empty selection.
+  write(".github/renovate.json", "{}\n");
+  expect(check([]).calls).toEqual([]);
+  write(".github/workflows/check.yaml", "name: Check\n");
+  write(".github/actions/setup/action.yml", "name: Setup\n");
+  write(".github/dependabot.yml", "version: 2\n");
+  const flags = ["--offline", "--no-progress", "--quiet"];
+  const files = [
+    ".github/actions/setup/action.yml",
+    ".github/dependabot.yml",
+    ".github/workflows/check.yaml",
+  ];
+  expect(check([]).calls).toEqual([["zizmor", ...flags, "--", ...files]]);
+  write(".github/zizmor.yaml", "rules: {}\n");
+  const configured = check([], { FAIL_ZIZMOR: "14" });
+  // zizmor's exit code for a high finding.
+  expect(configured.status).toBe(14);
+  expect(configured.calls).toEqual([
+    ["zizmor", ...flags, "--config", ".github/zizmor.yaml", "--", ...files],
+  ]);
+});
+
 it("fails on each smell in Qlty's report, since Qlty exits 0 with smells", () => {
   list("qlty-smells");
   script(

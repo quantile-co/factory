@@ -56,6 +56,7 @@ import { vulture } from "./checks/vulture.ts";
 import { wabt } from "./checks/wabt.ts";
 import { wasmTools } from "./checks/wasm-tools.ts";
 import { yamllint } from "./checks/yamllint.ts";
+import { zizmor } from "./checks/zizmor.ts";
 
 export const checkCatalog: readonly RepositoryCheck[] = [
   gitleaks,
@@ -79,6 +80,7 @@ export const checkCatalog: readonly RepositoryCheck[] = [
   shfmt,
   markdown,
   actionlint,
+  zizmor,
   semgrepTests,
   semgrep,
   trivy,
