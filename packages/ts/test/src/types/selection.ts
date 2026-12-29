@@ -13,7 +13,8 @@ import { AppError } from "@quantile-co/factory-utils/errors.ts";
 const kinds = ["unit", "integration", "system", "all", "e2e"] as const;
 export type Kind = (typeof kinds)[number];
 /** The kinds that call our code from a test; each has its own config file. */
-type CodeKind = Exclude<Kind, "e2e">;
+export const codeKinds = ["unit", "integration", "system", "all"] as const;
+export type CodeKind = (typeof codeKinds)[number];
 
 /**
  * bombadil: clicks around the web app at random and checks its rules.
@@ -47,6 +48,11 @@ export interface Repository {
   readonly python?: PythonTests | undefined;
   /** The E2E tools the repository has set up; without this, none. */
   readonly e2e?: readonly E2eTool[] | undefined;
+  /**
+   * The kinds whose mutation run has no TypeScript file to change, such as
+   * system in a repository that has no entry point yet; without this, none.
+   */
+  readonly nothingToMutate?: readonly CodeKind[] | undefined;
 }
 
 /**
@@ -67,6 +73,11 @@ export interface PythonTests {
   };
   /** The folders, from the root, of the packages mutmut is set up for. */
   readonly mutated: readonly string[];
+  /**
+   * The kinds that have Python code of their own to measure. coverage.py
+   * fails a report that has no file in it, so the others get none.
+   */
+  readonly measured: readonly CodeKind[];
 }
 
 /** One run of a dev dependency the repository installs. */
@@ -86,6 +97,10 @@ export interface Step {
    * below this percentage. mutmut has no way of its own to fail a run.
    */
   readonly mutationGate?: number;
+  /** What the tool exits with when it found no test, where that passes. */
+  readonly noTestsExit?: number;
+  /** Why the run does not happen; a run without this happens. */
+  readonly skipped?: string;
   /** Variables the run adds to the command's own. */
   readonly env: Readonly<Record<string, string>>;
   /**
@@ -115,18 +130,33 @@ function configFile(tool: string, kind: CodeKind, extension: string): string[] {
   return kind === "unit" ? [] : [`${tool}.${kind}.config.${extension}`];
 }
 
-function step(kind: CodeKind, mode: Mode): Step {
-  if (mode === "mutation")
-    return {
-      kind,
-      from: "node",
-      command: "stryker",
-      args: ["run", ...configFile("stryker", kind, "json")],
-      // Hegel then generates the same inputs on every run, so the score
-      // does not move between runs.
-      env: { HEGEL_DEFAULT_PROFILE: "ci" },
-      sandboxed: kind !== "unit",
-    };
+/**
+ * A kind with no code of its own has no gate to meet: Stryker fails a run
+ * that has no test, so a run with no file to change does not start. With a
+ * file to change and no test for it, Stryker starts and fails.
+ */
+function mutation(kind: CodeKind, nothingToMutate: readonly CodeKind[]): Step {
+  return {
+    kind,
+    from: "node",
+    command: "stryker",
+    args: ["run", ...configFile("stryker", kind, "json")],
+    // Hegel then generates the same inputs on every run, so the score
+    // does not move between runs.
+    env: { HEGEL_DEFAULT_PROFILE: "ci" },
+    sandboxed: kind !== "unit",
+    ...(nothingToMutate.includes(kind)
+      ? { skipped: "its config file names no file to change" }
+      : {}),
+  };
+}
+
+function step(
+  kind: CodeKind,
+  mode: Mode,
+  nothingToMutate: readonly CodeKind[],
+): Step {
+  if (mode === "mutation") return mutation(kind, nothingToMutate);
   const config = configFile("vitest", kind, "ts");
   return {
     kind,
@@ -136,19 +166,30 @@ function step(kind: CodeKind, mode: Mode): Step {
       "run",
       ...config.flatMap((file) => ["--config", file]),
       ...(mode === "coverage" ? ["--coverage"] : []),
+      // A kind the repository has no test of yet passes. With --coverage
+      // the kind's gate still fails code that no test runs.
+      "--passWithNoTests",
     ],
     env: {},
     sandboxed: false,
   };
 }
 
-/** The folders whose lines count for a kind; every folder for `all`. */
-const measured: Readonly<Record<CodeKind, string | undefined>> = {
-  unit: "*/services/*,*/types/*,*/utils/*",
-  integration: "*/adapters/*,*/_adapters/*",
-  system: "*/jobs/*,*/cli/*",
+/**
+ * The folders of a Python package whose lines count for a kind; every folder
+ * for `all`.
+ */
+export const pythonRings: Readonly<
+  Record<CodeKind, readonly string[] | undefined>
+> = {
+  unit: ["services", "types", "utils"],
+  integration: ["adapters", "_adapters"],
+  system: ["jobs", "cli"],
   all: undefined,
 };
+
+/** pytest exits with this when no test has the kind's marker. */
+const pytestFoundNoTests = 5;
 
 /** What pytest is told so it runs one kind and writes that kind's report. */
 function pytestArgs(kind: CodeKind): readonly string[] {
@@ -173,13 +214,17 @@ function coverageGate(kind: CodeKind, gates: PythonTests["gates"]): string[] {
   return gate === undefined ? [] : [`--fail-under=${gate}`];
 }
 
-/** pytest under coverage.py, its two reports, then the kind's gate. */
+/**
+ * pytest under coverage.py, its two reports, then the kind's gate. A kind
+ * with no Python code of its own has nothing to report. With code and no
+ * test, the gate fails.
+ */
 function pythonCoverage(
   kind: CodeKind,
-  { gates }: PythonTests,
+  { gates, measured }: PythonTests,
 ): readonly Step[] {
   const out = `out/test/${kind}/coverage/python`;
-  const folders = measured[kind];
+  const folders = pythonRings[kind]?.map((ring) => `*/${ring}/*`).join(",");
   const include = folders === undefined ? [] : [`--include=${folders}`];
   const coverage = (...args: readonly string[]): Step => ({
     kind,
@@ -189,8 +234,13 @@ function pythonCoverage(
     env: { COVERAGE_FILE: `${out}/.coverage` },
     sandboxed: false,
   });
+  const tests: Step = {
+    ...coverage("run", "-m", "pytest", ...pytestArgs(kind)),
+    noTestsExit: pytestFoundNoTests,
+  };
+  if (!measured.includes(kind)) return [tests];
   return [
-    coverage("run", "-m", "pytest", ...pytestArgs(kind)),
+    tests,
     coverage("html", ...include, "--fail-under=0", "-d", out),
     coverage(
       "json",
@@ -241,6 +291,7 @@ function pythonSteps(
       args: pytestArgs(kind),
       env: {},
       sandboxed: false,
+      noTestsExit: pytestFoundNoTests,
     },
   ];
 }
@@ -295,7 +346,7 @@ function e2eSteps(
  */
 export function steps(
   selection: Selection,
-  { python, e2e = [] }: Repository = {},
+  { python, e2e = [], nothingToMutate = [] }: Repository = {},
 ): readonly Step[] {
   const { kind, mode, tool } = selection;
   if (kind === "e2e") return e2eSteps(selection, e2e);
@@ -308,12 +359,10 @@ export function steps(
     );
   const selected: readonly CodeKind[] =
     kind === undefined
-      ? (["unit", "integration", "system", "all"] as const).filter(
-          (name) => name !== "all" || mode !== "run",
-        )
+      ? codeKinds.filter((name) => name !== "all" || mode !== "run")
       : [kind];
   return selected.flatMap((name) => [
-    step(name, mode),
+    step(name, mode, nothingToMutate),
     ...(python === undefined ? [] : pythonSteps(name, mode, python)),
   ]);
 }

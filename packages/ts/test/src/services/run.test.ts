@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 import type { PythonTests, Step } from "../types/selection.ts";
 import { run } from "./run.ts";
 
-function setup(failing?: string, score?: number) {
+function setup(failing?: string, score?: number, exitCode = 3) {
   const ran: string[] = [];
   const logged: string[] = [];
   return {
@@ -12,7 +12,8 @@ function setup(failing?: string, score?: number) {
     deps: {
       execute: (step: Step) => {
         ran.push(step.kind);
-        if (step.kind === failing) throw new CommandFailure(3, "vitest failed");
+        if (step.kind === failing)
+          throw new CommandFailure(exitCode, `${step.command} failed`);
       },
       pythonMutationScore: () => score,
       log: (message: string) => logged.push(message),
@@ -28,6 +29,7 @@ const python: PythonTests = {
     unitMutation: 80,
   },
   mutated: ["packages/py/shop"],
+  measured: ["unit", "integration", "system", "all"],
 };
 
 it("runs each kind in order and says what it runs", () => {
@@ -35,7 +37,7 @@ it("runs each kind in order and says what it runs", () => {
   run(deps, { mode: "run" });
   expect(ran).toEqual(["unit", "integration", "system"]);
   expect(logged[1]).toBe(
-    "factory test: integration (vitest run --config vitest.integration.config.ts)",
+    "factory test: integration (vitest run --config vitest.integration.config.ts --passWithNoTests)",
   );
 });
 
@@ -59,9 +61,63 @@ it("runs a repository's Python tests after its TypeScript ones, and says where",
   const { logged, deps } = setup();
   run({ ...deps, python }, { kind: "integration", mode: "run" });
   expect(logged).toEqual([
-    "factory test: integration (vitest run --config vitest.integration.config.ts)",
+    "factory test: integration (vitest run --config vitest.integration.config.ts --passWithNoTests)",
     "factory test: integration (pytest --junitxml=out/test/integration/results/pytest.xml -m integration)",
   ]);
+});
+
+it("goes on when pytest found no test of a kind, and says so", () => {
+  // pytest exits with 5 when nothing has the kind's marker.
+  const none = setup("integration", undefined, 5);
+  // Vitest runs first and fails with the same code: that is a failure.
+  expect(() => {
+    run(none.deps, { mode: "run" });
+  }).toThrow(new CommandFailure(5, "vitest failed"));
+  const pytestOnly = setup();
+  const execute = (step: Step) => {
+    pytestOnly.ran.push(`${step.kind} ${step.command}`);
+    if (step.command === "pytest" && step.kind !== "unit")
+      throw new CommandFailure(5, "pytest failed");
+  };
+  run({ ...pytestOnly.deps, execute, python }, { mode: "run" });
+  expect(pytestOnly.ran).toEqual([
+    "unit vitest",
+    "unit pytest",
+    "integration vitest",
+    "integration pytest",
+    "system vitest",
+    "system pytest",
+  ]);
+  expect(pytestOnly.logged.filter((line) => line.includes("no tests"))).toEqual(
+    [
+      "factory test: integration: found no tests, which passes",
+      "factory test: system: found no tests, which passes",
+    ],
+  );
+  // Any other failure of pytest stops the run.
+  const failing = setup();
+  expect(() => {
+    run(
+      {
+        ...failing.deps,
+        execute: (step) => {
+          if (step.command === "pytest")
+            throw new CommandFailure(1, "pytest failed");
+        },
+        python,
+      },
+      { kind: "unit", mode: "run" },
+    );
+  }).toThrow(new CommandFailure(1, "pytest failed"));
+});
+
+it("does not start a mutation run that has no file to change, and says why", () => {
+  const { ran, logged, deps } = setup();
+  run({ ...deps, nothingToMutate: ["integration"] }, { mode: "mutation" });
+  expect(ran).toEqual(["unit", "system", "all"]);
+  expect(logged[1]).toBe(
+    "factory test: integration (stryker run stryker.integration.config.json) skipped: its config file names no file to change",
+  );
 });
 
 it("holds the Python mutation score to its gate once mutmut has run in every package", () => {

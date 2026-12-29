@@ -18,9 +18,10 @@ let tools: string;
 let log: string;
 
 // A fake program: records its name, its arguments, the Hegel profile and the
-// coverage data file it was given. It exits with FAIL_AT when its arguments
-// contain that word, and as a shell does for a command it cannot find when
-// they contain MISSING.
+// coverage data file it was given. It fails when its arguments contain the
+// word in FAIL_AT, exits as pytest does when it finds no test when they
+// contain the word in NO_TESTS_AT, and as a shell does for a command it
+// cannot find when they contain the word in MISSING.
 function fake(name: string): void {
   const file = join(tools, name);
   writeFileSync(
@@ -32,7 +33,8 @@ const profile = process.env.HEGEL_DEFAULT_PROFILE;
 const data = process.env.COVERAGE_FILE;
 fs.appendFileSync(process.env.TEST_LOG, JSON.stringify([${JSON.stringify(name)}, ...args, ...(profile ? ["profile " + profile] : []), ...(data ? ["data " + data] : [])]) + "\\n");
 if (args.includes(process.env.MISSING)) process.exit(127);
-process.exit(args.includes(process.env.FAIL_AT) ? 5 : 0);
+if (args.includes(process.env.NO_TESTS_AT)) process.exit(5);
+process.exit(args.includes(process.env.FAIL_AT) ? 3 : 0);
 `,
   );
   chmodSync(file, 0o755);
@@ -45,6 +47,9 @@ function install(...names: readonly string[]): void {
     writeFileSync(join(root, "node_modules", ".bin", name), "");
 }
 
+// A kind the repository has no test of yet passes.
+const noTests = "--passWithNoTests";
+
 interface Result {
   readonly status: number;
   readonly stderr: string;
@@ -56,6 +61,7 @@ function test(
   args: readonly string[],
   failAt = "nothing",
   missing = "nothing",
+  noTestsAt = "nothing",
 ): Result {
   writeFileSync(log, "");
   // Only Git and the fake programs.
@@ -66,6 +72,7 @@ function test(
   vi.stubEnv("TEST_LOG", log);
   vi.stubEnv("FAIL_AT", failAt);
   vi.stubEnv("MISSING", missing);
+  vi.stubEnv("NO_TESTS_AT", noTestsAt);
   vi.stubEnv("COVERAGE_FILE", undefined);
   vi.stubEnv("HEGEL_DEFAULT_PROFILE", undefined);
   const print = vi.spyOn(console, "log").mockImplementation(() => {});
@@ -112,7 +119,7 @@ it("runs every kind of test with the repository's Vitest, each from its own conf
   const result = test([]);
   expect(result.status, result.stderr).toBe(0);
   expect(result.calls).toEqual([
-    ["pnpm", "exec", "vitest", "run"],
+    ["pnpm", "exec", "vitest", "run", noTests],
     [
       "pnpm",
       "exec",
@@ -120,15 +127,32 @@ it("runs every kind of test with the repository's Vitest, each from its own conf
       "run",
       "--config",
       "vitest.integration.config.ts",
+      noTests,
     ],
-    ["pnpm", "exec", "vitest", "run", "--config", "vitest.system.config.ts"],
+    [
+      "pnpm",
+      "exec",
+      "vitest",
+      "run",
+      "--config",
+      "vitest.system.config.ts",
+      noTests,
+    ],
   ]);
 });
 
 it("runs one kind, and with --coverage also all of them together", () => {
   install("vitest");
   expect(test(["system"]).calls).toEqual([
-    ["pnpm", "exec", "vitest", "run", "--config", "vitest.system.config.ts"],
+    [
+      "pnpm",
+      "exec",
+      "vitest",
+      "run",
+      "--config",
+      "vitest.system.config.ts",
+      noTests,
+    ],
   ]);
   const coverage = test(["--coverage"]);
   expect(coverage.calls).toHaveLength(4);
@@ -138,6 +162,7 @@ it("runs one kind, and with --coverage also all of them together", () => {
     "vitest",
     "run",
     "--coverage",
+    noTests,
   ]);
   expect(coverage.calls[3]).toEqual([
     "pnpm",
@@ -147,13 +172,14 @@ it("runs one kind, and with --coverage also all of them together", () => {
     "--config",
     "vitest.all.config.ts",
     "--coverage",
+    noTests,
   ]);
 });
 
 it("stops at the first kind that fails, with Vitest's exit code", () => {
   install("vitest");
   const result = test([], "vitest.integration.config.ts");
-  expect(result.status).toBe(5);
+  expect(result.status).toBe(3);
   expect(result.stderr).toBe("vitest failed");
   expect(result.calls).toHaveLength(2);
 });
@@ -254,7 +280,10 @@ function addPython(): void {
     join(root, "pyproject.toml"),
     "[tool.factory.test]\nsystem-coverage = 65\nunit-mutation = 75\n",
   );
-  mkdirSync(join(root, "packages/py/shop"), { recursive: true });
+  // The package's code is one job.
+  const jobs = join(root, "packages/py/shop/src/acme_shop/jobs");
+  mkdirSync(jobs, { recursive: true });
+  writeFileSync(join(jobs, "restock_job.py"), "");
   writeFileSync(
     join(root, "packages/py/shop/pyproject.toml"),
     '[tool.mutmut]\nsource_paths = ["src"]\n',
@@ -332,10 +361,66 @@ it("stops at a Python run that fails, under the tool's own name", () => {
   install("vitest");
   addPython();
   const result = test([], "integration");
-  expect(result.status).toBe(5);
+  expect(result.status).toBe(3);
   expect(result.stderr).toBe("pytest failed");
   // Unit in both languages, then integration in both.
   expect(result.calls).toHaveLength(4);
+});
+
+it("goes on when a repository has no Python test of a kind yet", () => {
+  install("vitest");
+  addPython();
+  // pytest exits with 5 when no test has the marker.
+  const result = test([], "nothing", "nothing", "integration");
+  expect(result.status, result.stderr).toBe(0);
+  expect(pythonCalls(result.calls)).toHaveLength(3);
+  // Vitest takes --passWithNoTests instead: the same exit from it fails.
+  const vitest = test([], "nothing", "nothing", "vitest.system.config.ts");
+  expect(vitest.status).toBe(5);
+  expect(vitest.stderr).toBe("vitest failed");
+});
+
+it("reports no Python coverage for a kind the repository has no Python code of", () => {
+  install("vitest");
+  addPython();
+  // The package has a job and no adapter.
+  const result = test(["integration", "--coverage"]);
+  expect(result.status, result.stderr).toBe(0);
+  expect(pythonCalls(result.calls)).toEqual([
+    "coverage run -m pytest --junitxml=out/test/integration/results/pytest.xml -m integration data out/test/integration/coverage/python/.coverage",
+  ]);
+});
+
+it("starts no mutation run for a kind whose config file names no file to change", () => {
+  install("stryker");
+  fake("bwrap");
+  const config = (name: string, mutate: readonly string[]) => {
+    writeFileSync(join(root, name), JSON.stringify({ mutate }));
+  };
+  mkdirSync(join(root, "packages/ts/shop/src/services"), { recursive: true });
+  writeFileSync(join(root, "packages/ts/shop/src/services/add.ts"), "");
+  writeFileSync(join(root, "packages/ts/shop/src/services/add.test.ts"), "");
+  config("stryker.config.json", [
+    "packages/ts/*/src/services/**/*.ts",
+    "!**/*.test.ts",
+  ]);
+  // No package has an adapter, and the only job is a test.
+  config("stryker.integration.config.json", [
+    "packages/ts/*/src/adapters/**/*.ts",
+  ]);
+  config("stryker.system.config.json", [
+    "packages/ts/*/src/services/**/*.ts",
+    "!**/add.*",
+  ]);
+  // No stryker.all.config.json: Stryker says so itself.
+  const result = test(["--mutation"]);
+  expect(result.status, result.stderr).toBe(0);
+  expect(
+    result.calls.map((call) => call.slice(call.indexOf("stryker") + 1)),
+  ).toEqual([
+    ["run", "profile ci"],
+    ["run", "stryker.all.config.json", "profile ci"],
+  ]);
 });
 
 it("runs mutmut in each package set up for it and holds the score to the repository's gate", () => {

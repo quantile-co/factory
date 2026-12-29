@@ -61,3 +61,36 @@ it("lists the packages set up for mutmut, apps before domains, in order", () => 
     "packages/py/stock",
   ]);
 });
+
+it("lists the kinds that have Python code of their own, in a package's src", () => {
+  write("pyproject.toml", "");
+  expect(readPythonTests(root)?.measured).toEqual([]);
+  // Tests, fakes and files outside src are not code of a kind.
+  write("packages/py/shop/tests/system/jobs/test_restock_job.py", "");
+  write("packages/py/shop/src/acme_shop/_adapters/fakes/fake_stock.py", "");
+  write("packages/py/shop/jobs/restock_job.py", "");
+  write("packages/py/shop/src/acme_shop/services/README.md", "");
+  expect(readPythonTests(root)?.measured).toEqual([]);
+  write("packages/py/shop/src/acme_shop/services/pricing/round.py", "");
+  expect(readPythonTests(root)?.measured).toEqual(["unit", "all"]);
+  write("apps/py/worker/src/acme_worker/main.py", "");
+  write("packages/py/shop/src/acme_shop/_adapters/disk_stock.py", "");
+  expect(readPythonTests(root)?.measured).toEqual([
+    "unit",
+    "integration",
+    "all",
+  ]);
+  write("packages/py/stock/src/acme_stock/cli/count.py", "");
+  expect(readPythonTests(root)?.measured).toEqual([
+    "unit",
+    "integration",
+    "system",
+    "all",
+  ]);
+});
+
+it("counts an app's own code only for all the tests together", () => {
+  write("pyproject.toml", "");
+  write("apps/py/worker/src/acme_worker/main.py", "");
+  expect(readPythonTests(root)?.measured).toEqual(["all"]);
+});

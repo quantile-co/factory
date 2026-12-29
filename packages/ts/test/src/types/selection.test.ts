@@ -11,18 +11,18 @@ const commands = (selection: Parameters<typeof steps>[0]): string[] =>
 
 it("runs the unit, integration and system tests in that order, each with its own config", () => {
   expect(commands({ mode: "run" })).toEqual([
-    "vitest run",
-    "vitest run --config vitest.integration.config.ts",
-    "vitest run --config vitest.system.config.ts",
+    "vitest run --passWithNoTests",
+    "vitest run --config vitest.integration.config.ts --passWithNoTests",
+    "vitest run --config vitest.system.config.ts --passWithNoTests",
   ]);
 });
 
 it("adds every test in one run when it measures coverage or mutation", () => {
   expect(commands({ mode: "coverage" })).toEqual([
-    "vitest run --coverage",
-    "vitest run --config vitest.integration.config.ts --coverage",
-    "vitest run --config vitest.system.config.ts --coverage",
-    "vitest run --config vitest.all.config.ts --coverage",
+    "vitest run --coverage --passWithNoTests",
+    "vitest run --config vitest.integration.config.ts --coverage --passWithNoTests",
+    "vitest run --config vitest.system.config.ts --coverage --passWithNoTests",
+    "vitest run --config vitest.all.config.ts --coverage --passWithNoTests",
   ]);
   expect(commands({ mode: "mutation" })).toEqual([
     "stryker run",
@@ -34,9 +34,30 @@ it("adds every test in one run when it measures coverage or mutation", () => {
 
 it("runs one kind when it is named", () => {
   expect(commands({ kind: "system", mode: "coverage" })).toEqual([
-    "vitest run --config vitest.system.config.ts --coverage",
+    "vitest run --config vitest.system.config.ts --coverage --passWithNoTests",
   ]);
-  expect(commands({ kind: "unit", mode: "run" })).toEqual(["vitest run"]);
+  expect(commands({ kind: "unit", mode: "run" })).toEqual([
+    "vitest run --passWithNoTests",
+  ]);
+});
+
+it("skips the mutation run of a kind that has no file to change, and no other", () => {
+  const runs = steps(
+    { mode: "mutation" },
+    { nothingToMutate: ["system", "integration"] },
+  );
+  expect(runs.map(({ kind, skipped }) => [kind, skipped])).toEqual([
+    ["unit", undefined],
+    ["integration", "its config file names no file to change"],
+    ["system", "its config file names no file to change"],
+    ["all", undefined],
+  ]);
+  // Vitest decides for itself: its coverage gate fails untested code.
+  expect(
+    steps({ mode: "coverage" }, { nothingToMutate: ["system"] }).some(
+      ({ skipped }) => skipped !== undefined,
+    ),
+  ).toBe(false);
 });
 
 it("refuses all without a measurement", () => {
@@ -82,6 +103,7 @@ const python: PythonTests = {
     unitMutation: 81,
   },
   mutated: ["packages/py/shop", "packages/py/stock"],
+  measured: ["unit", "integration", "system", "all"],
 };
 
 /** The Python runs of a selection, each with the folder it runs in. */
@@ -153,6 +175,48 @@ it("measures Python coverage of the folders a kind is for, against the repositor
   expect(
     steps({ kind: "system", mode: "coverage" }, { python }).at(-1)?.env,
   ).toEqual({ COVERAGE_FILE: "out/test/system/coverage/python/.coverage" });
+});
+
+it("reports no Python coverage for a kind that has no Python code of its own", () => {
+  const withoutEntryPoints = {
+    python: { ...python, measured: ["unit", "integration", "all"] as const },
+  };
+  expect(
+    steps({ kind: "system", mode: "coverage" }, withoutEntryPoints)
+      .filter(({ from }) => from === "python")
+      .map(({ command, args }) => [command, ...args].join(" ")),
+  ).toEqual([
+    "coverage run -m pytest --junitxml=out/test/system/results/pytest.xml -m system",
+  ]);
+  // A kind that has code keeps its gate, whether or not it has a test.
+  expect(
+    steps({ kind: "integration", mode: "coverage" }, withoutEntryPoints).at(-1)
+      ?.args,
+  ).toContain("--fail-under=41");
+});
+
+it("lets pytest find no test of a kind, and no other tool", () => {
+  const exits = (selection: Parameters<typeof steps>[0]) =>
+    steps(selection, { python }).map(({ command, args, noTestsExit }) => [
+      [command, ...args.slice(0, 1)].join(" "),
+      noTestsExit,
+    ]);
+  expect(exits({ kind: "integration", mode: "run" })).toEqual([
+    ["vitest run", undefined],
+    ["pytest --junitxml=out/test/integration/results/pytest.xml", 5],
+  ]);
+  expect(exits({ kind: "system", mode: "coverage" })).toEqual([
+    ["vitest run", undefined],
+    ["coverage run", 5],
+    ["coverage html", undefined],
+    ["coverage json", undefined],
+    ["coverage report", undefined],
+  ]);
+  expect(
+    exits({ kind: "unit", mode: "mutation" }).every(
+      ([, exit]) => exit === undefined,
+    ),
+  ).toBe(true);
 });
 
 it("runs mutmut in each package set up for it, for the unit tests only, and gates the last run", () => {

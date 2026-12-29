@@ -4,7 +4,12 @@
 import { existsSync, globSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { parse } from "smol-toml";
-import type { PythonTests } from "../types/selection.ts";
+import {
+  type CodeKind,
+  codeKinds,
+  type PythonTests,
+  pythonRings,
+} from "../types/selection.ts";
 
 /** The gates of Factory's seed, for a repository that removed one. */
 const seeded: PythonTests["gates"] = {
@@ -72,8 +77,29 @@ function mutated(root: string): readonly string[] {
     .map((file) => dirname(file));
 }
 
+/**
+ * The kinds that have a Python file in one of their folders, in a package's
+ * src. Fakes are not shipped and count for no kind, like the tests.
+ */
+function measured(root: string): readonly CodeKind[] {
+  return codeKinds.filter((kind) => {
+    const rings = pythonRings[kind];
+    const inRing = rings === undefined ? "" : `{${rings.join(",")}}/**/`;
+    return (
+      globSync(`{apps,packages}/py/*/src/**/${inRing}*.py`, {
+        cwd: root,
+        exclude: ["**/fakes/**"],
+      }).length > 0
+    );
+  });
+}
+
 /** `root` is the root of the repository. */
 export function readPythonTests(root: string): PythonTests | undefined {
   if (!existsSync(join(root, "pyproject.toml"))) return undefined;
-  return { gates: gates(root), mutated: mutated(root) };
+  return {
+    gates: gates(root),
+    mutated: mutated(root),
+    measured: measured(root),
+  };
 }

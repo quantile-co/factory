@@ -4,6 +4,9 @@ dist/
 .turbo/
 /.husky/_/
 .envrc.local
+# Secrets for a program run by hand. They are never committed.
+.env
+.DS_Store
 result
 result-*
 

@@ -18,6 +18,7 @@ import { AppError } from "@quantile-co/factory-utils/errors.ts";
 import { Command, InvalidArgumentError } from "commander";
 import { Bubblewrap } from "../adapters/bubblewrap.ts";
 import { findE2eTools } from "../adapters/find-e2e-tools.ts";
+import { findUnmutatedKinds } from "../adapters/find-unmutated-kinds.ts";
 import { readPythonTests } from "../adapters/read-python-tests.ts";
 import { readMutmutStats } from "../adapters/read-test-reports.ts";
 import { totalPythonMutationScore } from "../services/read-test-numbers.ts";
@@ -130,6 +131,7 @@ export const testCommand: Command = new Command("test")
         },
         python: readPythonTests(root),
         e2e: findE2eTools(root),
+        nothingToMutate: findUnmutatedKinds(root),
         pythonMutationScore: () => pythonMutationScore(root),
         log: console.log,
       },
