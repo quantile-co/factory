@@ -159,7 +159,7 @@ let
         runs-on: nscloud-ubuntu-24.04-amd64-2x4
         permissions:
           contents: read
-          id-token: write
+          id-token: write # Namespace trades it for the token that reveals the signing key.
         timeout-minutes: 20
         outputs:
           push: ''${{ steps.sign.outputs.push }}
@@ -206,7 +206,7 @@ let
           runs-on: ubuntu-24.04
           permissions:
             contents: read
-            checks: read
+            checks: read # Push reads the commit's All before it pushes.
             id-token: write # npm trusted publishing allows this workflow to stage only.
           timeout-minutes: 15
           steps:
@@ -271,7 +271,7 @@ let
           runs-on: namespace-profile-factory-4x8
           permissions:
             contents: read
-            checks: read
+            checks: read # Push reads the commit's All before it pushes.
             packages: write # Pushes the public images to ghcr.io.
           timeout-minutes: 20
           steps:

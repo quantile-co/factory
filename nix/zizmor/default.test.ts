@@ -13,6 +13,9 @@ import { expect, it } from "vitest";
 const workflow = (uses: string): string => `name: Check
 on: push
 permissions: {}
+concurrency:
+  group: check-\${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   all:
     name: All
@@ -51,6 +54,7 @@ it("provides a zizmor whose config rejects an action named by a tag, with no hos
         "--offline",
         "--no-progress",
         "--quiet",
+        "--pedantic",
         "--config",
         ".github/zizmor.yaml",
         "--",
@@ -86,7 +90,20 @@ it("provides a zizmor whose config rejects an action named by a tag, with no hos
     // 14: a finding of high severity.
     expect(tagged.status, tagged.stdout + tagged.stderr).toBe(14);
     expect(tagged.stdout).toContain("error[unpinned-uses]");
-    expect(tagged.stdout).toContain(".github/workflows/tagged.yaml:9");
+    expect(tagged.stdout).toContain(".github/workflows/tagged.yaml:12");
+    // The pedantic setting asks for a reason beside each permission.
+    writeFileSync(
+      join(repository, ".github/workflows/unexplained.yaml"),
+      workflow(
+        "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+      ).replace("permissions: {}", "permissions:\n  issues: write"),
+    );
+    const unexplained = audit(".github/workflows/unexplained.yaml");
+    expect(
+      unexplained.status,
+      unexplained.stdout + unexplained.stderr,
+    ).not.toBe(0);
+    expect(unexplained.stdout).toContain("[undocumented-permissions]");
   } finally {
     rmSync(repository, { recursive: true, force: true });
   }

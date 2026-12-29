@@ -17,6 +17,7 @@ env:
 
 jobs:
   renovate:
+    name: Renovate
     if: github.ref == 'refs/heads/main'
     runs-on: namespace-profile-factory-4x8;overrides.cache-tag=repo-${{ github.repository_id }}
     # Renovate passes, one Check per update branch, and one Check per batch.
@@ -26,7 +27,7 @@ jobs:
     permissions:
       actions: write # dispatch and watch Check on Renovate's branches
       checks: read # read the factory app's All and gate before automerging
-      contents: write
+      contents: write # push Renovate's update branches
       id-token: write # prove this run to the factory app
       issues: write # the Dependency Dashboard
       pull-requests: read # pull requests are off; Renovate still lists them

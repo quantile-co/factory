@@ -10,6 +10,12 @@ on:
 permissions:
   contents: read
 
+# A newer Test on a branch stops the one before it on that branch. A run on
+# main has a group to itself: it is never stopped and never waits.
+concurrency:
+  group: test-${{ github.ref != 'refs/heads/main' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
 env:
   pnpm_config_store_dir: /home/runner/.cache/pnpm-store
   # A Python run fails on a uv.lock that pyproject.toml has moved past,

@@ -537,6 +537,17 @@ it("keeps protected deployment gates and signed Nix substitutions", () => {
       if (name === "build") {
         expect(data.concurrency["cancel-in-progress"]).toBe(false);
         expectProtected(data.jobs.build);
+      } else {
+        // A newer run stops an older one only on the same branch, and never
+        // on main, whose run has a group to itself. So does a dispatched
+        // Check, which Renovate waits for.
+        expect(data.concurrency).toEqual({
+          group:
+            name === "check"
+              ? `check-\${{ github.event_name == 'push' && github.ref != 'refs/heads/main' && github.ref || github.run_id }}`
+              : `test-\${{ github.ref != 'refs/heads/main' && github.ref || github.run_id }}`,
+          "cancel-in-progress": true,
+        });
       }
       const job = data.jobs[name === "build" ? "build" : "all"];
       const installer = job.steps.find((step: { uses?: string }) =>

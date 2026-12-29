@@ -1,6 +1,7 @@
 // zizmor: security audits of GitHub workflow, action and Dependabot files.
 // It runs offline, so it reads only the files and never asks GitHub about
-// them.
+// them, and on its pedantic setting, which also asks for a comment on each
+// permission, a concurrency limit on each workflow and a name on each job.
 import { configFlag } from "../../services/repository.ts";
 import type { RepositoryCheck } from "../../services/run.ts";
 
@@ -21,6 +22,7 @@ export const zizmor: RepositoryCheck = {
         "--offline",
         "--no-progress",
         "--quiet",
+        "--pedantic",
         ...configFlag(repository, "--config", ".github/zizmor.yaml"),
         "--",
         ...files,

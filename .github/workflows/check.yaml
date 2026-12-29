@@ -7,6 +7,13 @@ on:
 permissions:
   contents: read
 
+# A newer push to a branch stops the Check of the push before it, which no
+# one waits for any more. A run on main, and a run someone or Renovate
+# dispatched, has a group to itself: it is never stopped and never waits.
+concurrency:
+  group: check-${{ github.event_name == 'push' && github.ref != 'refs/heads/main' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
 env:
   pnpm_config_store_dir: /home/runner/.cache/pnpm-store
   # A Python run fails on a uv.lock that pyproject.toml has moved past,
@@ -125,7 +132,7 @@ jobs:
     runs-on: nscloud-ubuntu-24.04-amd64-2x4
     permissions:
       contents: read
-      id-token: write
+      id-token: write # Namespace trades it for the token that reveals the signing key.
     timeout-minutes: 20
     outputs:
       push: ${{ steps.sign.outputs.push }}

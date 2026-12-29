@@ -486,7 +486,7 @@ echo "$CONFTEST_RESULTS"`,
   expect(evaluated.status, evaluated.stderr).toBe(0);
 });
 
-it("audits workflow, action and Dependabot files offline, with the repository's zizmor config when it has one", () => {
+it("audits workflow, action and Dependabot files offline and pedantically, with the repository's zizmor config when it has one", () => {
   list("zizmor");
   fake("zizmor");
   // No workflow or action file: zizmor would fail on an empty selection.
@@ -495,7 +495,7 @@ it("audits workflow, action and Dependabot files offline, with the repository's 
   write(".github/workflows/check.yaml", "name: Check\n");
   write(".github/actions/setup/action.yml", "name: Setup\n");
   write(".github/dependabot.yml", "version: 2\n");
-  const flags = ["--offline", "--no-progress", "--quiet"];
+  const flags = ["--offline", "--no-progress", "--quiet", "--pedantic"];
   const files = [
     ".github/actions/setup/action.yml",
     ".github/dependabot.yml",

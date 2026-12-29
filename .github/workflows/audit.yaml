@@ -27,8 +27,8 @@ jobs:
     runs-on: nscloud-ubuntu-24.04-amd64-2x4
     permissions:
       contents: read
-      code-quality: read
-      issues: write
+      code-quality: read # list the open Code Quality findings
+      issues: write # keep the one issue that tracks them
     timeout-minutes: 10
     steps:
       - name: Install pinned tools
