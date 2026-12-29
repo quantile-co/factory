@@ -39,6 +39,7 @@
     ./renovate
     ./resend-cli
     ./ruff
+    ./schemathesis
     ./semgrep
     ./shellcheck
     ./statix

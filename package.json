@@ -32,9 +32,11 @@
     "brand": "pnpm --filter @quantile-co/factory-brand run brand"
   },
   "devDependencies": {
+    "@antithesishq/bombadil": "0.9.0",
     "@arethetypeswrong/cli": "0.18.6",
     "@hegeldev/hegel": "0.6.11",
     "@oxlint/plugins": "1.97.0",
+    "@playwright/test": "1.66.1",
     "@quantile-co/factory-amp": "workspace:*",
     "@quantile-co/factory-brand": "workspace:*",
     "@quantile-co/factory-cli": "workspace:*",

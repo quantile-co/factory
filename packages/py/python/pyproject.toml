@@ -18,6 +18,10 @@ dependencies = [
   "pytest>=8.4",
   "pytest-asyncio>=1.2",
   "pytest-cov>=7.1.0",
+  # The E2E run of a product's public API, and containers for the tests that
+  # need a real service. A repository uses them once it has a product to drive.
+  "schemathesis==4.36.5",
+  "testcontainers>=4.16.0",
   "vulture>=2.14",
 ]
 

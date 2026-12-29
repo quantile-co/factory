@@ -3,6 +3,9 @@
   "includeEntryExports": true,
   "ignoreBinaries": ["cz", "nix", "uv"],
   "ignoreDependencies": ["@quantile-co/factory-brand"],
+  "ignoreIssues": {
+    "apps/ts/*/tests/bombadil/specification.ts": ["exports"]
+  },
   "workspaces": {
     ".": {
       "entry": [".amp/plugins/*.ts", ".dependency-cruiser.ts"],
@@ -12,7 +15,8 @@
           "vitest.config.ts",
           "vitest.integration.config.ts",
           "vitest.system.config.ts",
-          "vitest.all.config.ts"
+          "vitest.all.config.ts",
+          "vitest.e2e.config.ts"
         ]
       }
     },
@@ -20,6 +24,8 @@
       "entry": ["src/scripts/*.ts"],
       "project": ["src/**/*.{ts,tsx}"]
     },
-    "apps/ts/*": {}
+    "apps/ts/*": {
+      "entry": ["tests/bombadil/specification.ts"]
+    }
   }
 }

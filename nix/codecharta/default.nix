@@ -59,5 +59,10 @@ in
       });
       description = "CodeCharta analysis (ccsh): factory build codecharta maps the repository with it.";
     };
+    ignoreFile = lib.mkOption {
+      type = lib.types.path;
+      default = ../../etc/codecharta/.dlcignore;
+      description = "Seed for .dlcignore: the words CodeCharta's word view leaves out, which it reads from the repository's root.";
+    };
   };
 }

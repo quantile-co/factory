@@ -21,5 +21,10 @@
       default = ../../etc/vitest/vitest.all.config.ts;
       description = "Vitest configuration seed for every test in one run, which measures what any of them reaches.";
     };
+    e2eConfigFile = lib.mkOption {
+      type = lib.types.path;
+      default = ../../etc/vitest/vitest.e2e.config.ts;
+      description = "Vitest configuration seed for the two E2E runs Vitest starts against the built product: Bombadil's walk of the UI and Schemathesis's run of the public API. A repository with a product to drive adds it.";
+    };
   };
 }

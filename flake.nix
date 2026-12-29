@@ -361,6 +361,7 @@
               "mypy.ini" = copy factory.mypy.configFile;
               "pylint.toml" = copy factory.pylint.configFile;
               "conftest.py" = copy factory.python.conftestFile;
+              ".dlcignore" = copy factory.codecharta.ignoreFile;
               ".github/actionlint.yaml" = copy factory.actionlint.configFile;
               ".github/zizmor.yaml" = copy factory.zizmor.configFile;
               ".github/workflows/check.yaml" = copy factory.github.workflows.check.configFile;
@@ -439,6 +440,7 @@
         renovate = ./nix/renovate;
         resend-cli = ./nix/resend-cli;
         ruff = ./nix/ruff;
+        schemathesis = ./nix/schemathesis;
         semgrep = ./nix/semgrep;
         shellcheck = ./nix/shellcheck;
         statix = ./nix/statix;

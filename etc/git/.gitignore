@@ -24,6 +24,8 @@ next-env.d.ts
 # mutation run changes. Hegel keeps the inputs that failed a property test.
 /out/
 .hegel/
+# Schemathesis keeps the requests that failed and tries them first next time.
+.schemathesis/
 
 # Python environments and tool caches.
 .venv/

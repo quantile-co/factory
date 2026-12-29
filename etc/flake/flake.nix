@@ -109,6 +109,22 @@
               # "mypy.ini" = copy tools.mypy.configFile;
               # "pylint.toml" = copy tools.pylint.configFile;
               # "conftest.py" = copy tools.python.conftestFile;
+              #
+              # A repository with a product to drive adds @playwright/test and
+              # @antithesishq/bombadil to its dev dependencies, and
+              # (tools.playwright.shellHookWithVersion "<the @playwright/test
+              # version>") to the shell hook: Playwright and Bombadil then use
+              # the Chrome for Testing that Factory pins, with no download.
+              # `factory test e2e` runs the tools whose files are here.
+              # Schemathesis comes with factory-python.
+              #
+              # "playwright.config.ts" = seed tools.playwright.configFile;
+              # "vitest.e2e.config.ts" = seed tools.vitest.e2eConfigFile;
+              # "schemathesis.toml" = seed tools.schemathesis.configFile;
+              #
+              # CodeCharta's word view leaves out the words in this file.
+              #
+              # ".dlcignore" = seed tools.codecharta.ignoreFile;
             };
           };
         };

@@ -1,15 +1,27 @@
 // What `factory test` is asked to run: a kind of test and how to run it, and
 // the tool runs that makes. TypeScript's tests run with Vitest and Stryker,
 // and a repository that has Python also runs pytest, coverage.py and mutmut.
+// The E2E tools drive the built product: Bombadil, Schemathesis, Playwright.
 import { AppError } from "@quantile-co/factory-utils/errors.ts";
 
 /**
  * unit: rings 1 and 2 with fakes. integration: one adapter against the real
  * thing it talks to. system: an entry point with everything behind it real.
  * all: every test in one run, only to measure what any of them reaches.
+ * e2e: the running product, through what a person outside uses.
  */
-const kinds = ["unit", "integration", "system", "all"] as const;
+const kinds = ["unit", "integration", "system", "all", "e2e"] as const;
 export type Kind = (typeof kinds)[number];
+/** The kinds that call our code from a test; each has its own config file. */
+type CodeKind = Exclude<Kind, "e2e">;
+
+/**
+ * bombadil: clicks around the web app at random and checks its rules.
+ * schemathesis: sends the public API requests it makes up from the OpenAPI
+ * document. playwright: follows scripted paths, `*.playwright.ts`.
+ */
+const e2eTools = ["bombadil", "schemathesis", "playwright"] as const;
+export type E2eTool = (typeof e2eTools)[number];
 
 /**
  * run: the tests pass or fail. coverage: they also meet the kind's coverage
@@ -19,9 +31,22 @@ export type Kind = (typeof kinds)[number];
 export type Mode = "run" | "coverage" | "mutation";
 
 export interface Selection {
-  /** One kind; without it, every kind the mode has. */
-  readonly kind?: Kind;
+  /**
+   * One kind; without it, every kind the mode has but e2e, which needs the
+   * built product and is asked for by name.
+   */
+  readonly kind?: Kind | undefined;
   readonly mode: Mode;
+  /** One E2E tool; without it, every tool the repository has set up. */
+  readonly tool?: E2eTool | undefined;
+}
+
+/** What `factory test` needs to know about the repository it runs in. */
+export interface Repository {
+  /** The repository's Python; a repository without Python has none. */
+  readonly python?: PythonTests | undefined;
+  /** The E2E tools the repository has set up; without this, none. */
+  readonly e2e?: readonly E2eTool[] | undefined;
 }
 
 /**
@@ -78,12 +103,19 @@ export function parseKind(value: string): Kind {
   return kind;
 }
 
+export function parseE2eTool(value: string): E2eTool {
+  const tool = e2eTools.find((name) => name === value);
+  if (tool === undefined)
+    throw new AppError("invalid", `expected one of ${e2eTools.join(", ")}`);
+  return tool;
+}
+
 /** The unit tests use the tool's default config file. */
-function configFile(tool: string, kind: Kind, extension: string): string[] {
+function configFile(tool: string, kind: CodeKind, extension: string): string[] {
   return kind === "unit" ? [] : [`${tool}.${kind}.config.${extension}`];
 }
 
-function step(kind: Kind, mode: Mode): Step {
+function step(kind: CodeKind, mode: Mode): Step {
   if (mode === "mutation")
     return {
       kind,
@@ -111,7 +143,7 @@ function step(kind: Kind, mode: Mode): Step {
 }
 
 /** The folders whose lines count for a kind; every folder for `all`. */
-const measured: Readonly<Record<Kind, string | undefined>> = {
+const measured: Readonly<Record<CodeKind, string | undefined>> = {
   unit: "*/services/*,*/types/*,*/utils/*",
   integration: "*/adapters/*,*/_adapters/*",
   system: "*/jobs/*,*/cli/*",
@@ -119,7 +151,7 @@ const measured: Readonly<Record<Kind, string | undefined>> = {
 };
 
 /** What pytest is told so it runs one kind and writes that kind's report. */
-function pytestArgs(kind: Kind): readonly string[] {
+function pytestArgs(kind: CodeKind): readonly string[] {
   // pyproject.toml's own options are the unit tests'.
   if (kind === "unit") return [];
   return [
@@ -130,7 +162,7 @@ function pytestArgs(kind: Kind): readonly string[] {
   ];
 }
 
-function coverageGate(kind: Kind, gates: PythonTests["gates"]): string[] {
+function coverageGate(kind: CodeKind, gates: PythonTests["gates"]): string[] {
   const gate = {
     // fail_under in [tool.coverage.report] is the unit tests' gate.
     unit: undefined,
@@ -142,7 +174,10 @@ function coverageGate(kind: Kind, gates: PythonTests["gates"]): string[] {
 }
 
 /** pytest under coverage.py, its two reports, then the kind's gate. */
-function pythonCoverage(kind: Kind, { gates }: PythonTests): readonly Step[] {
+function pythonCoverage(
+  kind: CodeKind,
+  { gates }: PythonTests,
+): readonly Step[] {
   const out = `out/test/${kind}/coverage/python`;
   const folders = measured[kind];
   const include = folders === undefined ? [] : [`--include=${folders}`];
@@ -192,7 +227,7 @@ function pythonMutation({ gates, mutated }: PythonTests): readonly Step[] {
 }
 
 function pythonSteps(
-  kind: Kind,
+  kind: CodeKind,
   mode: Mode,
   python: PythonTests,
 ): readonly Step[] {
@@ -211,23 +246,71 @@ function pythonSteps(
 }
 
 /**
+ * Bombadil and Schemathesis are each one Vitest test that starts the tool,
+ * a project of vitest.e2e.config.ts. Playwright has its own runner.
+ */
+function e2eCommand(tool: E2eTool): readonly string[] {
+  return tool === "playwright"
+    ? ["playwright", "test"]
+    : ["vitest", "run", "--config", "vitest.e2e.config.ts", "--project", tool];
+}
+
+/**
+ * The E2E runs, one tool after another: each starts the built product for
+ * itself. A tool holds its own coverage gate, in the repository's setup for
+ * it, and E2E_COVERAGE tells that setup to count.
+ */
+function e2eSteps(
+  { mode, tool }: Selection,
+  setUp: readonly E2eTool[],
+): readonly Step[] {
+  if (mode === "mutation")
+    throw new AppError(
+      "invalid",
+      "e2e has no mutation run; --mutation takes unit, integration, system or all",
+    );
+  if (tool !== undefined && !setUp.includes(tool))
+    throw new AppError("invalid", `this repository has not set up ${tool}`);
+  const tools = tool === undefined ? setUp : [tool];
+  if (tools.length === 0)
+    throw new AppError("invalid", "this repository has set up no E2E tool");
+  return tools.map((name): Step => {
+    const [command = "", ...args] = e2eCommand(name);
+    return {
+      kind: "e2e",
+      from: "node",
+      command,
+      args,
+      env: mode === "coverage" ? { E2E_COVERAGE: "1" } : {},
+      sandboxed: false,
+    };
+  });
+}
+
+/**
  * The runs a selection makes, in order. Without a kind: unit, integration
  * and system, and for coverage and mutation also all of them together. Each
- * kind runs TypeScript's tests and then, in a repository with `python`, its
- * Python ones.
+ * of those runs TypeScript's tests and then, in a repository with Python,
+ * its Python ones. e2e runs the tools the repository has set up.
  */
 export function steps(
-  { kind, mode }: Selection,
-  python?: PythonTests,
+  selection: Selection,
+  { python, e2e = [] }: Repository = {},
 ): readonly Step[] {
+  const { kind, mode, tool } = selection;
+  if (kind === "e2e") return e2eSteps(selection, e2e);
+  if (tool !== undefined)
+    throw new AppError("invalid", "--tool picks an E2E tool; it needs e2e");
   if (kind === "all" && mode === "run")
     throw new AppError(
       "invalid",
       "all is every test in one run, to measure them together; it needs --coverage or --mutation",
     );
-  const selected =
+  const selected: readonly CodeKind[] =
     kind === undefined
-      ? kinds.filter((name) => name !== "all" || mode !== "run")
+      ? (["unit", "integration", "system", "all"] as const).filter(
+          (name) => name !== "all" || mode !== "run",
+        )
       : [kind];
   return selected.flatMap((name) => [
     step(name, mode),

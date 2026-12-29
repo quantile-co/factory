@@ -1,5 +1,10 @@
 import { expect, it } from "vitest";
-import { parseKind, type PythonTests, steps } from "./selection.ts";
+import {
+  parseE2eTool,
+  parseKind,
+  type PythonTests,
+  steps,
+} from "./selection.ts";
 
 const commands = (selection: Parameters<typeof steps>[0]): string[] =>
   steps(selection).map(({ command, args }) => [command, ...args].join(" "));
@@ -63,8 +68,9 @@ it("fixes Hegel's inputs for mutation runs only", () => {
 
 it("names the kinds it knows when it is given another", () => {
   expect(parseKind("system")).toBe("system");
-  expect(() => parseKind("e2e")).toThrow(
-    "expected one of unit, integration, system, all",
+  expect(parseKind("e2e")).toBe("e2e");
+  expect(() => parseKind("smoke")).toThrow(
+    "expected one of unit, integration, system, all, e2e",
   );
 });
 
@@ -80,7 +86,7 @@ const python: PythonTests = {
 
 /** The Python runs of a selection, each with the folder it runs in. */
 const pythonRuns = (selection: Parameters<typeof steps>[0]): string[] =>
-  steps(selection, python)
+  steps(selection, { python })
     .filter(({ from }) => from === "python")
     .map(({ command, args, directory }) =>
       [...(directory === undefined ? [] : [directory]), command, ...args].join(
@@ -99,7 +105,10 @@ it("runs no Python in a repository without it", () => {
 
 it("runs pytest after Vitest for each kind, by the marker of the kind's folder", () => {
   expect(
-    steps({ mode: "run" }, python).map(({ kind, command }) => [kind, command]),
+    steps({ mode: "run" }, { python }).map(({ kind, command }) => [
+      kind,
+      command,
+    ]),
   ).toEqual([
     ["unit", "vitest"],
     ["unit", "pytest"],
@@ -142,7 +151,7 @@ it("measures Python coverage of the folders a kind is for, against the repositor
   ]);
   // Each kind keeps its own data file.
   expect(
-    steps({ kind: "system", mode: "coverage" }, python).at(-1)?.env,
+    steps({ kind: "system", mode: "coverage" }, { python }).at(-1)?.env,
   ).toEqual({ COVERAGE_FILE: "out/test/system/coverage/python/.coverage" });
 });
 
@@ -153,7 +162,7 @@ it("runs mutmut in each package set up for it, for the unit tests only, and gate
     "packages/py/stock mutmut run",
     "packages/py/stock mutmut export-cicd-stats",
   ]);
-  const runs = steps({ kind: "unit", mode: "mutation" }, python);
+  const runs = steps({ kind: "unit", mode: "mutation" }, { python });
   expect(runs.map(({ mutationGate }) => mutationGate)).toEqual([
     undefined,
     undefined,
@@ -164,6 +173,73 @@ it("runs mutmut in each package set up for it, for the unit tests only, and gate
   expect(runs.at(-1)?.env).toEqual({ HEGEL_DEFAULT_PROFILE: "ci" });
   // No package set up for mutmut: nothing to run and nothing to gate.
   expect(
-    steps({ kind: "unit", mode: "mutation" }, { ...python, mutated: [] }),
+    steps(
+      { kind: "unit", mode: "mutation" },
+      { python: { ...python, mutated: [] } },
+    ),
   ).toHaveLength(1);
+});
+
+const e2e = ["bombadil", "schemathesis", "playwright"] as const;
+const e2eRuns = (
+  selection: Parameters<typeof steps>[0],
+  setUp: Parameters<typeof steps>[1] = { e2e },
+): string[] =>
+  steps(selection, setUp).map(({ command, args }) =>
+    [command, ...args].join(" "),
+  );
+
+it("runs each E2E tool the repository has set up, one after another", () => {
+  expect(e2eRuns({ kind: "e2e", mode: "run" })).toEqual([
+    "vitest run --config vitest.e2e.config.ts --project bombadil",
+    "vitest run --config vitest.e2e.config.ts --project schemathesis",
+    "playwright test",
+  ]);
+  expect(
+    e2eRuns({ kind: "e2e", mode: "run" }, { e2e: ["playwright"], python }),
+  ).toEqual(["playwright test"]);
+  expect(
+    steps({ kind: "e2e", mode: "run" }, { e2e }).map((step) => step.kind),
+  ).toEqual(["e2e", "e2e", "e2e"]);
+});
+
+it("runs one E2E tool when it is named, and refuses one that is not set up", () => {
+  expect(e2eRuns({ kind: "e2e", mode: "run", tool: "schemathesis" })).toEqual([
+    "vitest run --config vitest.e2e.config.ts --project schemathesis",
+  ]);
+  expect(() =>
+    steps(
+      { kind: "e2e", mode: "run", tool: "bombadil" },
+      { e2e: ["playwright"] },
+    ),
+  ).toThrow("this repository has not set up bombadil");
+  expect(() => steps({ kind: "e2e", mode: "run" })).toThrow(
+    "this repository has set up no E2E tool",
+  );
+  expect(() =>
+    steps({ kind: "unit", mode: "run", tool: "playwright" }),
+  ).toThrow("--tool picks an E2E tool; it needs e2e");
+  expect(parseE2eTool("bombadil")).toBe("bombadil");
+  expect(() => parseE2eTool("cypress")).toThrow(
+    "expected one of bombadil, schemathesis, playwright",
+  );
+});
+
+it("tells the E2E setup to count coverage, and has no E2E mutation run", () => {
+  const counted = steps({ kind: "e2e", mode: "coverage" }, { e2e });
+  expect(counted.map(({ env }) => env)).toEqual([
+    { E2E_COVERAGE: "1" },
+    { E2E_COVERAGE: "1" },
+    { E2E_COVERAGE: "1" },
+  ]);
+  expect(steps({ kind: "e2e", mode: "run" }, { e2e })[0]?.env).toEqual({});
+  expect(() => steps({ kind: "e2e", mode: "mutation" }, { e2e })).toThrow(
+    "e2e has no mutation run",
+  );
+});
+
+it("leaves the E2E tools out of a run that names no kind", () => {
+  expect(
+    steps({ mode: "coverage" }, { e2e }).some(({ kind }) => kind === "e2e"),
+  ).toBe(false);
 });

@@ -2,17 +2,15 @@
 // first that fails.
 import { AppError } from "@quantile-co/factory-utils/errors.ts";
 import {
-  type PythonTests,
+  type Repository,
   type Selection,
   type Step,
   steps,
 } from "../types/selection.ts";
 
-export interface RunDeps {
+export interface RunDeps extends Repository {
   /** Runs one step in the repository; throws when it fails. */
   readonly execute: (step: Step) => void;
-  /** The repository's Python; a repository without Python has none. */
-  readonly python?: PythonTests;
   /**
    * The Python mutation score over every package, as a percentage, from what
    * mutmut exported; undefined when it exported nothing.
@@ -36,7 +34,7 @@ function holdMutationGate(deps: RunDeps, gate: number): void {
 }
 
 export function run(deps: RunDeps, selection: Selection): void {
-  for (const step of steps(selection, deps.python)) {
+  for (const step of steps(selection, deps)) {
     deps.log(
       `factory test: ${step.kind} (${[step.command, ...step.args].join(" ")}${step.directory === undefined ? "" : ` in ${step.directory}`})${step.sandboxed ? " in a sandbox" : ""}`,
     );

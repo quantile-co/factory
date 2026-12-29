@@ -1,0 +1,17 @@
+# Settings for the API run: `pnpm test:e2e:schemathesis`. Schemathesis reads
+# the product's OpenAPI document and sends requests it makes up to the running
+# product. The document, the address and the credentials are given on the
+# command line, by the test that starts it.
+
+# The same two files every run: the results, and every request with its answer.
+[reports.junit]
+path = "out/test/e2e/schemathesis/junit.xml"
+
+[reports.har]
+path = "out/test/e2e/schemathesis/requests.har"
+
+# Which methods to try on an address that does not list them: each must be
+# answered with 405. TRACE is left out. Next.js answers it with 500 before any
+# code of ours runs, because it cannot make a request object for that method.
+[phases.coverage]
+unexpected-methods = ["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"]

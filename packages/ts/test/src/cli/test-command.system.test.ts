@@ -201,12 +201,51 @@ it("names the dev dependency the repository has not installed", () => {
 
 it("refuses a kind it does not know, two modes at once, and all without a measure", () => {
   install("vitest", "stryker");
-  expect(test(["e2e"]).stderr).toContain(
-    "expected one of unit, integration, system, all",
+  expect(test(["smoke"]).stderr).toContain(
+    "expected one of unit, integration, system, all, e2e",
   );
   expect(test(["--coverage", "--mutation"]).stderr).toContain("pass one");
   expect(test(["all"]).stderr).toContain("needs --coverage or --mutation");
   expect(test(["all"]).calls).toEqual([]);
+});
+
+it("runs the E2E tools a repository has set up, and only when asked for e2e", () => {
+  install("vitest", "playwright");
+  const none = test(["e2e"]);
+  expect(none.status).toBe(1);
+  expect(none.stderr).toBe("this repository has set up no E2E tool");
+  writeFileSync(join(root, "playwright.config.ts"), "");
+  writeFileSync(join(root, "vitest.e2e.config.ts"), "");
+  mkdirSync(join(root, "apps/ts/web/tests/bombadil"), { recursive: true });
+  const result = test(["e2e"]);
+  expect(result.status, result.stderr).toBe(0);
+  expect(result.calls).toEqual([
+    [
+      "pnpm",
+      "exec",
+      "vitest",
+      "run",
+      "--config",
+      "vitest.e2e.config.ts",
+      "--project",
+      "bombadil",
+    ],
+    ["pnpm", "exec", "playwright", "test"],
+  ]);
+  expect(test(["e2e", "--tool", "playwright"]).calls).toEqual([
+    ["pnpm", "exec", "playwright", "test"],
+  ]);
+  expect(test(["e2e", "--tool", "schemathesis"]).stderr).toBe(
+    "this repository has not set up schemathesis",
+  );
+  expect(test(["e2e", "--tool", "cypress"]).stderr).toContain(
+    "expected one of bombadil, schemathesis, playwright",
+  );
+  expect(test(["e2e", "--mutation"]).stderr).toContain(
+    "e2e has no mutation run",
+  );
+  // No kind: the three kinds that call code, and no E2E tool.
+  expect(test([]).calls).toHaveLength(3);
 });
 
 /** Make the repository one that has Python, with one package to mutate. */

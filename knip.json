@@ -13,6 +13,7 @@
     "uv"
   ],
   "ignoreDependencies": [
+    "@antithesishq/bombadil",
     "@arethetypeswrong/cli",
     "@quantile-co/factory-brand",
     "oxlint",
