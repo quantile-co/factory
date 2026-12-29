@@ -57,6 +57,7 @@
             };
             files.entries = {
               ".envrc" = copy tools.direnv.configFile;
+              "AGENTS.md" = seed tools.agents.configFile;
               ".agents/setup" = copy tools.amp.setupFile;
               ".agents/resume" = copy tools.amp.resumeFile;
               ".amp/plugins/factory.ts" = copy tools.amp.pluginFile;

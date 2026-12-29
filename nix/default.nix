@@ -2,6 +2,7 @@
 {
   imports = [
     ./actionlint
+    ./agents
     ./amp
     ./clang-format
     ./clang-tidy

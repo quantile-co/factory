@@ -226,6 +226,12 @@
 
             # Native configuration: managed copies and repository-owned seeds.
             files.entries = {
+              # Factory's own opens with its map and its own rules; from
+              # "Commands" on it is the seed, which nix/agents tests.
+              "AGENTS.md" = {
+                source = factory.agents.configFile;
+                mode = "seed";
+              };
               "README.md" = {
                 source = factory.readme.withProject {
                   name = "Quantile factory";
@@ -403,6 +409,7 @@
       # Native module entry points for consumers.
       nixModules = {
         default = ./nix;
+        agents = ./nix/agents;
         amp = ./nix/amp;
         actionlint = ./nix/actionlint;
         clang-format = ./nix/clang-format;
