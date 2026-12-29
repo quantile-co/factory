@@ -66,6 +66,14 @@ const launcher = `import os, shutil, sys
 tool = shutil.which(sys.argv[1], path=os.path.dirname(sys.executable))
 sys.exit(${notFound}) if tool is None else os.execv(tool, sys.argv[1:])`;
 
+/** Where and with what a Python dev dependency runs. */
+export interface PythonRun {
+  /** The folder to run in, from the root; the root itself without one. */
+  readonly directory?: string;
+  /** Variables the run adds to the tool's own. */
+  readonly env?: Readonly<Record<string, string>>;
+}
+
 /**
  * Run a dev dependency of the uv workspace, in the workspace's environment,
  * from the repository root or from `directory`.
@@ -74,19 +82,23 @@ export function pythonTool(
   { tool }: Project,
   command: string,
   args: readonly string[],
-  directory?: string,
+  { directory, env }: PythonRun = {},
 ): void {
   runAs(command, () => {
-    tool.run("uv", [
-      "run",
-      "--all-packages",
-      ...(directory === undefined ? [] : ["--directory", directory]),
-      "python",
-      "-c",
-      launcher,
-      command,
-      ...args,
-    ]);
+    tool.run(
+      "uv",
+      [
+        "run",
+        "--all-packages",
+        ...(directory === undefined ? [] : ["--directory", directory]),
+        "python",
+        "-c",
+        launcher,
+        command,
+        ...args,
+      ],
+      env === undefined ? {} : { env },
+    );
   });
 }
 
@@ -97,27 +109,42 @@ if importlib.util.find_spec(name.partition(".")[0]) is None: sys.exit(${notFound
 sys.argv = sys.argv[1:]
 runpy.run_module(name, run_name="__main__", alter_sys=True)`;
 
+const moduleArgs = (module: string, args: readonly string[]): string[] => [
+  "run",
+  "--all-packages",
+  "python",
+  "-c",
+  moduleLauncher,
+  module,
+  ...args,
+];
+
+/** The package a module is in, which is what the environment has or lacks. */
+const distribution = (module: string): string => module.split(".")[0] ?? module;
+
 /**
  * Run a module of a Python dev dependency in the uv workspace's environment,
- * from the repository root, and return what it printed. A module whose
- * package the environment lacks is not installed, under the package's name.
+ * from the repository root. A module whose package the environment lacks is
+ * not installed, under the package's name.
  */
+export function pythonModule(
+  { tool }: Project,
+  module: string,
+  args: readonly string[],
+): void {
+  runAs(distribution(module), () => {
+    tool.run("uv", moduleArgs(module, args));
+  });
+}
+
+/** Like pythonModule, and returns what it printed instead of showing it. */
 export function readPythonModule(
   { tool }: Project,
   module: string,
   args: readonly string[],
 ): string {
-  const [distribution = module] = module.split(".");
   return printed(
-    distribution,
-    tool.capture("uv", [
-      "run",
-      "--all-packages",
-      "python",
-      "-c",
-      moduleLauncher,
-      module,
-      ...args,
-    ]),
+    distribution(module),
+    tool.capture("uv", moduleArgs(module, args)),
   );
 }

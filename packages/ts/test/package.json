@@ -45,6 +45,7 @@
     "@quantile-co/factory-runner": "workspace:*",
     "@quantile-co/factory-utils": "workspace:*",
     "commander": "15.1.0",
-    "fast-xml-parser": "5.12.2"
+    "fast-xml-parser": "5.12.2",
+    "smol-toml": "1.9.1"
   }
 }

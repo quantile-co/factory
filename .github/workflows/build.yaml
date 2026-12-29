@@ -17,6 +17,9 @@ concurrency:
 
 env:
   pnpm_config_store_dir: /home/runner/.cache/pnpm-store
+  # A Python run fails on a uv.lock that pyproject.toml has moved past,
+  # where it would otherwise write a new one and go on.
+  UV_LOCKED: "1"
 
 jobs:
   build:
@@ -99,7 +102,7 @@ jobs:
           direnv="$(nix build --no-link --print-out-paths '.#direnv')/bin/direnv"
           "$direnv" allow .
           "$direnv" exec . pnpm install --frozen-lockfile
-          "$direnv" exec . "$RUNNER_TEMP/factory-worker" build --npm apps/ts/amp --npm packages/ts/artifacts --npm packages/ts/audit --npm packages/ts/brand --npm packages/ts/build --npm packages/ts/caches --npm packages/ts/check --npm apps/ts/cli --npm apps/ts/cli/platforms/darwin-arm64 --npm apps/ts/cli/platforms/darwin-x64 --npm apps/ts/cli/platforms/linux-arm64 --npm apps/ts/cli/platforms/linux-x64 --npm apps/ts/cli/platforms/windows-x64 --npm packages/ts/config --npm packages/ts/files --npm packages/ts/github --npm packages/ts/memory --npm packages/ts/python --npm packages/ts/renovate --npm packages/ts/runner --npm packages/ts/telemetry --npm packages/ts/test --npm packages/ts/utils --npm apps/ts/worker --ghcr 'factory-web=.#web-image'
+          "$direnv" exec . "$RUNNER_TEMP/factory-worker" build --npm apps/ts/amp --npm packages/ts/artifacts --npm packages/ts/audit --npm packages/ts/brand --npm packages/ts/build --npm packages/ts/caches --npm packages/ts/check --npm apps/ts/cli --npm apps/ts/cli/platforms/darwin-arm64 --npm apps/ts/cli/platforms/darwin-x64 --npm apps/ts/cli/platforms/linux-arm64 --npm apps/ts/cli/platforms/linux-x64 --npm apps/ts/cli/platforms/windows-x64 --npm packages/ts/config --npm packages/ts/files --npm packages/ts/github --npm packages/ts/memory --npm packages/ts/renovate --npm packages/ts/runner --npm packages/ts/telemetry --npm packages/ts/test --npm packages/ts/utils --npm apps/ts/worker --ghcr 'factory-web=.#web-image'
 
   # It runs no repository code: it fetches pinned tools by hash, then
   # fetches the unsigned file the job before it left in Namespace, checks
@@ -206,7 +209,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           QUANTILE_FACTORY_NSC: /nix/store/whn036b911g1mdbmjvwy1i2jis1kyq3x-namespace-cli-0.0.595/bin/nsc
           QUANTILE_FACTORY_NPM: /nix/store/d9i3p0ykvcz4f3jnpgjxmr7xa5yikibc-nodejs-26.13.1/bin/npm
-          QUANTILE_FACTORY_NPM_PACKAGES: "[\"@quantile-co/factory-amp\",\"@quantile-co/factory-artifacts\",\"@quantile-co/factory-audit\",\"@quantile-co/factory-brand\",\"@quantile-co/factory-build\",\"@quantile-co/factory-caches\",\"@quantile-co/factory-check\",\"@quantile-co/factory-cli\",\"@quantile-co/factory-cli-darwin-arm64\",\"@quantile-co/factory-cli-darwin-x64\",\"@quantile-co/factory-cli-linux-arm64\",\"@quantile-co/factory-cli-linux-x64\",\"@quantile-co/factory-cli-windows-x64\",\"@quantile-co/factory-config\",\"@quantile-co/factory-files\",\"@quantile-co/factory-github\",\"@quantile-co/factory-memory\",\"@quantile-co/factory-python\",\"@quantile-co/factory-renovate\",\"@quantile-co/factory-runner\",\"@quantile-co/factory-telemetry\",\"@quantile-co/factory-test\",\"@quantile-co/factory-utils\",\"@quantile-co/factory-worker\"]"
+          QUANTILE_FACTORY_NPM_PACKAGES: "[\"@quantile-co/factory-amp\",\"@quantile-co/factory-artifacts\",\"@quantile-co/factory-audit\",\"@quantile-co/factory-brand\",\"@quantile-co/factory-build\",\"@quantile-co/factory-caches\",\"@quantile-co/factory-check\",\"@quantile-co/factory-cli\",\"@quantile-co/factory-cli-darwin-arm64\",\"@quantile-co/factory-cli-darwin-x64\",\"@quantile-co/factory-cli-linux-arm64\",\"@quantile-co/factory-cli-linux-x64\",\"@quantile-co/factory-cli-windows-x64\",\"@quantile-co/factory-config\",\"@quantile-co/factory-files\",\"@quantile-co/factory-github\",\"@quantile-co/factory-memory\",\"@quantile-co/factory-renovate\",\"@quantile-co/factory-runner\",\"@quantile-co/factory-telemetry\",\"@quantile-co/factory-test\",\"@quantile-co/factory-utils\",\"@quantile-co/factory-worker\"]"
           QUANTILE_FACTORY_NAMESPACE_TENANT: "tenant_0e7ev46jjuep2"
         run: |
           "$RUNNER_TEMP/factory-worker" build push npm

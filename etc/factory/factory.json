@@ -60,6 +60,7 @@
       "**/ruff.toml",
       "**/mypy.ini",
       "**/pylint.toml",
+      "**/conftest.py",
       "**/.codecharta*",
       "**/.*ignore",
       ".husky/**",

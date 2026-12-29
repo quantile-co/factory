@@ -26,7 +26,7 @@
     "build:codecharta": "factory build codecharta",
     "clean": "git ls-files -oi --exclude-per-directory=.gitignore --directory | grep -vE '(^|/)(node_modules|\\.venv)/$|^\\.env$|^\\.envrc\\.local$|^\\.direnv/$|^\\.husky/_/$|^\\.agents/skills/' | while IFS= read -r path; do rm -rf \"$path\"; done",
     "bump": "cz bump",
-    "release:check": "pnpm run build && pnpm publish -r --dry-run --no-git-checks",
+    "release:check": "pnpm run build && pnpm publish -r --dry-run --no-git-checks && { [ ! -f pyproject.toml ] || uv build --all-packages --out-dir out/release/python; }",
     "prepare": "husky"
   },
   "devDependencies": {

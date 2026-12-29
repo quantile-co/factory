@@ -15,7 +15,6 @@
       "@quantile-co/factory-files/*": ["./packages/ts/files/src/*"],
       "@quantile-co/factory-github/*": ["./packages/ts/github/src/*"],
       "@quantile-co/factory-memory/*": ["./packages/ts/memory/src/*"],
-      "@quantile-co/factory-python/*": ["./packages/ts/python/src/*"],
       "@quantile-co/factory-renovate/*": ["./packages/ts/renovate/src/*"],
       "@quantile-co/factory-runner/*": ["./packages/ts/runner/src/*"],
       "@quantile-co/factory-telemetry/*": ["./packages/ts/telemetry/src/*"],

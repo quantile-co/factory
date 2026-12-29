@@ -1,5 +1,8 @@
 {
   "$schema": "https://turbo.build/schema.json",
+  "futureFlags": {
+    "experimentalPythonWorkspaces": true
+  },
   "cacheDir": ".turbo/cache",
   "globalDependencies": [
     "flake.lock",

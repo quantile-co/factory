@@ -9,7 +9,8 @@
     "nixcache",
     "nsc",
     "semgrep",
-    "shellcheck"
+    "shellcheck",
+    "uv"
   ],
   "ignoreDependencies": [
     "@arethetypeswrong/cli",

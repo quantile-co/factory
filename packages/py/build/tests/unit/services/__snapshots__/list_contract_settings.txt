@@ -1,0 +1,6 @@
+(every contract): root_packages = ['acme_anomalies', 'acme_config', 'acme_queues', 'acme_worker']
+Tiers: layers = ['acme_worker', 'acme_anomalies', 'acme_config : acme_queues']
+Rings inside a domain: containers = ['acme_anomalies', 'acme_config', 'acme_queues']
+Apps mount entry points: source_modules = ['acme_worker']
+Apps mount entry points: forbidden_modules = ['acme_anomalies.types', 'acme_anomalies.services']
+No circles: ancestors = ['acme_anomalies', 'acme_config', 'acme_queues', 'acme_worker']

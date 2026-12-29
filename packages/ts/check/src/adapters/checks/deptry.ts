@@ -15,7 +15,9 @@ export const deptry: RepositoryCheck = {
   run: (project) => {
     const { repository, paths } = project;
     forEachFile(repository.files(paths, true), (file) => {
-      pythonTool(project, "deptry", ["src"], file.slice(0, -manifest.length));
+      pythonTool(project, "deptry", ["src"], {
+        directory: file.slice(0, -manifest.length),
+      });
     });
   },
 };

@@ -36,6 +36,14 @@
     "knip",
     "publint",
     "attw",
+    "ruff",
+    "ruff-format",
+    "mypy",
+    "pylint",
+    "import-linter",
+    "vulture",
+    "deptry",
+    "python-tests",
     "qlty-smells"
   ],
   "check-squared": {
@@ -80,6 +88,7 @@
       "**/ruff.toml",
       "**/mypy.ini",
       "**/pylint.toml",
+      "**/conftest.py",
       "**/.codecharta*",
       "**/.*ignore",
       ".husky/**",
@@ -94,7 +103,9 @@
       "policy/**",
       "etc/**",
       "apps/ts/**",
-      "packages/ts/**"
+      "packages/ts/**",
+      "apps/py/**",
+      "packages/py/**"
     ]
   }
 }

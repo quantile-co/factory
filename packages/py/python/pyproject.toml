@@ -1,0 +1,35 @@
+[project]
+description     = "The one dev dependency of a repository that has Python and uses Factory: Factory's own Python and every tool its checks and tests run."
+license         = "MIT"
+name            = "factory-python"
+requires-python = ">=3.12,<3.15"
+version         = "0.9.1"
+# Every package is released at one version, so the two of ours are pinned to it.
+dependencies = [
+  "factory-build==0.9.1",
+  "factory-check==0.9.1",
+  "deptry>=0.23",
+  "hegeltest==0.6.3",
+  "import-linter>=2.18",
+  "inline-snapshot>=0.38.0",
+  "mutmut>=3.10.0",
+  "mypy>=1.18",
+  "pylint>=4.0",
+  "pytest>=8.4",
+  "pytest-asyncio>=1.2",
+  "pytest-cov>=7.1.0",
+  "vulture>=2.14",
+]
+
+[build-system]
+build-backend = "uv_build"
+requires      = ["uv_build>=0.11,<1"]
+
+[tool.uv.sources]
+factory-build = { workspace = true }
+factory-check = { workspace = true }
+
+# The package holds no code: it exists to install the others, so nothing imports them here.
+[tool.deptry]
+ignore            = ["DEP002"]
+known_first_party = ["factory_python"]

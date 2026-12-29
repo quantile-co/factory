@@ -1,7 +1,7 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "includeEntryExports": true,
-  "ignoreBinaries": ["cz", "nix"],
+  "ignoreBinaries": ["cz", "nix", "uv"],
   "ignoreDependencies": ["@quantile-co/factory-brand"],
   "workspaces": {
     ".": {

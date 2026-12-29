@@ -1,7 +1,8 @@
 [tool.pylint.main]
 persistent = false
 # Tests are checked by Ruff and mypy.
-ignore-patterns = [".*_test\\.py"]
+ignore-patterns = ["test_.*\\.py"]
+load-plugins    = ["pylint.extensions.mccabe"]
 
 [tool.pylint.messages_control]
 # Keep docstrings and class design purposeful; Ruff owns import ordering.
@@ -17,6 +18,16 @@ disable = [
 
 [tool.pylint.format]
 max-line-length = 120
+
+# How big one function may get. .oxlintrc.json has the same limits for
+# TypeScript. The first one needs the plugin that [tool.pylint.main] loads.
+[tool.pylint.design]
+max-args       = 5
+max-complexity = 15 # paths through a function
+max-statements = 50
+
+[tool.pylint.refactoring]
+max-nested-blocks = 4
 
 [tool.pylint.basic]
 # Name a file after its topic, never helpers.py or misc.py. A service is named

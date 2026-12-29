@@ -18,3 +18,7 @@ version_files = [
   "apps/py/*/pyproject.toml:^version",
   "packages/py/*/pyproject.toml:^version",
 ]
+# uv.lock records the version of each Python package. The hook runs after the
+# files above are written and before the release commit, which takes it in.
+# A repository without Python has no lock to write.
+pre_bump_hooks = ["[ ! -f pyproject.toml ] || uv lock"]

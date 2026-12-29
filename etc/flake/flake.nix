@@ -99,6 +99,16 @@
               "stryker.integration.config.json" = seed tools.stryker.integrationConfigFile;
               "stryker.system.config.json" = seed tools.stryker.systemConfigFile;
               "stryker.all.config.json" = seed tools.stryker.allConfigFile;
+              # A repository with Python adds pkgs.uv, tools.ruff.package and
+              # pkgs.taplo to the packages above, tools.uv.shellHook to the
+              # shell hook, and these files. factory build config writes its
+              # lists of package names into the first two.
+              #
+              # "pyproject.toml" = seed tools.python.configFile;
+              # "ruff.toml" = seed tools.ruff.configFile;
+              # "mypy.ini" = copy tools.mypy.configFile;
+              # "pylint.toml" = copy tools.pylint.configFile;
+              # "conftest.py" = copy tools.python.conftestFile;
             };
           };
         };

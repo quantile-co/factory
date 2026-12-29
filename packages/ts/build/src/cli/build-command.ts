@@ -33,6 +33,7 @@ import {
 const sources: Readonly<Record<string, string>> = {
   ccsh: "CodeCharta's ccsh is not installed; Factory's dev shell has it",
   qlty: "qlty is not installed; Factory's dev shell has it",
+  taplo: "taplo is not installed; Factory's dev shell has it",
   uv: "uv is not installed; Factory's dev shell has it",
   depcruise:
     "depcruise is not installed; add dependency-cruiser to the root package.json's devDependencies",
@@ -85,20 +86,28 @@ function pathAliases(root: string, check: boolean): void {
 
 /**
  * The lists Import Linter and Ruff need from the Python packages, which
- * Factory's Python writes into pyproject.toml. A repository without Python
- * has none.
+ * Factory's Python writes into pyproject.toml and ruff.toml. It prints the
+ * files it changed, and Taplo then gives those the repository's TOML layout.
+ * A repository without Python has none.
  */
 function pythonLists(root: string, check: boolean): void {
   const python = project(root);
   if (!python.repository.exists("pyproject.toml")) return;
-  for (const name of ["generate_import_linter_rules", "generate_ruff_rules"]) {
-    const printed = readPythonModule(
-      python,
-      `factory_build.cli.${name}`,
-      check ? ["--check"] : [],
-    );
-    if (printed !== "") process.stdout.write(printed);
-  }
+  const changed = readPythonModule(
+    python,
+    "factory_build.cli.generate_config",
+    check ? ["--check"] : [],
+  )
+    .split("\n")
+    .filter((file) => file !== "");
+  if (changed.length === 0) return;
+  python.tool.run("taplo", [
+    "format",
+    ...(python.repository.exists("taplo.toml")
+      ? ["--config", "taplo.toml"]
+      : []),
+    ...changed,
+  ]);
 }
 
 /**

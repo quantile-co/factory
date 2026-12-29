@@ -1,4 +1,21 @@
+# Ruff leaves out every folder named build by default, and a domain may have
+# that name. This is its default list without it.
+exclude = [
+  ".git",
+  ".venv",
+  ".mypy_cache",
+  ".pytest_cache",
+  ".ruff_cache",
+  "__pycache__",
+  "dist",
+  "node_modules",
+  "out",
+]
 line-length = 120
+# Where the packages keep their code, so imports of our own packages are
+# sorted after the libraries.
+src            = ["apps/py/*/src", "packages/py/*/src"]
+target-version = "py312"
 
 [lint]
 # Only the preview rules named in select are on, not every preview rule.
@@ -14,6 +31,7 @@ select = [
   "S",
   "N",
   "ANN",     # every function has types, and none of them is Any
+  "FBT",     # no True or False as a plain argument: say what it means, or split the function
   "ASYNC",   # nothing blocks the event loop
   "PLC0415", # imports are always at the top of the file
   "TID251",  # fakes are only for tests, see banned-api
@@ -22,13 +40,16 @@ select = [
   "PLC2701", # a _name, _file.py or _folder is private to its package (a preview rule)
 ]
 
-# Fakes are the test version of an adapter. `factory python rules` writes
+# Fakes are the test version of an adapter. `factory build config` writes
 # banned-api here: the fakes folder of every package that has one. Only tests
 # and the fakes themselves may import them.
 [lint.flake8-tidy-imports]
 ban-relative-imports = "all"
 
+[lint.flake8-tidy-imports.banned-api]
 [lint.per-file-ignores]
+# A package's tests may use its fakes and its private folders, and a pytest
+# test says what it expects with assert.
 "**/_adapters/fakes/*.py" = ["TID251"]
 "**/adapters/fakes/*.py"  = ["TID251"]
-"*_test.py"               = ["TID251"]
+"**/tests/**"             = ["PLC2701", "S101", "TID251"]

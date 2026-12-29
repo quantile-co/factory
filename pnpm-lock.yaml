@@ -280,9 +280,6 @@ importers:
       '@quantile-co/factory-files':
         specifier: workspace:*
         version: link:../../../packages/ts/files
-      '@quantile-co/factory-python':
-        specifier: workspace:*
-        version: link:../../../packages/ts/python
       '@quantile-co/factory-runner':
         specifier: workspace:*
         version: link:../../../packages/ts/runner
@@ -511,18 +508,6 @@ importers:
         specifier: 0.0.0-20261217001202-gded3075
         version: 0.0.0-20261217001202-gded3075
 
-  packages/ts/python:
-    dependencies:
-      '@decimalturn/toml-patch':
-        specifier: 3.3.6
-        version: 3.3.6
-      '@quantile-co/factory-utils':
-        specifier: workspace:*
-        version: link:../utils
-      commander:
-        specifier: 15.1.0
-        version: 15.1.0
-
   packages/ts/renovate:
     dependencies:
       '@quantile-co/factory-check':
@@ -572,6 +557,9 @@ importers:
       fast-xml-parser:
         specifier: 5.12.2
         version: 5.12.2
+      smol-toml:
+        specifier: 1.9.1
+        version: 1.9.1
 
   packages/ts/utils: {}
 
@@ -814,10 +802,6 @@ packages:
   '@colors/colors@1.5.0':
     resolution: {integrity: sha512-ooWCrlZP11i8GImSjTHYHLkvFDP48nS4+204nGb1RiX/WXYHmJA2III9/e2DWVabCESdW7hBAEzHRqUn9OUVvQ==}
     engines: {node: '>=0.1.90'}
-
-  '@decimalturn/toml-patch@3.3.6':
-    resolution: {integrity: sha512-x73HVxlKdeiM7bXkMbnfx/DrT8+T2Yao8YDLBTv+k/YlhBJFad+FbbX5olzjwveqUTyA2doJiUZXy7yI3V+QPg==}
-    engines: {node: '>=16'}
 
   '@emnapi/core@2.0.0-beta.3':
     resolution: {integrity: sha512-KA+gOBtbifRATmUa/Gpf5C2B2EJ0r4brHUT3XSgACeHREcuiObXH56xd+B3fFsEFbUT04VBEe6MuZiCtMp0tQg==}
@@ -4072,8 +4056,6 @@ snapshots:
 
   '@colors/colors@1.5.0':
     optional: true
-
-  '@decimalturn/toml-patch@3.3.6': {}
 
   '@emnapi/core@2.0.0-beta.3':
     dependencies:

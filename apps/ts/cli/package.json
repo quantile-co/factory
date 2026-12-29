@@ -31,7 +31,6 @@
     "@quantile-co/factory-caches": "workspace:*",
     "@quantile-co/factory-check": "workspace:*",
     "@quantile-co/factory-files": "workspace:*",
-    "@quantile-co/factory-python": "workspace:*",
     "@quantile-co/factory-runner": "workspace:*",
     "@quantile-co/factory-test": "workspace:*",
     "commander": "15.1.0"

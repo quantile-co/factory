@@ -17,8 +17,10 @@ let root: string;
 let tools: string;
 let log: string;
 
-// A fake program: records its name, its arguments and the Hegel profile it
-// was given, and exits with FAIL_AT when its arguments contain that word.
+// A fake program: records its name, its arguments, the Hegel profile and the
+// coverage data file it was given. It exits with FAIL_AT when its arguments
+// contain that word, and as a shell does for a command it cannot find when
+// they contain MISSING.
 function fake(name: string): void {
   const file = join(tools, name);
   writeFileSync(
@@ -27,7 +29,9 @@ function fake(name: string): void {
 const fs = require("node:fs");
 const args = process.argv.slice(2);
 const profile = process.env.HEGEL_DEFAULT_PROFILE;
-fs.appendFileSync(process.env.TEST_LOG, JSON.stringify([${JSON.stringify(name)}, ...args, ...(profile ? ["profile " + profile] : [])]) + "\\n");
+const data = process.env.COVERAGE_FILE;
+fs.appendFileSync(process.env.TEST_LOG, JSON.stringify([${JSON.stringify(name)}, ...args, ...(profile ? ["profile " + profile] : []), ...(data ? ["data " + data] : [])]) + "\\n");
+if (args.includes(process.env.MISSING)) process.exit(127);
 process.exit(args.includes(process.env.FAIL_AT) ? 5 : 0);
 `,
   );
@@ -48,7 +52,11 @@ interface Result {
 }
 
 /** `factory test <args>` in a directory below the repository's root. */
-function test(args: readonly string[], failAt = "nothing"): Result {
+function test(
+  args: readonly string[],
+  failAt = "nothing",
+  missing = "nothing",
+): Result {
   writeFileSync(log, "");
   // Only Git and the fake programs.
   const git = execFileSync("sh", ["-c", "command -v git"], {
@@ -57,6 +65,8 @@ function test(args: readonly string[], failAt = "nothing"): Result {
   vi.stubEnv("PATH", `${tools}:${dirname(git.trim())}`);
   vi.stubEnv("TEST_LOG", log);
   vi.stubEnv("FAIL_AT", failAt);
+  vi.stubEnv("MISSING", missing);
+  vi.stubEnv("COVERAGE_FILE", undefined);
   vi.stubEnv("HEGEL_DEFAULT_PROFILE", undefined);
   const print = vi.spyOn(console, "log").mockImplementation(() => {});
   let status = 0;
@@ -197,4 +207,127 @@ it("refuses a kind it does not know, two modes at once, and all without a measur
   expect(test(["--coverage", "--mutation"]).stderr).toContain("pass one");
   expect(test(["all"]).stderr).toContain("needs --coverage or --mutation");
   expect(test(["all"]).calls).toEqual([]);
+});
+
+/** Make the repository one that has Python, with one package to mutate. */
+function addPython(): void {
+  writeFileSync(
+    join(root, "pyproject.toml"),
+    "[tool.factory.test]\nsystem-coverage = 65\nunit-mutation = 75\n",
+  );
+  mkdirSync(join(root, "packages/py/shop"), { recursive: true });
+  writeFileSync(
+    join(root, "packages/py/shop/pyproject.toml"),
+    '[tool.mutmut]\nsource_paths = ["src"]\n',
+  );
+  fake("uv");
+}
+
+/** What mutmut exports for the package after a run. */
+function exportMutmut(killed: number, survived: number): void {
+  const folder = join(root, "out/test/unit/mutation/python/shop");
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(
+    join(folder, "mutmut-cicd-stats.json"),
+    JSON.stringify({ killed, survived, timeout: 0, no_tests: 0 }),
+  );
+}
+
+/**
+ * The Python runs among the calls: the tool and its arguments, after the
+ * folder uv was told to run in, without the program that starts the tool.
+ */
+function pythonCalls(calls: Result["calls"]): string[] {
+  return calls
+    .filter(([program]) => program === "uv")
+    .map((call) => {
+      const start = call.indexOf("-c");
+      expect(call.slice(1, 3)).toEqual(["run", "--all-packages"]);
+      expect(call[start - 1]).toBe("python");
+      const directory = call.slice(3, start - 1);
+      return [...directory, ...call.slice(start + 2)].join(" ");
+    });
+}
+
+it("runs no Python in a repository without a root pyproject.toml", () => {
+  install("vitest");
+  fake("uv");
+  expect(pythonCalls(test(["unit"]).calls)).toEqual([]);
+});
+
+it("runs a repository's Python tests after its TypeScript ones, from the uv workspace", () => {
+  install("vitest");
+  addPython();
+  const result = test([]);
+  expect(result.status, result.stderr).toBe(0);
+  expect(result.calls.map(([program]) => program)).toEqual([
+    "pnpm",
+    "uv",
+    "pnpm",
+    "uv",
+    "pnpm",
+    "uv",
+  ]);
+  expect(pythonCalls(result.calls)).toEqual([
+    "pytest",
+    "pytest --junitxml=out/test/integration/results/pytest.xml -m integration",
+    "pytest --junitxml=out/test/system/results/pytest.xml -m system",
+  ]);
+});
+
+it("measures Python coverage into the kind's own file, against the gate pyproject.toml gives", () => {
+  install("vitest");
+  addPython();
+  const result = test(["system", "--coverage"]);
+  expect(result.status, result.stderr).toBe(0);
+  const data = "data out/test/system/coverage/python/.coverage";
+  expect(pythonCalls(result.calls)).toEqual([
+    `coverage run -m pytest --junitxml=out/test/system/results/pytest.xml -m system ${data}`,
+    `coverage html --include=*/jobs/*,*/cli/* --fail-under=0 -d out/test/system/coverage/python ${data}`,
+    `coverage json --include=*/jobs/*,*/cli/* --fail-under=0 -o out/test/system/coverage/python/coverage.json ${data}`,
+    `coverage report --include=*/jobs/*,*/cli/* --fail-under=65 ${data}`,
+  ]);
+});
+
+it("stops at a Python run that fails, under the tool's own name", () => {
+  install("vitest");
+  addPython();
+  const result = test([], "integration");
+  expect(result.status).toBe(5);
+  expect(result.stderr).toBe("pytest failed");
+  // Unit in both languages, then integration in both.
+  expect(result.calls).toHaveLength(4);
+});
+
+it("runs mutmut in each package set up for it and holds the score to the repository's gate", () => {
+  install("stryker");
+  addPython();
+  exportMutmut(3, 1);
+  const passed = test(["unit", "--mutation"]);
+  expect(passed.status, passed.stderr).toBe(0);
+  expect(pythonCalls(passed.calls)).toEqual([
+    "--directory packages/py/shop mutmut run profile ci",
+    "--directory packages/py/shop mutmut export-cicd-stats profile ci",
+  ]);
+  exportMutmut(2, 2);
+  const below = test(["unit", "--mutation"]);
+  expect(below.status).toBe(1);
+  expect(below.stderr).toBe("Python mutation score 50% is below 75%");
+  // No other kind has Python mutation tests.
+  fake("bwrap");
+  expect(pythonCalls(test(["system", "--mutation"]).calls)).toEqual([]);
+});
+
+it("names what a repository with Python has not installed", () => {
+  install("vitest");
+  addPython();
+  const tool = test(["unit"], "nothing", "pytest");
+  expect(tool.status).toBe(1);
+  expect(tool.stderr).toBe(
+    "pytest is not installed; add factory-python to the dev dependencies of the root pyproject.toml",
+  );
+  rmSync(join(tools, "uv"));
+  expect(test(["unit"]).stderr).toBe(
+    "uv is not installed; Factory's dev shell has it",
+  );
 });

@@ -116,7 +116,7 @@ it("names the check to remove when its tool is not installed", () => {
   );
 });
 
-it("gives each check the managed-files and Python-rules functions", () => {
+it("gives each check the managed-files and build-config functions", () => {
   const seen: string[] = [];
   const { deps } = setup(["files"]);
   run({
@@ -124,14 +124,14 @@ it("gives each check the managed-files and Python-rules functions", () => {
     catalog: [
       {
         name: "files",
-        run: ({ files, pythonRules, repository }) => {
+        run: ({ files, buildConfig, repository }) => {
           files?.(repository.root);
-          pythonRules?.(repository.root);
+          buildConfig?.(repository.root);
         },
       },
     ],
     files: (root) => seen.push(`files ${root}`),
-    pythonRules: (root) => seen.push(`python ${root}`),
+    buildConfig: (root) => seen.push(`build-config ${root}`),
   });
-  expect(seen).toEqual(["files /repository", "python /repository"]);
+  expect(seen).toEqual(["files /repository", "build-config /repository"]);
 });

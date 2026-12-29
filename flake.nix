@@ -71,7 +71,6 @@
                   "files"
                   "github"
                   "memory"
-                  "python"
                   "renovate"
                   "runner"
                   "telemetry"
@@ -189,7 +188,8 @@
                 pkgs.nodejs_26
                 pkgs.bun
                 pkgs.pnpm
-                # The Python seeds are tested on a small workspace.
+                # Factory's own Python packages, and the small workspace the
+                # Python seeds are tested on.
                 pkgs.uv
                 factory.ruff.package
                 factory.mypy.package
@@ -347,6 +347,19 @@
                 source = factory.stryker.allConfigFile;
                 mode = "seed";
               };
+              # The Python half. factory build config writes its lists of
+              # package names into the first two, so they are seeds.
+              "pyproject.toml" = {
+                source = factory.python.configFile;
+                mode = "seed";
+              };
+              "ruff.toml" = {
+                source = factory.ruff.configFile;
+                mode = "seed";
+              };
+              "mypy.ini" = copy factory.mypy.configFile;
+              "pylint.toml" = copy factory.pylint.configFile;
+              "conftest.py" = copy factory.python.conftestFile;
               ".github/actionlint.yaml" = copy factory.actionlint.configFile;
               ".github/workflows/check.yaml" = copy factory.github.workflows.check.configFile;
               ".github/workflows/audit.yaml" = copy factory.github.workflows.audit.configFile;

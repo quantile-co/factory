@@ -1,0 +1,21 @@
+[project]
+dependencies    = ["grimp>=3.9", "pydantic>=2.12"]
+description     = "Factory's checks of a repository's Python tests that no tool has: what a test imports and which folder it is in."
+license         = "MIT"
+name            = "factory-check"
+requires-python = ">=3.12,<3.15"
+version         = "0.9.1"
+
+[build-system]
+build-backend = "uv_build"
+requires      = ["uv_build>=0.11,<1"]
+
+[tool.deptry]
+known_first_party = ["factory_check"]
+
+# Mutation testing: `factory test unit --mutation`. Only rings 1 and 2 are changed, where the logic is, and only the unit tests run.
+[tool.mutmut]
+mutants_dir                        = "../../../out/test/unit/mutation/python/check"
+only_mutate                        = ["src/*/services/*", "src/*/types/*", "src/*/utils/*"]
+pytest_add_cli_args_test_selection = ["tests/unit"]
+source_paths                       = ["src"]

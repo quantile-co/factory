@@ -34,7 +34,7 @@ import { permalinks } from "./checks/permalinks.ts";
 import { prettier } from "./checks/prettier.ts";
 import { publint } from "./checks/publint.ts";
 import { pylint } from "./checks/pylint.ts";
-import { pythonRules } from "./checks/python-rules.ts";
+import { pythonTests } from "./checks/python-tests.ts";
 import { qltySmells } from "./checks/qlty-smells.ts";
 import { ruffFormat } from "./checks/ruff-format.ts";
 import { ruff } from "./checks/ruff.ts";
@@ -99,11 +99,11 @@ export const checkCatalog: readonly RepositoryCheck[] = [
   ruff,
   ruffFormat,
   mypy,
-  pythonRules,
   pylint,
   importLinter,
   vulture,
   deptry,
+  pythonTests,
   gofumpt,
   goimports,
   golangciLint,

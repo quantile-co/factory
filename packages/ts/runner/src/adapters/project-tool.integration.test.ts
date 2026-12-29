@@ -17,6 +17,7 @@ import { FakeTool } from "./fakes/fake-tool.ts";
 import {
   nodeTool,
   type Project,
+  pythonModule,
   pythonTool,
   readNodeTool,
   readPythonModule,
@@ -183,6 +184,18 @@ it.skipIf(python === undefined)(
     ).toEqual(new CommandFailure(1, "factory_build failed"));
     expect(
       thrown(() => readPythonModule(project(uv), "factory_check.cli.rows", [])),
+    ).toEqual(new ToolNotInstalled("factory_check"));
+    // Shown instead of returned: the same module, failure and absence.
+    pythonModule(project(uv), "factory_build.cli.rows", ["--check"]);
+    expect(
+      thrown(() => {
+        pythonModule(project(uv), "factory_build.cli.rows", ["a", "b"]);
+      }),
+    ).toEqual(new CommandFailure(1, "factory_build failed"));
+    expect(
+      thrown(() => {
+        pythonModule(project(uv), "factory_check.cli.rows", []);
+      }),
     ).toEqual(new ToolNotInstalled("factory_check"));
   },
 );

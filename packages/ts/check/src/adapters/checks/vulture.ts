@@ -1,12 +1,17 @@
-// Vulture: unused Python code, in the paths pyproject.toml names. A
-// repository without Python has none.
+// Vulture: unused Python code in the packages, with the settings in
+// pyproject.toml. A repository without Python has none.
 import { pythonTool } from "@quantile-co/factory-runner/adapters/project-tool.ts";
 import type { RepositoryCheck } from "../../services/run.ts";
 
 export const vulture: RepositoryCheck = {
   name: "vulture",
+  paths: ["apps/py", "packages/py"],
   run: (project) => {
-    if (project.repository.exists("pyproject.toml"))
-      pythonTool(project, "vulture", []);
+    const { repository, paths } = project;
+    // Vulture fails on a folder that is missing, and a repository may have
+    // only apps or only packages.
+    const directories = paths.filter((path) => repository.exists(path));
+    if (repository.exists("pyproject.toml") && directories.length > 0)
+      pythonTool(project, "vulture", directories);
   },
 };

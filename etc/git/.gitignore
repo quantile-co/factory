@@ -32,6 +32,8 @@ __pycache__/
 .ruff_cache/
 .pytest_cache/
 .import_linter_cache/
+.grimp_cache/
+.dmypy.json
 
 # pnpm links the skills that packages ship into .agents/skills on install and
 # lists the links in this file, which keeps them out of Git.

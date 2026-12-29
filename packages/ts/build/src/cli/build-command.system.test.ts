@@ -50,12 +50,14 @@ const qlty = `console.log(args[0] === "metrics"
   : JSON.stringify({ runs: [{ results: [] }] }));`;
 
 // Factory's Python through uv: UV_STATUS when it is set, and otherwise what
-// each module prints. A measuring module prints a list of rows.
+// each module prints. A measuring module prints a list of rows, and a
+// the generator the files it changed: here one of the two, and none with
+// --check.
 const uv = `if (process.env.UV_STATUS) process.exit(Number(process.env.UV_STATUS));
 const name = shown[3].split(".").at(-1);
 if (name === "measure_imports") console.log(JSON.stringify([{ path: "packages/py/one/src/one/main.py", import_dependents: 2 }]));
 else if (name.startsWith("measure_")) console.log("[]");
-else if (shown.includes("--check")) console.log(name + " is current");`;
+else if (name === "generate_config" && !shown.includes("--check")) console.log("ruff.toml");`;
 
 function write(path: string, text: string): void {
   mkdirSync(dirname(join(root, path)), { recursive: true });
@@ -171,23 +173,27 @@ it("writes one path alias for each TypeScript package, and with --check only com
   expect(stale.calls).toEqual([]);
 });
 
-it("has Factory's Python write the lists of a repository with Python", () => {
+it("has Factory's Python write the lists of a repository with Python, and Taplo format what changed", () => {
   write("pyproject.toml", "");
   fake("uv", uv);
+  fake("taplo");
   const written = build(["config"]);
   expect(written.status, written.stderr).toBe(0);
   expect(written.calls).toEqual([
-    python("generate_import_linter_rules"),
-    python("generate_ruff_rules"),
+    python("generate_config"),
+    ["taplo", "format", "ruff.toml"],
+  ]);
+  // The repository's own Taplo settings decide the layout.
+  write("taplo.toml", "");
+  expect(build(["config"]).calls.at(-1)).toEqual([
+    "taplo",
+    "format",
+    "--config",
+    "taplo.toml",
+    "ruff.toml",
   ]);
   const checked = build(["config", "--check"]);
-  expect(checked.calls).toEqual([
-    python("generate_import_linter_rules", "--check"),
-    python("generate_ruff_rules", "--check"),
-  ]);
-  expect(checked.stdout).toBe(
-    "generate_import_linter_rules is current\ngenerate_ruff_rules is current",
-  );
+  expect(checked.calls).toEqual([python("generate_config", "--check")]);
   // A list that is out of date fails under the name of Factory's Python.
   const stale = build(["config", "--check"], { UV_STATUS: "1" });
   expect(stale.status).toBe(1);

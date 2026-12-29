@@ -10,6 +10,9 @@ permissions: {}
 
 env:
   pnpm_config_store_dir: /home/runner/.cache/pnpm-store
+  # A Python run fails on a uv.lock that pyproject.toml has moved past,
+  # where it would otherwise write a new one and go on.
+  UV_LOCKED: "1"
 
 jobs:
   # Runs the released Worker's Audit entry point, with no checkout, cache

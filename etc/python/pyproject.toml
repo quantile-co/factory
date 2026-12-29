@@ -1,5 +1,11 @@
 # The Python half of the repository: a uv workspace. A package in apps/py/ is
 # an app; a package in packages/py/ is a domain.
+# Turborepo reads the uv workspace too (experimentalPythonWorkspaces in
+# turbo.json), and this is the name it gives the root. It may not be the name
+# of a package.
+[tool.turbo]
+name = "python-workspace"
+
 [tool.uv]
 package = false
 
@@ -9,34 +15,85 @@ members = ["apps/py/*", "packages/py/*"]
 # The horizontal domains: tools, with no business words, by the name code
 # imports them by. Every other package in packages/py/ is a vertical domain.
 # .dependency-cruiser.ts has the same list for TypeScript.
+#
+# database = "acme_queues.adapters" names the module that talks to the
+# database: the python-tests check then fails a unit test that loads it.
 [tool.factory]
 horizontal = []
 
-# The checks run these in the workspace, so they see every package.
+# The gates `factory test` holds Python to, where the tool has no setting of
+# its own. Unit coverage is fail_under in [tool.coverage.report] below.
+[tool.factory.test]
+all-coverage         = 70 # lines and branches of everything, by every test together
+integration-coverage = 40 # lines and branches of adapters
+system-coverage      = 70 # lines and branches of jobs and cli
+unit-mutation        = 80 # the share of small changes to rings 1 and 2 that a unit test notices
+
+# factory-python installs Factory's own Python and every tool the checks and
+# tests run: mypy, Pylint, Import Linter, Vulture, deptry, pytest, coverage,
+# mutmut, Hegel and inline-snapshot.
 [dependency-groups]
-dev = [
-  "deptry>=0.23",
-  "import-linter>=2.18",
-  "mypy>=1.18",
-  "pylint>=4.0",
-  "pytest>=8.4",
-  "pytest-asyncio>=1.2",
-  "vulture>=2.14",
-]
+dev = ["factory-python==0.9.1"]
+
+# Snapshots: short ones are written into the test, long ones into a file
+# under __snapshots__ next to it. `uv run --all-packages pytest
+# --inline-snapshot=create,fix` writes them; a plain run only compares.
+[tool.inline-snapshot]
+format-command = "ruff format --stdin-filename {filename}"
+
+# Coverage: `factory test unit --coverage` counts the lines and branches the
+# unit tests run in rings 1 and 2: services, types and utils. The other kinds
+# use the same settings with other folders, which factory test names.
+[tool.coverage.run]
+branch    = true
+data_file = "out/test/unit/coverage/python/.coverage"
+omit      = ["*/tests/*", "*/fakes/*"]
+source    = ["apps/py", "packages/py"]
+
+[tool.coverage.report]
+# The target for unit tests. It does not go higher.
+fail_under = 80
+# A file no test loaded counts as not covered. Without this, coverage.py
+# only looks for such files in folders that have an __init__.py, and
+# packages/py/<domain>/src has none.
+include_namespace_packages = true
+skip_empty                 = true
+
+[tool.coverage.html]
+directory = "out/test/unit/coverage/python"
+
+[tool.coverage.json]
+output = "out/test/unit/coverage/python/coverage.json"
 
 [tool.pytest.ini_options]
-addopts      = "-m 'not integration'"
-asyncio_mode = "auto"
-markers      = ["integration: starts a process or a server"]
-python_files = ["*_test.py"]
+# importlib: test files in different packages may have the same name. The
+# report says how long each test took; a run of another kind of test names
+# its own file.
+addopts                            = "--import-mode=importlib -m 'not integration and not system and not e2e' --junitxml=out/test/unit/results/pytest.xml"
+asyncio_default_fixture_loop_scope = "function"
+asyncio_mode                       = "auto"
+# xunit1 names the file of each test.
+junit_family = "xunit1"
+# conftest.py gives a test the marker of the folder it is in:
+# tests/integration, tests/system, tests/e2e.
+markers = [
+  "integration: one adapter against the real thing it talks to",
+  "system: an entry point with everything behind it real, called from code",
+  "e2e: the running product, through what a person outside uses",
+]
+# pytest skips every folder named build by default, and a domain may have
+# that name. This is its default list without it.
+norecursedirs = [".*", "dist", "node_modules", "venv", "__pycache__"]
+# Only here: out/ holds copies of the code that the mutation tool makes.
+testpaths = ["apps/py", "packages/py"]
 
 # --- Import Linter: who can import what. .dependency-cruiser.ts has the same rules for TypeScript ---
 
-# Import Linter takes no patterns for package names, so `factory python rules`
+# Import Linter takes no patterns for package names, so `factory build config`
 # writes those lists: root_packages, and in the contracts below the layers of
 # "Tiers", containers, ancestors and both lists of "Apps mount entry points".
 # It reads the tiers from [tool.factory] above. The rules themselves are
-# written by hand. The python-rules check fails when a list is out of date.
+# written by hand. The build-config check fails when a list is out of date.
 [tool.importlinter]
 include_external_packages = true
 root_packages             = []
@@ -54,16 +111,14 @@ type                     = "layers"
 # folders, because each one is a ring. Below a folder, a domain may make any
 # folders it likes.
 [[tool.importlinter.contracts]]
-broken_contract_guidance = "Imports point inward: entry points (jobs, scripts, cli), adapters, services, types, utils. Not even a type may come from a ring further out. There are no other kinds of folder. Don't add one without asking."
+broken_contract_guidance = "Imports point inward: entry points (jobs, _scripts, cli), adapters, services, types, utils. Not even a type may come from a ring further out. There are no other kinds of folder. Don't add one without asking."
 containers               = []
 exhaustive               = true
-exhaustive_ignores       = ["integration_test"]
-# Tests sit next to the services and use fakes.
-ignored_imports = ["*.services.* -> *._adapters.fakes.*"]
-# A vertical domain writes _adapters and _scripts, which makes them private
-# (see the underscore contract below).
+# Scripts are always _scripts: no code imports one. A vertical domain also
+# writes _adapters. The underscore makes them private (see the contract
+# below).
 layers = [
-  "(jobs) | (scripts) | (_scripts) | (cli)",
+  "(jobs) | (_scripts) | (cli)",
   "(adapters) | (_adapters)",
   "(services)",
   "(types)",
@@ -97,10 +152,6 @@ allowed_imports = [
   "** -> *.services.*",
   "** -> *.types.*",
   "** -> *.utils.*",
-  # Tests sit next to the code.
-  "** -> asyncio",
-  "** -> pytest",
-  "** -> *._adapters.fakes.*",
 ]
 broken_contract_guidance = "Write a Protocol for what you need and let a job pass in an adapter. Does the library only compute? Then add it to allowed_imports."
 forbidden_modules = ["*", "*.adapters", "*._adapters", "*.jobs"]
@@ -111,9 +162,9 @@ unmatched_ignored_imports_alerting = "none"
 
 # Python has no "exports" in its package file. The name of a folder says it
 # instead: what starts with an underscore can only be imported from inside its
-# own package. A vertical domain names its adapters and scripts _adapters and
-# _scripts. Nothing is listed here, so a new domain needs no line. Ruff
-# (PLC2701) says the same about files, functions and variables.
+# own package. Every domain names its scripts _scripts, and a vertical domain
+# names its adapters _adapters. Nothing is listed here, so a new domain needs
+# no line. Ruff (PLC2701) says the same about files, functions and variables.
 [[tool.importlinter.contracts]]
 broken_contract_guidance = "Use the domain's service and pass in your own adapter, or one from a horizontal domain. A script is started from a task; no code imports one."
 name                     = "What starts with an underscore is private to its package"
@@ -123,24 +174,23 @@ type                     = "private_modules"
 # indirect imports are allowed.
 [[tool.importlinter.contracts]]
 allow_indirect_imports   = true
-broken_contract_guidance = "An app holds no logic. From a vertical domain it imports only entry points: jobs, scripts, cli."
+broken_contract_guidance = "An app holds no logic. From a vertical domain it imports only entry points: jobs, cli."
 forbidden_modules        = []
 name                     = "Apps mount entry points"
 source_modules           = []
 type                     = "forbidden"
 
-# Tests sit next to the services and use fakes.
 [[tool.importlinter.contracts]]
 ancestors                          = []
-ignored_imports                    = ["*.services.* -> *._adapters.fakes.*"]
+ignored_imports                    = ["*.services.* -> *._adapters.fakes.*"] # tests
 name                               = "No circles"
 type                               = "acyclic_siblings"
 unmatched_ignored_imports_alerting = "none"
 
 # --- Vulture: code that nothing uses, like Knip ---
 
+# The vulture check names the folders: apps/py and packages/py.
 [tool.vulture]
-# Pytest and Pydantic call these.
-ignore_names   = ["test_*", "model_config"]
+# Pytest, Pydantic and logging call these.
+ignore_names   = ["test_*", "model_config", "format"]
 min_confidence = 60
-paths          = ["apps/py", "packages/py"]
