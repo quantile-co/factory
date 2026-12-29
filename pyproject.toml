@@ -3,6 +3,9 @@
 # Turborepo reads the uv workspace too (experimentalPythonWorkspaces in
 # turbo.json), and this is the name it gives the root. It may not be the name
 # of a package.
+# The `check` and `build` tasks ask Turborepo for the TypeScript packages only:
+# the Python ones are checked by `factory check` and built by `release:check`,
+# and Turborepo's own Python `check` would run a type checker we don't use.
 [tool.turbo]
 name = "python-workspace"
 

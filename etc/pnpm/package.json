@@ -6,7 +6,7 @@
   "packageManager": "pnpm@12.29.0",
   "scripts": {
     "dev": "turbo run dev",
-    "check": "turbo run check && factory check",
+    "check": "turbo run check --filter='./{apps,packages}/ts/*' && factory check",
     "test": "pnpm run check && factory test --coverage",
     "test:unit": "factory test unit",
     "test:unit:coverage": "factory test unit --coverage",
@@ -21,7 +21,7 @@
     "test:all:mutation": "factory test all --mutation",
     "test:coverage": "factory test --coverage",
     "test:mutation": "factory test --mutation",
-    "build": "turbo run build",
+    "build": "turbo run build --filter='./{apps,packages}/ts/*'",
     "build:config": "factory build config",
     "build:codecharta": "factory build codecharta",
     "clean": "git ls-files -oi --exclude-per-directory=.gitignore --directory | grep -vE '(^|/)(node_modules|\\.venv)/$|^\\.env$|^\\.envrc\\.local$|^\\.direnv/$|^\\.husky/_/$|^\\.agents/skills/' | while IFS= read -r path; do rm -rf \"$path\"; done",

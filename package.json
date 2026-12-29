@@ -6,7 +6,7 @@
   "packageManager": "pnpm@12.29.0",
   "scripts": {
     "dev:cli": "tsx apps/ts/cli/src/index.ts",
-    "check": "pnpm run build && turbo run check && factory check",
+    "check": "pnpm run build && turbo run check --filter='./{apps,packages}/ts/*' && factory check",
     "test": "pnpm run check && factory test --coverage && pnpm run test:nix",
     "test:unit": "factory test unit",
     "test:unit:coverage": "factory test unit --coverage",
@@ -22,7 +22,7 @@
     "test:coverage": "factory test --coverage",
     "test:mutation": "factory test --mutation",
     "test:nix": "vitest run --root nix --maxWorkers=4",
-    "build": "turbo run build",
+    "build": "turbo run build --filter='./{apps,packages}/ts/*'",
     "build:config": "factory build config",
     "build:codecharta": "factory build codecharta",
     "clean": "git ls-files -oi --exclude-per-directory=.gitignore --directory | grep -vE '(^|/)(node_modules|\\.venv)/$|^\\.env$|^\\.envrc\\.local$|^\\.direnv/$|^\\.husky/_/$|^\\.agents/skills/' | while IFS= read -r path; do rm -rf \"$path\"; done",
