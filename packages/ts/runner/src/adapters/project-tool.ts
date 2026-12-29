@@ -2,7 +2,7 @@
 // through pnpm, or a Python dev dependency through uv. A tool the project
 // does not install is not installed, even when PATH has one of that name, so
 // a check never passes on a version the repository did not pin.
-import type { Tool } from "../services/tool.ts";
+import type { Captured, Tool } from "../services/tool.ts";
 import { CommandFailure } from "../types/command-failure.ts";
 import { ToolNotInstalled } from "../types/tool-not-installed.ts";
 
@@ -29,6 +29,13 @@ function runAs(command: string, runner: () => void): void {
   }
 }
 
+/** What `command` printed, or its failure under its own name. */
+function printed(command: string, { status, stdout }: Captured): string {
+  if (status === notFound) throw new ToolNotInstalled(command);
+  if (status !== 0) throw new CommandFailure(status, `${command} failed`);
+  return stdout;
+}
+
 /** Run a dev dependency of the root package.json from the repository root. */
 export function nodeTool(
   { repository, tool }: Project,
@@ -40,6 +47,17 @@ export function nodeTool(
   runAs(command, () => {
     tool.run("pnpm", ["exec", command, ...args]);
   });
+}
+
+/** Like nodeTool, and returns what the tool printed instead of showing it. */
+export function readNodeTool(
+  { repository, tool }: Project,
+  command: string,
+  args: readonly string[],
+): string {
+  if (!repository.exists(`node_modules/.bin/${command}`))
+    throw new ToolNotInstalled(command);
+  return printed(command, tool.capture("pnpm", ["exec", command, ...args]));
 }
 
 // Starts the tool from the environment's own directory of programs, which
@@ -70,4 +88,36 @@ export function pythonTool(
       ...args,
     ]);
   });
+}
+
+// Runs a module as `python -m` would, when the environment has its package.
+const moduleLauncher = `import importlib.util, runpy, sys
+name = sys.argv[1]
+if importlib.util.find_spec(name.partition(".")[0]) is None: sys.exit(${notFound})
+sys.argv = sys.argv[1:]
+runpy.run_module(name, run_name="__main__", alter_sys=True)`;
+
+/**
+ * Run a module of a Python dev dependency in the uv workspace's environment,
+ * from the repository root, and return what it printed. A module whose
+ * package the environment lacks is not installed, under the package's name.
+ */
+export function readPythonModule(
+  { tool }: Project,
+  module: string,
+  args: readonly string[],
+): string {
+  const [distribution = module] = module.split(".");
+  return printed(
+    distribution,
+    tool.capture("uv", [
+      "run",
+      "--all-packages",
+      "python",
+      "-c",
+      moduleLauncher,
+      module,
+      ...args,
+    ]),
+  );
 }

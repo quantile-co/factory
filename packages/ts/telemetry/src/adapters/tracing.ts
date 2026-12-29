@@ -81,10 +81,11 @@ function flushOnExit(processor: Readonly<SpanProcessor>): void {
       console.error("OTel trace flush failed.");
     }
   };
-  // Only Node has process events; Next also compiles this for Edge.
-  if (typeof process.once !== "function") return;
-  for (const event of ["SIGINT", "SIGTERM", "beforeExit"] as const)
-    process.once(event, () => void flush());
+  // Only Node has process events; Next also compiles this for Edge, and
+  // accepts the call only inside this test.
+  if (typeof process.once === "function")
+    for (const event of ["SIGINT", "SIGTERM", "beforeExit"] as const)
+      process.once(event, () => void flush());
 }
 
 /** Registers the exporter; any invalid setting or an existing provider throws. */

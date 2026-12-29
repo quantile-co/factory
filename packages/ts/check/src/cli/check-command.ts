@@ -7,12 +7,14 @@ import { GitRepository } from "../adapters/git-repository.ts";
 import { run } from "../services/run.ts";
 
 /**
- * What two checks need from other domains. The factory command passes these
- * in, so check depends on neither domain.
+ * What three checks need from other domains. The factory command passes
+ * these in, so check depends on none of those domains.
  */
 export interface DomainChecks {
   /** Verifies the managed files of the repository at `root`. */
   readonly files?: (root: string) => void;
+  /** Verifies the generated lists of the repository at `root`. */
+  readonly buildConfig?: (root: string) => void;
   /** Verifies the Python rule lists of the repository at `root`. */
   readonly pythonRules?: (root: string) => void;
 }

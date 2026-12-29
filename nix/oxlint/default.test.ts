@@ -170,7 +170,12 @@ it("checks without editing and safely fixes consumer files using the store-backe
     symlinkSync(templates.plugin, join(work, ".oxlint/plugin.ts"));
     symlinkSync(templates.oxfmt, join(work, ".oxfmtrc.json"));
     symlinkSync(join(root, "node_modules"), join(work, "node_modules"));
-    for (const file of ["package.json", "tsconfig.json"]) {
+    // tsconfig.json extends the path aliases, a file of its own.
+    for (const file of [
+      "package.json",
+      "tsconfig.json",
+      "tsconfig.paths.json",
+    ]) {
       copyFileSync(join(root, file), join(work, file));
     }
     writeFileSync(join(work, ".gitignore"), "node_modules/\nignored.ts\n");

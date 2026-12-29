@@ -2,6 +2,7 @@
 import type { RepositoryCheck } from "../services/run.ts";
 import { actionlint } from "./checks/actionlint.ts";
 import { attw } from "./checks/attw.ts";
+import { buildConfig } from "./checks/build-config.ts";
 import { caseConflicts } from "./checks/case-conflicts.ts";
 import { clangFormat } from "./checks/clang-format.ts";
 import { clangTidy } from "./checks/clang-tidy.ts";
@@ -42,6 +43,7 @@ import { semgrep } from "./checks/semgrep.ts";
 import { shebangs } from "./checks/shebangs.ts";
 import { shellcheck } from "./checks/shellcheck.ts";
 import { shfmt } from "./checks/shfmt.ts";
+import { snapshots } from "./checks/snapshots.ts";
 import { statix } from "./checks/statix.ts";
 import { symlinks } from "./checks/symlinks.ts";
 import { taploFormat } from "./checks/taplo-format.ts";
@@ -64,8 +66,10 @@ export const checkCatalog: readonly RepositoryCheck[] = [
   caseConflicts,
   symlinks,
   shebangs,
+  snapshots,
   commitizen,
   files,
+  buildConfig,
   flake,
   nixfmt,
   deadnix,

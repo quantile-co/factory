@@ -18,6 +18,12 @@
       description = "TypeScript build configuration template: the options each package's tsconfig.build.json extends to write dist.";
     };
 
+    pathsFile = lib.mkOption {
+      type = lib.types.path;
+      default = ../../etc/typescript/tsconfig.paths.json;
+      description = "TypeScript path alias seed, which the base configuration extends: factory build config writes one alias for each package in packages/ts.";
+    };
+
     withOverrides = lib.mkOption {
       type = lib.types.functionTo lib.types.package;
       default =

@@ -7,6 +7,7 @@
     ./clang-tidy
     ./cli
     ./clickhousectl
+    ./codecharta
     ./commitizen
     ./dependency-cruiser
     ./direnv

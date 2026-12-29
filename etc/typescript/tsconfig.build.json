@@ -9,6 +9,9 @@
     "declaration": true,
     "incremental": false,
     "noEmit": false,
+    // No path aliases here: they point at src, and a build reads another
+    // domain from its dist.
+    "paths": {},
     // "../services/evaluate.ts" becomes "../services/evaluate.js" in dist.
     "rewriteRelativeImportExtensions": true,
     "types": ["node"]

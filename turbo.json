@@ -4,7 +4,8 @@
   "globalDependencies": [
     "flake.lock",
     "tsconfig.base.json",
-    "tsconfig.build.json"
+    "tsconfig.build.json",
+    "tsconfig.paths.json"
   ],
   "globalPassThroughEnv": [
     "NIX_CONFIG",

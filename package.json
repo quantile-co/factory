@@ -5,6 +5,7 @@
   "type": "module",
   "packageManager": "pnpm@12.29.0",
   "scripts": {
+    "dev:cli": "tsx apps/ts/cli/src/index.ts",
     "check": "pnpm run build && turbo run check && factory check",
     "test": "pnpm run check && factory test --coverage && pnpm run test:nix",
     "test:unit": "factory test unit",
@@ -22,7 +23,11 @@
     "test:mutation": "factory test --mutation",
     "test:nix": "vitest run --root nix --maxWorkers=4",
     "build": "turbo run build",
+    "build:config": "factory build config",
+    "build:codecharta": "factory build codecharta",
+    "clean": "git ls-files -oi --exclude-per-directory=.gitignore --directory | grep -vE '(^|/)(node_modules|\\.venv)/$|^\\.env$|^\\.envrc\\.local$|^\\.direnv/$|^\\.husky/_/$|^\\.agents/skills/' | while IFS= read -r path; do rm -rf \"$path\"; done",
     "bump": "cz bump",
+    "release:check": "pnpm run build && pnpm publish -r --dry-run --no-git-checks",
     "prepare": "husky",
     "brand": "pnpm --filter @quantile-co/factory-brand run brand"
   },

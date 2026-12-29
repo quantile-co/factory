@@ -36,3 +36,6 @@ __pycache__/
 # pnpm links the skills that packages ship into .agents/skills on install and
 # lists the links in this file, which keeps them out of Git.
 /.agents/skills/.gitignore
+
+# The CodeCharta map `factory build codecharta` writes, and its parts.
+.codecharta/

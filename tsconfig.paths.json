@@ -1,0 +1,26 @@
+{
+  // factory build config writes this file: one alias for each package in
+  // packages/ts. Tools that read source without running it, such as
+  // CodeCharta, find a package through "paths" and not through the "exports"
+  // of its package.json.
+  "compilerOptions": {
+    "paths": {
+      "@quantile-co/factory-artifacts/*": ["./packages/ts/artifacts/src/*"],
+      "@quantile-co/factory-audit/*": ["./packages/ts/audit/src/*"],
+      "@quantile-co/factory-brand/*": ["./packages/ts/brand/src/*"],
+      "@quantile-co/factory-build/*": ["./packages/ts/build/src/*"],
+      "@quantile-co/factory-caches/*": ["./packages/ts/caches/src/*"],
+      "@quantile-co/factory-check/*": ["./packages/ts/check/src/*"],
+      "@quantile-co/factory-config/*": ["./packages/ts/config/src/*"],
+      "@quantile-co/factory-files/*": ["./packages/ts/files/src/*"],
+      "@quantile-co/factory-github/*": ["./packages/ts/github/src/*"],
+      "@quantile-co/factory-memory/*": ["./packages/ts/memory/src/*"],
+      "@quantile-co/factory-python/*": ["./packages/ts/python/src/*"],
+      "@quantile-co/factory-renovate/*": ["./packages/ts/renovate/src/*"],
+      "@quantile-co/factory-runner/*": ["./packages/ts/runner/src/*"],
+      "@quantile-co/factory-telemetry/*": ["./packages/ts/telemetry/src/*"],
+      "@quantile-co/factory-test/*": ["./packages/ts/test/src/*"],
+      "@quantile-co/factory-utils/*": ["./packages/ts/utils/src/*"]
+    }
+  }
+}

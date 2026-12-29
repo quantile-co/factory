@@ -1,0 +1,373 @@
+[
+  {
+    "schemaVersion": 3,
+    "name": "factory: product code",
+    "description": "Complexity of the code we ship, without tests, fakes, scripts and tooling.",
+    "settings": {
+      "areaMetric": "rloc",
+      "heightMetric": "complexity",
+      "colorMetric": "complexity",
+      "isColorMetricLinkedToHeightMetric": true,
+      "excludedNodes": [
+        {
+          "path": "*.test.ts"
+        },
+        {
+          "path": "*.test.tsx"
+        },
+        {
+          "path": "*.bombadil.ts"
+        },
+        {
+          "path": "*.playwright.ts"
+        },
+        {
+          "path": "**/tests/**"
+        },
+        {
+          "path": "**/__snapshots__/**"
+        },
+        {
+          "path": "**/fakes/**"
+        },
+        {
+          "path": "**/ts/build/**"
+        },
+        {
+          "path": "**/ts/check/**"
+        },
+        {
+          "path": "**/ts/test/**"
+        },
+        {
+          "path": "**/py/build/**"
+        },
+        {
+          "path": "**/py/check/**"
+        },
+        {
+          "path": "**/py/test/**"
+        },
+        {
+          "path": "**/scripts/**"
+        },
+        {
+          "path": "**/_scripts/**"
+        },
+        {
+          "path": "*.json"
+        },
+        {
+          "path": "*.yaml"
+        },
+        {
+          "path": "*.toml"
+        },
+        {
+          "path": "*.cjs"
+        },
+        {
+          "path": "*.config.ts"
+        },
+        {
+          "path": ".dependency-cruiser.ts"
+        }
+      ]
+    }
+  },
+  {
+    "schemaVersion": 3,
+    "name": "factory: stable dependencies",
+    "description": "Height: how many files depend on a file. Color: its instability. Tall buildings should be green.",
+    "settings": {
+      "areaMetric": "rloc",
+      "heightMetric": "import_dependents",
+      "colorMetric": "import_instability",
+      "isColorMetricLinkedToHeightMetric": false,
+      "excludedNodes": [
+        {
+          "path": "*.test.ts"
+        },
+        {
+          "path": "*.test.tsx"
+        },
+        {
+          "path": "*.bombadil.ts"
+        },
+        {
+          "path": "*.playwright.ts"
+        },
+        {
+          "path": "**/tests/**"
+        },
+        {
+          "path": "**/__snapshots__/**"
+        },
+        {
+          "path": "**/fakes/**"
+        },
+        {
+          "path": "**/ts/build/**"
+        },
+        {
+          "path": "**/ts/check/**"
+        },
+        {
+          "path": "**/ts/test/**"
+        },
+        {
+          "path": "**/py/build/**"
+        },
+        {
+          "path": "**/py/check/**"
+        },
+        {
+          "path": "**/py/test/**"
+        },
+        {
+          "path": "**/scripts/**"
+        },
+        {
+          "path": "**/_scripts/**"
+        },
+        {
+          "path": "*.json"
+        },
+        {
+          "path": "*.yaml"
+        },
+        {
+          "path": "*.toml"
+        },
+        {
+          "path": "*.cjs"
+        },
+        {
+          "path": "*.config.ts"
+        },
+        {
+          "path": ".dependency-cruiser.ts"
+        }
+      ]
+    }
+  },
+  {
+    "schemaVersion": 3,
+    "name": "factory: hard to follow",
+    "description": "Height: cognitive complexity. Color: smells. Product code only.",
+    "settings": {
+      "areaMetric": "rloc",
+      "heightMetric": "qlty_cognitive_complexity",
+      "colorMetric": "qlty_smells",
+      "isColorMetricLinkedToHeightMetric": false,
+      "excludedNodes": [
+        {
+          "path": "*.test.ts"
+        },
+        {
+          "path": "*.test.tsx"
+        },
+        {
+          "path": "*.bombadil.ts"
+        },
+        {
+          "path": "*.playwright.ts"
+        },
+        {
+          "path": "**/tests/**"
+        },
+        {
+          "path": "**/__snapshots__/**"
+        },
+        {
+          "path": "**/fakes/**"
+        },
+        {
+          "path": "**/ts/build/**"
+        },
+        {
+          "path": "**/ts/check/**"
+        },
+        {
+          "path": "**/ts/test/**"
+        },
+        {
+          "path": "**/py/build/**"
+        },
+        {
+          "path": "**/py/check/**"
+        },
+        {
+          "path": "**/py/test/**"
+        },
+        {
+          "path": "**/scripts/**"
+        },
+        {
+          "path": "**/_scripts/**"
+        },
+        {
+          "path": "*.json"
+        },
+        {
+          "path": "*.yaml"
+        },
+        {
+          "path": "*.toml"
+        },
+        {
+          "path": "*.cjs"
+        },
+        {
+          "path": "*.config.ts"
+        },
+        {
+          "path": ".dependency-cruiser.ts"
+        }
+      ]
+    }
+  },
+  {
+    "schemaVersion": 3,
+    "name": "factory: the edge",
+    "description": "Height: adapters built. Color: asking for the time or for chance. Both belong at the edge, not in services.",
+    "settings": {
+      "areaMetric": "rloc",
+      "heightMetric": "adapters_built",
+      "colorMetric": "clock_and_random_calls",
+      "isColorMetricLinkedToHeightMetric": false,
+      "excludedNodes": [
+        {
+          "path": "*.test.ts"
+        },
+        {
+          "path": "*.test.tsx"
+        },
+        {
+          "path": "*.bombadil.ts"
+        },
+        {
+          "path": "*.playwright.ts"
+        },
+        {
+          "path": "**/tests/**"
+        },
+        {
+          "path": "**/__snapshots__/**"
+        },
+        {
+          "path": "**/fakes/**"
+        },
+        {
+          "path": "**/ts/build/**"
+        },
+        {
+          "path": "**/ts/check/**"
+        },
+        {
+          "path": "**/ts/test/**"
+        },
+        {
+          "path": "**/py/build/**"
+        },
+        {
+          "path": "**/py/check/**"
+        },
+        {
+          "path": "**/py/test/**"
+        },
+        {
+          "path": "**/scripts/**"
+        },
+        {
+          "path": "**/_scripts/**"
+        },
+        {
+          "path": "*.json"
+        },
+        {
+          "path": "*.yaml"
+        },
+        {
+          "path": "*.toml"
+        },
+        {
+          "path": "*.cjs"
+        },
+        {
+          "path": "*.config.ts"
+        },
+        {
+          "path": ".dependency-cruiser.ts"
+        }
+      ]
+    }
+  },
+  {
+    "schemaVersion": 3,
+    "name": "factory: tests and fakes too",
+    "description": "Complexity of everything except the tooling and the settings files.",
+    "settings": {
+      "areaMetric": "rloc",
+      "heightMetric": "complexity",
+      "colorMetric": "complexity",
+      "isColorMetricLinkedToHeightMetric": true,
+      "excludedNodes": [
+        {
+          "path": "**/ts/build/**"
+        },
+        {
+          "path": "**/ts/check/**"
+        },
+        {
+          "path": "**/ts/test/**"
+        },
+        {
+          "path": "**/py/build/**"
+        },
+        {
+          "path": "**/py/check/**"
+        },
+        {
+          "path": "**/py/test/**"
+        },
+        {
+          "path": "**/scripts/**"
+        },
+        {
+          "path": "**/_scripts/**"
+        },
+        {
+          "path": "*.json"
+        },
+        {
+          "path": "*.yaml"
+        },
+        {
+          "path": "*.toml"
+        },
+        {
+          "path": "*.cjs"
+        },
+        {
+          "path": "*.config.ts"
+        },
+        {
+          "path": ".dependency-cruiser.ts"
+        }
+      ]
+    }
+  },
+  {
+    "schemaVersion": 3,
+    "name": "factory: everything",
+    "description": "Complexity of every file in the map.",
+    "settings": {
+      "areaMetric": "rloc",
+      "heightMetric": "complexity",
+      "colorMetric": "complexity",
+      "isColorMetricLinkedToHeightMetric": true,
+      "excludedNodes": []
+    }
+  }
+]

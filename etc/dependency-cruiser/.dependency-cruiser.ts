@@ -199,6 +199,8 @@ export default {
         path: "^(apps|packages)/ts/",
         pathNot: "^$1/ts/$2/",
         dependencyTypes: ["local"],
+        // A package's name is also a path alias in tsconfig.paths.json.
+        dependencyTypesNot: ["aliased"],
       },
     ),
 

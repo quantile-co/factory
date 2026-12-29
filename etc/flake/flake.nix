@@ -32,6 +32,7 @@
               jq = pkgs.jq;
               nodejs_26 = pkgs.nodejs_26;
               pnpm = tools.pnpm.package;
+              codecharta = tools.codecharta.package;
               qlty = tools.qlty.package;
             };
             flake.devShell = {
@@ -48,6 +49,7 @@
                 pkgs.nodejs_26
                 tools.pnpm.package
                 tools.qlty.package
+                tools.codecharta.package
               ]
               # `factory test --mutation` runs every kind but unit in a
               # Bubblewrap sandbox, which only Linux has.
@@ -69,6 +71,8 @@
               "factory.json" = seed tools.flake.factoryJsonFile;
               "tsconfig.base.json" = copy tools.typescript.configFile;
               "tsconfig.build.json" = copy tools.typescript.buildConfigFile;
+              # factory build config writes the aliases into it.
+              "tsconfig.paths.json" = seed tools.typescript.pathsFile;
               # The root project: the configuration written in TypeScript.
               # Each app and package checks its own source.
               "tsconfig.json" = seed (

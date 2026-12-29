@@ -11,10 +11,11 @@
     "resolveJsonModule": true,
     "skipLibCheck": true,
     "strict": true,
-    "target": "ES2022",
+    "target": "ES2024",
     "types": ["node"]
   },
   "exclude": ["**/dist/**", "**/node_modules/**"],
+  "extends": "./tsconfig.paths.json",
   "include": [
     "*.ts",
     ".dependency-cruiser.ts",

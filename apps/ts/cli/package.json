@@ -27,6 +27,7 @@
     "@quantile-co/factory-cli-windows-x64": "workspace:*"
   },
   "devDependencies": {
+    "@quantile-co/factory-build": "workspace:*",
     "@quantile-co/factory-caches": "workspace:*",
     "@quantile-co/factory-check": "workspace:*",
     "@quantile-co/factory-files": "workspace:*",

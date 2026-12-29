@@ -16,6 +16,8 @@ interface CheckContext {
   readonly paths: readonly string[];
   /** How the files check verifies the repository's managed files. */
   readonly files?: (root: string) => void;
+  /** How the build-config check verifies the repository's generated lists. */
+  readonly buildConfig?: (root: string) => void;
   /** How the python-rules check verifies the generated Python rule lists. */
   readonly pythonRules?: (root: string) => void;
   readonly log: (message: string) => void;

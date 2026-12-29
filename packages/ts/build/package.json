@@ -2,7 +2,7 @@
   "name": "@quantile-co/factory-build",
   "version": "0.9.1",
   "license": "MIT",
-  "description": "Factory's Build workflow: what each Push job pushes, and the pushes.",
+  "description": "Factory's Build workflow: what each Push job pushes, and the pushes. Also the lists and the CodeCharta map that factory build writes.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/quantile-co/factory.git",
@@ -22,6 +22,10 @@
       "build": "./dist/services/*.d.ts",
       "default": "./src/services/*.ts"
     },
+    "./cli/*.ts": {
+      "build": "./dist/cli/*.d.ts",
+      "default": "./src/cli/*.ts"
+    },
     "./jobs/*.ts": {
       "build": "./dist/jobs/*.d.ts",
       "default": "./src/jobs/*.ts"
@@ -40,6 +44,9 @@
     "@quantile-co/factory-caches": "workspace:*",
     "@quantile-co/factory-config": "workspace:*",
     "@quantile-co/factory-runner": "workspace:*",
-    "@quantile-co/factory-utils": "workspace:*"
+    "@quantile-co/factory-test": "workspace:*",
+    "@quantile-co/factory-utils": "workspace:*",
+    "@typescript/typescript6": "6.0.2",
+    "commander": "15.1.0"
   }
 }

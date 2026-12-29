@@ -119,6 +119,7 @@
               namespace-cli = pkgs.namespace-cli;
               renovate = factory.renovate.package;
               commitizen = factory.commitizen.package;
+              codecharta = factory.codecharta.package;
               qlty = factory.qlty.package;
               nixcache = factory.nixcache.package;
               shfmt = pkgs.shfmt;
@@ -213,6 +214,7 @@
                 pkgs.deadnix
                 pkgs.statix
                 factory.qlty.package
+                factory.codecharta.package
                 factory.editorconfig.checker.package
                 factory.markdownlint-cli2.package
               ]
@@ -277,6 +279,11 @@
               ".oxfmtrc.json" = copy factory.oxfmt.configFile;
               "tsconfig.base.json" = copy factory.typescript.configFile;
               "tsconfig.build.json" = copy factory.typescript.buildConfigFile;
+              # factory build config writes the aliases into it.
+              "tsconfig.paths.json" = {
+                source = factory.typescript.pathsFile;
+                mode = "seed";
+              };
               # The root project: the tests of the Nix modules and the
               # configuration written in TypeScript. Each app and package
               # checks its own source.
@@ -386,6 +393,7 @@
         clang-tidy = ./nix/clang-tidy;
         cli = ./nix/cli;
         clickhousectl = ./nix/clickhousectl;
+        codecharta = ./nix/codecharta;
         commitizen = ./nix/commitizen;
         dependency-cruiser = ./nix/dependency-cruiser;
         direnv = ./nix/direnv;

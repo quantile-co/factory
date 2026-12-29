@@ -1,0 +1,4 @@
+path,imports,type_only,dependents,instability
+packages/ts/traces/src/services/process-events.ts,4,3,2,
+packages/ts/traces/src/jobs/ingest-job.ts,7,,1,0.88
+packages/py/anomalies/src/factory_anomalies/services/detect_anomalies.py,2,,,

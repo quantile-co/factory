@@ -44,6 +44,7 @@
     "@quantile-co/factory-config": "workspace:*",
     "@quantile-co/factory-runner": "workspace:*",
     "@quantile-co/factory-utils": "workspace:*",
-    "commander": "15.1.0"
+    "commander": "15.1.0",
+    "fast-xml-parser": "5.12.2"
   }
 }

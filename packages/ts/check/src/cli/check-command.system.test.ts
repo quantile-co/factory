@@ -294,6 +294,30 @@ it("rejects large files, conflict markers, case conflicts, broken symlinks and e
   expect(failed("shebangs")).not.toContain("script");
 });
 
+it("rejects a snapshot file no test next to its folder names", () => {
+  list("snapshots");
+  write(
+    "packages/ts/a/src/services/list.test.ts",
+    'toMatchFileSnapshot("./__snapshots__/list.json")\n',
+  );
+  write("packages/ts/a/src/services/__snapshots__/list.json", "[]\n");
+  write(
+    "packages/py/a/tests/unit/test_list.py",
+    'external_file("__snapshots__/list.txt")\n',
+  );
+  write("packages/py/a/tests/unit/__snapshots__/list.txt", "\n");
+  const clean = check([]);
+  expect(clean.status, clean.stderr).toBe(0);
+  write("packages/ts/a/src/services/__snapshots__/left-behind.json", "[]\n");
+  const failed = check([]);
+  expect(failed.status).toBe(1);
+  expect(failed.stderr).toContain(
+    "packages/ts/a/src/services/__snapshots__/left-behind.json",
+  );
+  expect(failed.stderr).not.toContain("list.json");
+  expect(failed.stderr).not.toContain("list.txt");
+});
+
 function commit(message: string): void {
   git(
     "-c",
@@ -507,12 +531,15 @@ echo "$QLTY_REPORT"`,
   expect(empty.stderr).toBe("Qlty's report lists no results");
 });
 
-it("runs the files and python-rules checks with the functions the factory command passes it", () => {
-  list("files", "python-rules");
+it("runs the files, build-config and python-rules checks with the functions the factory command passes it", () => {
+  list("files", "build-config", "python-rules");
   // Without them, as outside the dev shell, the listed check fails.
   const outside = check([]);
   expect(outside.status).not.toBe(0);
   expect(outside.stderr).toContain("needs a managed-file manifest");
+  const lists = check(["--only", "build-config"]);
+  expect(lists.status).not.toBe(0);
+  expect(lists.stderr).toContain("needs the factory command's build config");
   const rules = check(["--only", "python-rules"]);
   expect(rules.status).not.toBe(0);
   expect(rules.stderr).toContain("needs the factory command's Python rules");
@@ -522,13 +549,18 @@ it("runs the files and python-rules checks with the functions the factory comman
     {},
     {
       files: (repository) => roots.push(`files ${repository}`),
+      buildConfig: (repository) => roots.push(`build-config ${repository}`),
       pythonRules: (repository) => roots.push(`python-rules ${repository}`),
     },
   );
   expect(passed.status, passed.stderr).toBe(0);
   // Each gets the repository's root, not the directory the command ran in.
   const top = git("rev-parse", "--show-toplevel").trim();
-  expect(roots).toEqual([`files ${top}`, `python-rules ${top}`]);
+  expect(roots).toEqual([
+    `files ${top}`,
+    `build-config ${top}`,
+    `python-rules ${top}`,
+  ]);
 });
 
 it("runs the Python tools from the uv workspace's environment, never from PATH", () => {

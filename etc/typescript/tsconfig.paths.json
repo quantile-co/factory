@@ -1,0 +1,9 @@
+{
+  // factory build config writes this file: one alias for each package in
+  // packages/ts. Tools that read source without running it, such as
+  // CodeCharta, find a package through "paths" and not through the "exports"
+  // of its package.json.
+  "compilerOptions": {
+    "paths": {}
+  }
+}

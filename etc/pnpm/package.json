@@ -22,7 +22,11 @@
     "test:coverage": "factory test --coverage",
     "test:mutation": "factory test --mutation",
     "build": "turbo run build",
+    "build:config": "factory build config",
+    "build:codecharta": "factory build codecharta",
+    "clean": "git ls-files -oi --exclude-per-directory=.gitignore --directory | grep -vE '(^|/)(node_modules|\\.venv)/$|^\\.env$|^\\.envrc\\.local$|^\\.direnv/$|^\\.husky/_/$|^\\.agents/skills/' | while IFS= read -r path; do rm -rf \"$path\"; done",
     "bump": "cz bump",
+    "release:check": "pnpm run build && pnpm publish -r --dry-run --no-git-checks",
     "prepare": "husky"
   },
   "devDependencies": {
